@@ -49,10 +49,18 @@ verificación y por qué, qué cambió en Bitrix y, si derivó, el motivo intern
 `NOTA DE PRUEBA`, van en un mensaje aparte y el modelo no las ve. Si una respuesta parece inventada,
 la nota dice de qué dato salió.
 
-**Empezar de cero.** Mandar de nuevo un enlace con la clave, el mismo u otro, en el mismo chat: se
-arma una copia nueva y la conversación arranca limpia. No hace falta cerrar la ventana ni borrar
-datos del navegador. En modo de prueba una derivación queda anotada en la negociación pero el chat
-no se transfiere a nadie, justamente para poder seguir probando ahí.
+**Probar varias negociaciones, o empezar de cero.** Mandar de nuevo un enlace con la clave, el mismo
+u otro, en el mismo chat: se arma una copia nueva y la conversación arranca limpia. Se puede pasar
+de una negociación a otra todas las veces que haga falta, sin cerrar la ventana ni borrar datos del
+navegador. En modo de prueba una derivación queda anotada en la negociación pero el chat no se
+transfiere a nadie, justamente para poder seguir probando ahí.
+
+**Si el agente no entra en modo de prueba.** Cuando el mensaje empieza con `probar` y trae el enlace
+de una negociación pero la clave no coincide, o el modo está apagado, el agente contesta
+`Modo de prueba: no reconocí la clave, o el modo está apagado en este servidor` y no copia nada. Ese
+mensaje no se guarda ni llega al modelo. El registro del servidor dice cuál de las dos cosas fue
+(`pedido rechazado (clave incorrecta)` o `(modo apagado)`), y al arrancar el agente avisa si el modo
+está encendido o apagado. La clave se cambia en `AGENTE_CLAVE_DE_PRUEBAS` y hay que reiniciar.
 
 Qué hace, en orden (`src/adaptadores/bitrix/copia-de-negociacion.ts`):
 

@@ -137,7 +137,7 @@ const comandos: Record<string, () => Promise<void>> = {
     if (!botId) throw new Error("Primero registrá el bot (registrar-bot)");
     const listaBlanca = leerListaBlanca(entornoBitrix.AGENTE_LISTA_BLANCA);
     console.log(`Modo ${entornoBitrix.AGENTE_MODO}${entornoBitrix.BITRIX24_USUARIO_AGENTE ? ` · usuario del agente ${entornoBitrix.BITRIX24_USUARIO_AGENTE}` : ""}${listaBlanca ? ` · lista blanca de ${listaBlanca.telefonos.size} teléfono(s)` : " · sin lista blanca"}`);
-    if (entornoBitrix.AGENTE_CLAVE_DE_PRUEBAS) console.log("Modo de prueba con negociaciones reales: encendido (AGENTE_CLAVE_DE_PRUEBAS)");
+    console.log(`Modo de prueba con negociaciones reales: ${entornoBitrix.AGENTE_CLAVE_DE_PRUEBAS ? "encendido" : "apagado"} (AGENTE_CLAVE_DE_PRUEBAS)`);
     const bot = new BotDeBitrix(
       {
         botId,

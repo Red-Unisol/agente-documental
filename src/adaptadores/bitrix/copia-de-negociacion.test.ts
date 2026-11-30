@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { camposDeLaCopia, etapaEquivalente, mensajesDelHistorial, pedidoDePrueba } from "./copia-de-negociacion.js";
+import { camposDeLaCopia, etapaEquivalente, mensajesDelHistorial, pareceUnPedidoDePrueba, pedidoDePrueba, pedidoDePruebaRechazado } from "./copia-de-negociacion.js";
 import { mapeoDelEmbudoDePrueba } from "./mapeo.js";
 
 const mapeo = mapeoDelEmbudoDePrueba(7);
@@ -27,6 +27,25 @@ describe("pedido de prueba con una negociación real", () => {
 
   it("un mensaje con la clave pero sin enlace es un mensaje común", () => {
     expect(pedidoDePrueba("hola clave-123", "clave-123")).toBeUndefined();
+  });
+
+  it("un pedido con otra clave o sin clave se rechaza, y dice por qué para el registro", () => {
+    expect(pedidoDePruebaRechazado(`probar ${enlace} clave-124`, "clave-123")).toBe("clave incorrecta");
+    expect(pedidoDePruebaRechazado(`Probar ${enlace} clave-123 con-recibo-extra`, "clave-999")).toBe("clave incorrecta");
+    expect(pedidoDePruebaRechazado(`probar ${enlace}`, "clave-123")).toBe("clave incorrecta");
+    expect(pedidoDePruebaRechazado(`probar ${enlace} clave-123`, undefined)).toBe("modo apagado");
+  });
+
+  it("un pedido que vale no se rechaza", () => {
+    expect(pedidoDePruebaRechazado(`probar ${enlace} clave-123`, "clave-123")).toBeUndefined();
+  });
+
+  it("lo que escribe un socio no se toma por un pedido de prueba", () => {
+    for (const texto of ["hola", "quiero probar con otro recibo", "probar", `mirá ${enlace}`, "probar https://portal.bitrix24.es/online/pruebaagente"]) {
+      expect(pareceUnPedidoDePrueba(texto)).toBe(false);
+      expect(pedidoDePruebaRechazado(texto, "clave-123")).toBeUndefined();
+      expect(pedidoDePruebaRechazado(texto, undefined)).toBeUndefined();
+    }
   });
 });
 

@@ -28,13 +28,29 @@ export interface HistorialDeBitrix {
 }
 
 // El pedido vale sólo si trae el enlace de una negociación y la clave, como palabra suelta. Sin clave
-// configurada el modo está apagado. Cualquier otro mensaje sigue su camino normal hacia el agente.
+// configurada el modo está apagado.
 export function pedidoDePrueba(texto: string, clave: string | undefined): { negociacionId: string } | undefined {
   if (!clave) return undefined;
   const negociacionId = ENLACE_DE_NEGOCIACION.exec(texto)?.[1];
   if (!negociacionId) return undefined;
   const palabras = texto.replace(/https?:\/\/\S+/g, " ").split(/\s+/);
   return palabras.includes(clave) ? { negociacionId } : undefined;
+}
+
+const PALABRA_DEL_PEDIDO = /^\s*probar\b/i;
+export const AVISO_DE_PEDIDO_RECHAZADO = "Modo de prueba: no reconocí la clave, o el modo está apagado en este servidor. No copié ninguna negociación.";
+
+// Tiene la forma del pedido: empieza con "probar" y trae el enlace de una negociación. Eso lo escribe
+// quien prueba, no un socio.
+export function pareceUnPedidoDePrueba(texto: string): boolean {
+  return PALABRA_DEL_PEDIDO.test(texto) && ENLACE_DE_NEGOCIACION.test(texto);
+}
+
+// Un pedido con esa forma que no vale. Se contesta con un aviso fijo y el mensaje no entra a la
+// conversación ni llega al modelo: quien prueba se entera, y una clave mal escrita no queda guardada.
+export function pedidoDePruebaRechazado(texto: string, clave: string | undefined): "modo apagado" | "clave incorrecta" | undefined {
+  if (!pareceUnPedidoDePrueba(texto) || pedidoDePrueba(texto, clave)) return undefined;
+  return clave ? "clave incorrecta" : "modo apagado";
 }
 
 // Lo que se lleva la copia: lo que el agente usa para armar la ficha y lo que puede contarle al socio.

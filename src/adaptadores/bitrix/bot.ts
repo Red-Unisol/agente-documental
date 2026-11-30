@@ -4,7 +4,7 @@ import { type Archivo, type Conversacion, conEvento, conMensaje, nuevaConversaci
 import { esDePrueba, notaDeConversacionDerivada, notaDeLoQueTiene, notaDelTurno } from "../../dominio/conversacion/nota-de-prueba.js";
 import type { EstadoDeNegociacion } from "../../dominio/tipos.js";
 import type { ClienteBitrix } from "./cliente-rest.js";
-import { type CopiaDeNegociacion, pedidoDePrueba } from "./copia-de-negociacion.js";
+import { AVISO_DE_PEDIDO_RECHAZADO, type CopiaDeNegociacion, pareceUnPedidoDePrueba, pedidoDePrueba, pedidoDePruebaRechazado } from "./copia-de-negociacion.js";
 import type { CrmBitrix } from "./crm-bitrix.js";
 import type { FichasDesdeBitrix } from "./fichas-bitrix.js";
 import type { SesionesDeBitrix } from "./sesiones-bitrix.js";
@@ -99,6 +99,11 @@ export class BotDeBitrix {
     }
     const pedido = pedidoDePrueba(hoja(parametros, "MESSAGE"), this.opciones.claveDePruebas);
     if (pedido) return this.probarConNegociacion(chatId, dialogo, pedido.negociacionId);
+    const rechazo = pedidoDePruebaRechazado(hoja(parametros, "MESSAGE"), this.opciones.claveDePruebas);
+    if (rechazo) {
+      await this.responder(dialogo, AVISO_DE_PEDIDO_RECHAZADO);
+      return `modo de prueba: pedido rechazado (${rechazo})`;
+    }
     const previa = await this.asegurarConversacion(chatId, negociacionId, hoja(parametros, "MESSAGE_ID"));
     const dePrueba = esDePrueba(previa);
     const loQueVio = dePrueba ? await this.estadoParaLaNota(previa.ficha.negociacionId) : undefined;
@@ -225,8 +230,10 @@ export class BotDeBitrix {
     } catch {
       return conversacion;
     }
+    // Los pedidos de prueba (traen la clave) y el aviso de uno rechazado no son parte de la charla con el socio.
+    const esDelModoDePrueba = (texto: string) => pareceUnPedidoDePrueba(texto) || texto.trim() === AVISO_DE_PEDIDO_RECHAZADO;
     const previos = Object.values(historial.message ?? {})
-      .filter((m) => m.senderid !== "0" && (!mensajeActualId || Number(m.id) < Number(mensajeActualId)))
+      .filter((m) => m.senderid !== "0" && (!mensajeActualId || Number(m.id) < Number(mensajeActualId)) && !esDelModoDePrueba(m.text ?? ""))
       .sort((a, b) => Number(a.id) - Number(b.id));
     return previos.reduce((acumulada, m) => {
       const delBot = Number(m.senderid) === this.opciones.botId;
