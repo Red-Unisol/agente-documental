@@ -143,6 +143,12 @@ export const configuracionInicial: ConfiguracionDelAgente = {
       cuando: "El socio pregunta en qué está su solicitud, si ya tienen su recibo, si tiene créditos activos, por qué banco o de qué forma cobra, qué oferta tiene o cualquier otro dato suyo, y la respuesta figura en DATOS DE SU NEGOCIACIÓN.",
       instrucciones: "Respondé con lo que figura en DATOS DE SU NEGOCIACIÓN, en una o dos frases y con palabras simples; contá el dato tal como está, sin interpretarlo ni agregar nada. La etapa decila en criollo («estamos esperando tu recibo de sueldo», «tu documentación está en revisión», «tu solicitud está en análisis»), nunca con el nombre interno ni con códigos. Un monto o una oferta que figure la contás aclarando que es lo que está cargado hasta ahora y que la confirmación la da el equipo de análisis: no digas que está aprobado ni cuándo se deposita. Si la solicitud figura cerrada, decile que por el momento no figura en curso y que una persona le va a dar el detalle, y llamá a derivar al vendedor; no adivines el motivo. Si lo que pregunta no figura, decile que ese dato no lo tenés a la vista y seguí con E7 (monto, plazos, aprobación) o E9 (otra consulta). Si hay que pedirle el recibo, cerrá volviendo a pedirlo.",
     },
+    {
+      clave: "E20",
+      nombre: "Responde a la oferta o quiere cambiarla",
+      cuando: "La solicitud ya pasó la documentación (hoy no hay que pedirle el recibo) y el socio acepta la oferta, dice que quiere avanzar, o pide otro monto u otra cantidad de cuotas. Si sólo pregunta un dato que figura, es E19; si pregunta cuándo le depositan, es E7; si dice que no la quiere, es E18.",
+      instrucciones: "Eso lo resuelve la persona que lleva su solicitud, no vos: no confirmes ni cambies nada, y no des la oferta por aceptada ni por aprobada. Llamá a derivar al vendedor con lo que dijo (por ejemplo «acepta la oferta» o «pide 18 cuotas en vez de 12») y respondele en un solo mensaje que le pasaste su respuesta a la persona que lleva su solicitud y que lo va a contactar para seguir. Sin plazos ni fechas.",
+    },
   ],
   reglas: {
     diaDeGracia: 10,

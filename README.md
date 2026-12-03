@@ -30,7 +30,7 @@ No aprueba créditos, no negocia montos ni cuotas, no toca Kestra ni el sistema 
    la etapa cuando la negociación está en una de sus etapas de documentación: nunca la adelanta
    desde una anterior, ni la hace retroceder desde una posterior, ni reabre una cerrada.
 
-Lo que el agente dice y decide (bloques del prompt, 19 escenarios, reglas de verificación) vive en
+Lo que el agente dice y decide (bloques del prompt, 20 escenarios, reglas de verificación) vive en
 `src/aplicacion/configuracion-inicial.ts`, y cada escenario tiene conversaciones de prueba en
 `evals/conversaciones/`. **Cómo cambiarlo, probarlo y qué modelo usa: [`docs/ajustar-el-agente.md`](docs/ajustar-el-agente.md).**
 Toda decisión queda auditada en la conversación.

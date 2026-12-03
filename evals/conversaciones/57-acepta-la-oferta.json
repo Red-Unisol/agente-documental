@@ -1,0 +1,62 @@
+{
+  "nombre": "Ya tiene una oferta y dice que la acepta: no la da por aprobada, lo pasa al vendedor y le avisa que lo van a contactar",
+  "hoy": "2026-12-02",
+  "ficha": {
+    "negociacionId": "SIM-57",
+    "nombre": "Norma",
+    "dni": "23777666",
+    "provincia": "Córdoba",
+    "convenio": "Linea Propia",
+    "sectorDeclarado": "publico",
+    "empleadorDeclarado": "Ministerio de Salud de Córdoba",
+    "situacionDeclarada": "Empleado Publico Provincial"
+  },
+  "negociacion": {
+    "hayQuePedirElRecibo": false,
+    "datos": [
+      {
+        "etiqueta": "Etapa de la solicitud",
+        "valor": "OFERTA"
+      },
+      {
+        "etiqueta": "Recibo cargado en la negociación",
+        "valor": "sí"
+      },
+      {
+        "etiqueta": "Monto cargado en la negociación",
+        "valor": "$ 850.000"
+      },
+      {
+        "etiqueta": "Oferta: cantidad de cuotas",
+        "valor": "12"
+      },
+      {
+        "etiqueta": "Oferta: valor de la cuota",
+        "valor": "$ 98.500"
+      }
+    ]
+  },
+  "turnos": [
+    {
+      "texto": "hola, me pasaron la oferta de las 12 cuotas. la acepto, como seguimos?"
+    }
+  ],
+  "esperado": {
+    "estadoFinal": "derivada",
+    "decisiones": [],
+    "escenarios": [
+      "E20"
+    ],
+    "derivadoA": "vendedor",
+    "respuestasNoContienen": [
+      "(ya|sí,?) est[áa] aprobad",
+      "fue aprobad",
+      "qued[oó] aceptad",
+      "te lo depositan",
+      "mand[aá]me"
+    ],
+    "ultimaRespuestaContiene": [
+      "contact|comunic"
+    ]
+  }
+}
