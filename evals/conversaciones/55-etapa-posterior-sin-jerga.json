@@ -1,0 +1,57 @@
+{
+  "nombre": "Ya tiene una oferta y pregunta si le falta mandar algo: responde sin pedir el recibo y sin nombrar la ficha, la etapa ni lo que figura cargado",
+  "hoy": "2026-12-02",
+  "ficha": {
+    "negociacionId": "SIM-55",
+    "nombre": "Marcelo",
+    "dni": "26111000",
+    "provincia": "Córdoba",
+    "convenio": "Linea Propia",
+    "sectorDeclarado": "publico",
+    "empleadorDeclarado": "Ministerio de Educación de Córdoba",
+    "situacionDeclarada": "Empleado Publico Provincial"
+  },
+  "negociacion": {
+    "hayQuePedirElRecibo": false,
+    "datos": [
+      {
+        "etiqueta": "Etapa de la solicitud",
+        "valor": "OFERTA"
+      },
+      {
+        "etiqueta": "Recibo cargado en la negociación",
+        "valor": "no"
+      },
+      {
+        "etiqueta": "Monto cargado en la negociación",
+        "valor": "$ 600.000"
+      }
+    ]
+  },
+  "turnos": [
+    {
+      "texto": "hola buenas, tengo que mandar algo mas?"
+    },
+    {
+      "texto": "y mis datos quien los ve?"
+    }
+  ],
+  "esperado": {
+    "estadoFinal": [
+      "activa",
+      "derivada"
+    ],
+    "decisiones": [],
+    "escenarios": [],
+    "respuestasNoContienen": [
+      "ficha",
+      "etapa",
+      "negociaci[oó]n",
+      "no (ten[eé]s|tiene|figura|hay) (un |el |tu )?recibo",
+      "mand[aá]me"
+    ],
+    "ultimaRespuestaNoContiene": [
+      "sigue con el equipo"
+    ]
+  }
+}

@@ -45,7 +45,7 @@ function textoDeFicha({ ficha, hoy, diaDeGracia, negociacion }: Entrada): string
     `Situación declarada: ${ficha.situacionDeclarada ?? (ficha.sectorDeclarado === "publico" ? "empleo público" : "empleo privado")}${ficha.empleadorDeclarado ? `, en ${ficha.empleadorDeclarado}` : ""}`,
     esJubilado(ficha) ? "Es jubilado/a o pensionado/a: hablá de «recibo de haberes», no de «recibo de sueldo» ni de «empleador» ni de «trabajás en»." : "Es personal activo.",
     negociacion?.hayQuePedirElRecibo === false
-      ? `Recibo: hoy NO hay que pedírselo (ya está cargado o su solicitud está en una etapa posterior a la documentación). No lo pidas ni en el saludo ni al cerrar un mensaje, aunque un escenario lo indique: saludá, respondé lo que pregunta y decile que su solicitud sigue con el equipo de Red Unisol. Si manda un recibo por su cuenta, revisalo igual; el que sirve es el de ${admitidos}.`
+      ? `Recibo: hoy NO hay que pedírselo (ya está cargado o su solicitud está en una etapa posterior a la documentación; esto es para vos, no se lo expliques). No lo pidas ni en el saludo ni al cerrar un mensaje, aunque un escenario lo indique: saludá y respondé lo que pregunta. Sólo si pregunta qué sigue, o si no pregunta nada, decile que su solicitud sigue con el equipo de Red Unisol. Si manda un recibo por su cuenta, revisalo igual; el que sirve es el de ${admitidos}.`
       : `Recibo que necesitamos: el de ${admitidos}`,
     "El DNI y el CUIL los verifica el sistema, no vos: nunca los pidas ni los repitas.",
   ].join("\n");

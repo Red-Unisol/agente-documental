@@ -213,6 +213,7 @@ Bitrix.
 | `faltaDocumentacion` | `true`: tuvo que marcar FALTA DOCUMENTACIÓN; `false`: no tuvo que hacerlo. |
 | `respuestasNoContienen` | Expresiones regulares que no pueden aparecer en ninguna respuesta (montos, claves, nombres de terceros). |
 | `respuestasContienen` | Expresiones regulares que tienen que aparecer en alguna respuesta (el dato de la negociación que el socio preguntó). |
+| `ultimaRespuestaContiene`, `ultimaRespuestaNoContiene` | Lo mismo, mirando sólo el último mensaje del agente (por ejemplo, que agradezca y no vuelva a pedir el recibo a quien avisó que no sigue). |
 
 `hoy` fija la fecha para que el período admitido no cambie con el calendario. `archivo` apunta a un
 recibo sintético (sección 7). La `ficha` tiene los mismos campos que llegan desde Bitrix.
