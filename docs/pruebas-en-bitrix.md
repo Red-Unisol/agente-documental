@@ -36,8 +36,8 @@ probar https://<portal>.bitrix24.es/crm/deal/details/123456/ <clave>
 El agente contesta algo así:
 
 > Modo de prueba. Copié la negociación 123456 en la negociación de prueba 123999; la original no se
-> modificó. Etapa: OFERTA. Traje los últimos 14 mensajes de su conversación. Desde el próximo
-> mensaje, escribí como si fueras el socio.
+> modificó. Etapa: OFERTA. La original tiene el recibo cargado y lo copié. Traje los últimos 14
+> mensajes de su conversación. Desde el próximo mensaje, escribí como si fueras el socio.
 
 A partir de ahí, lo que se escriba en ese chat es el socio de esa negociación.
 
@@ -72,11 +72,19 @@ Qué hace, en orden (`src/adaptadores/bitrix/copia-de-negociacion.ts`):
    automatización pueda escribirle al socio real.
 4. Trae los últimos 40 mensajes de la conversación del canal abierto atada a la negociación real y
    los carga como historial: lo que escribió el socio como entrante, lo de Red Unisol como saliente.
-5. Deja el chat de prueba hablando sobre la copia. El pedido (con la clave) no se guarda ni llega al modelo.
+5. Si la negociación real tiene el recibo cargado (campo `recibo` del mapeo), lo baja y lo carga en
+   la copia, para que el agente no lo pida de nuevo. El mensaje de arranque dice qué pasó: «La
+   original tiene el recibo cargado y lo copié», «La original no tiene recibo cargado» o «…no lo pude
+   copiar: la copia figura sin recibo». En el último caso el motivo queda en el registro del servidor
+   y se puede cargar el recibo a mano en la copia: el agente vuelve a leer la negociación en cada mensaje.
+6. Deja el chat de prueba hablando sobre la copia. El pedido (con la clave) no se guarda ni llega al modelo.
 
-Lo que **no** se copia: el recibo y cualquier otro archivo, el teléfono, el mail, el contacto y el
-responsable originales, y los campos que no están en el mapeo (BCRA, decisiones internas, atribución).
-Si la negociación real tenía el recibo cargado, la copia figura sin recibo.
+El agente sólo sabe del recibo por ese campo. Si el socio lo mandó por el chat y nadie lo cargó en la
+negociación, para el agente no hay recibo, igual que le pasaría con el caso real.
+
+Lo que **no** se copia: los demás archivos (movimientos bancarios, adjuntos, lo que se mandó por el
+chat), el teléfono, el mail, el contacto y el responsable originales, y los campos que no están en el
+mapeo (BCRA, decisiones internas, atribución).
 
 Si el enlace ya es de una negociación del embudo de prueba, se usa esa misma sin copiar (y sin
 volverla a su estado inicial). Desde la consola,
@@ -87,7 +95,7 @@ Cuidados:
 - El enlace del chat de prueba es público: la clave es lo único que impide que cualquiera pida la
   copia de una negociación. Compartirla sólo con quien prueba y cambiarla cuando termine la ronda.
 - Las copias quedan en el embudo de prueba con datos reales del socio (CUIL, situación laboral,
-  créditos). Borrarlas al terminar: se reconocen por el título.
+  créditos) y, si lo tenía, con su recibo de sueldo. Borrarlas al terminar: se reconocen por el título.
 - La conversación de prueba se guarda en `AGENTE_DATOS_CARPETA` como cualquier otra y pasa por el
   modelo de OpenAI, incluidos los mensajes anteriores que se trajeron.
 - En producción la clave va vacía.

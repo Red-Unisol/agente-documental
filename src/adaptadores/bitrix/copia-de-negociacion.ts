@@ -4,8 +4,8 @@ import type { MapeoDeBitrix } from "./mapeo.js";
 
 // Probar el agente con un caso real sin tocarlo: quien prueba manda en el chat de prueba el enlace de
 // una negociación y la clave de pruebas; el agente lee esa negociación (sólo lectura), arma una copia
-// en el embudo donde trabaja, con sus datos y la conversación que tuvo, y sigue la charla sobre la
-// copia. La negociación original, su contacto y su chat no se modifican nunca.
+// en el embudo donde trabaja, con sus datos, su recibo y la conversación que tuvo, y sigue la charla
+// sobre la copia. La negociación original, su contacto y su chat no se modifican nunca.
 
 const ENLACE_DE_NEGOCIACION = /\/crm\/deal\/details\/(\d+)/;
 const MENSAJES_A_TRAER = 40;
@@ -18,6 +18,26 @@ export interface CopiaParaProbar {
   esCopia: boolean;
   etapa: string;
   mensajes: Mensaje[];
+  // Qué pasó con el recibo de la original. Sin definir cuando no hubo copia.
+  recibo?: ReciboDeLaCopia;
+}
+
+// Si la original tiene el recibo cargado, la copia también lo tiene que tener: si no, el agente lo
+// pide de nuevo y la prueba no se parece al caso real.
+export type ReciboDeLaCopia = { estado: "copiado" } | { estado: "sin recibo" } | { estado: "no se pudo copiar"; detalle: string };
+
+const EXTENSIONES: Record<string, string> = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+
+// Un campo de archivo viene como { id, showUrl, downloadUrl }, o una lista de esos si es múltiple.
+export function rutaDelArchivo(valor: unknown): string | undefined {
+  const uno: unknown = Array.isArray(valor) ? valor[0] : valor;
+  if (typeof uno !== "object" || uno === null) return undefined;
+  const ruta = (uno as { downloadUrl?: unknown }).downloadUrl;
+  return typeof ruta === "string" && ruta ? ruta : undefined;
+}
+
+export function nombreParaElRecibo(nombre: string | undefined, tipoMime: string): string {
+  return nombre || `recibo.${EXTENSIONES[tipoMime] ?? "bin"}`;
 }
 
 type Negociacion = Record<string, unknown> & { ID: string; CATEGORY_ID?: string; STAGE_ID?: string; CONTACT_ID?: string | null };
@@ -53,8 +73,9 @@ export function pedidoDePruebaRechazado(texto: string, clave: string | undefined
   return clave ? "clave incorrecta" : "modo apagado";
 }
 
-// Lo que se lleva la copia: lo que el agente usa para armar la ficha y lo que puede contarle al socio.
-// No van el teléfono, el mail, el contacto, los archivos ni ningún otro campo de la negociación.
+// Los campos que se lleva la copia: lo que el agente usa para armar la ficha y lo que puede contarle
+// al socio. No van el teléfono, el mail, el contacto ni ningún otro campo de la negociación. El recibo
+// va aparte (copiarRecibo): un archivo no se copia como un campo más.
 export function camposDeLaCopia(original: Negociacion, mapeo: MapeoDeBitrix, etapasDelEmbudo: Set<string>): Record<string, unknown> {
   const { recibo, ...deLaFicha } = mapeo.campos;
   const codigos = new Set([...Object.values(deLaFicha), ...mapeo.datosParaElSocio.map((dato) => dato.campo)]);
@@ -111,7 +132,25 @@ export class CopiaDeNegociacion {
     const copiaId = await this.cliente.llamar<number>("crm.deal.add", {
       fields: { ...campos, TITLE: `PRUEBA · copia de la negociación ${original.ID}`, CONTACT_ID: contactoId, ASSIGNED_BY_ID: this.responsable },
     });
-    return { negociacionId: String(copiaId), esCopia: true, etapa: etapas.get(String(campos.STAGE_ID)) ?? String(campos.STAGE_ID), mensajes };
+    const recibo = await this.copiarRecibo(original, String(copiaId));
+    return { negociacionId: String(copiaId), esCopia: true, etapa: etapas.get(String(campos.STAGE_ID)) ?? String(campos.STAGE_ID), mensajes, recibo };
+  }
+
+  // El recibo se baja de la original (sólo lectura) y se sube a la copia. Si falla, la copia queda
+  // sin recibo y la prueba sigue: quien prueba se entera por el mensaje del modo de prueba.
+  private async copiarRecibo(original: Negociacion, copiaId: string): Promise<ReciboDeLaCopia> {
+    const ruta = rutaDelArchivo(original[this.mapeo.campos.recibo]);
+    if (!ruta) return { estado: "sin recibo" };
+    try {
+      const archivo = await this.cliente.descargarDelCrm(ruta);
+      await this.cliente.llamar("crm.deal.update", {
+        id: copiaId,
+        fields: { [this.mapeo.campos.recibo]: { fileData: [nombreParaElRecibo(archivo.nombre, archivo.tipoMime), Buffer.from(archivo.bytes).toString("base64")] } },
+      });
+      return { estado: "copiado" };
+    } catch (error) {
+      return { estado: "no se pudo copiar", detalle: error instanceof Error ? error.message : String(error) };
+    }
   }
 
   private async etapasDelEmbudo(): Promise<Map<string, string>> {
