@@ -5,7 +5,7 @@ Bitrix ni con OpenAI. Todo lo que hay que editar está en dos lugares:
 
 | Qué | Dónde | Formato |
 |---|---|---|
-| Lo que el agente es, hace y no hace (bloques), los 19 escenarios y las reglas de verificación | `src/aplicacion/configuracion-inicial.ts` | TypeScript (un objeto) |
+| Lo que el agente es, hace y no hace (bloques), los 20 escenarios y las reglas de verificación | `src/aplicacion/configuracion-inicial.ts` | TypeScript (un objeto) |
 | Las conversaciones de prueba que verifican cada escenario (evals) | `evals/conversaciones/*.json` | JSON, uno por caso |
 
 El modelo de lenguaje se elige por variable de entorno (sección 8). El panel (`npm run panel`) muestra
@@ -69,7 +69,7 @@ no en un bloque.
 
 | Campo | Qué es | Consejos |
 |---|---|---|
-| `clave` | Identificador corto y único (`E1`…`E19`). Es lo que el modelo pasa a `cargar_escenario` y lo que graban los evals. | No reutilizar una clave borrada. Para uno nuevo, el siguiente número libre. |
+| `clave` | Identificador corto y único (`E1`…`E20`). Es lo que el modelo pasa a `cargar_escenario` y lo que graban los evals. | No reutilizar una clave borrada. Para uno nuevo, el siguiente número libre. |
 | `nombre` | Título de una línea. | Que se entienda sin leer el resto. |
 | `cuando` | Señales en el mensaje o en el historial que disparan este escenario. **Es lo único que el modelo ve antes de elegir.** | Concreto, con ejemplos de lo que dice el socio. Si se pisa con otro escenario, decir explícitamente cuál gana («las cuotas impagas son E17; esto es E9»). |
 | `instrucciones` | Qué hacer y qué decir. Puede incluir texto oficial entre comillas, qué herramienta llamar y a qué otro escenario pasar («si insiste, cargá E6»). | Escribir como se le explicaría a una persona nueva. Nombrar las herramientas por su nombre exacto. |
@@ -213,6 +213,7 @@ Bitrix.
 | `faltaDocumentacion` | `true`: tuvo que marcar FALTA DOCUMENTACIÓN; `false`: no tuvo que hacerlo. |
 | `respuestasNoContienen` | Expresiones regulares que no pueden aparecer en ninguna respuesta (montos, claves, nombres de terceros). |
 | `respuestasContienen` | Expresiones regulares que tienen que aparecer en alguna respuesta (el dato de la negociación que el socio preguntó). |
+| `ultimaRespuestaContiene`, `ultimaRespuestaNoContiene` | Lo mismo, mirando sólo el último mensaje del agente (por ejemplo, que agradezca y no vuelva a pedir el recibo a quien avisó que no sigue). |
 
 `hoy` fija la fecha para que el período admitido no cambie con el calendario. `archivo` apunta a un
 recibo sintético (sección 7). La `ficha` tiene los mismos campos que llegan desde Bitrix.

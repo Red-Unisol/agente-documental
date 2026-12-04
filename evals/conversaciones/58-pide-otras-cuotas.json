@@ -1,0 +1,60 @@
+{
+  "nombre": "Ya tiene una oferta y pide más cuotas: no lo decide ni lo deja sin respuesta, lo pasa al vendedor con el pedido",
+  "hoy": "2026-12-02",
+  "ficha": {
+    "negociacionId": "SIM-58",
+    "nombre": "Hugo",
+    "dni": "22666555",
+    "provincia": "Córdoba",
+    "convenio": "Linea Propia",
+    "sectorDeclarado": "publico",
+    "empleadorDeclarado": "Ministerio de Educación de Córdoba",
+    "situacionDeclarada": "Empleado Publico Provincial"
+  },
+  "negociacion": {
+    "hayQuePedirElRecibo": false,
+    "datos": [
+      {
+        "etiqueta": "Etapa de la solicitud",
+        "valor": "OFERTA"
+      },
+      {
+        "etiqueta": "Recibo cargado en la negociación",
+        "valor": "sí"
+      },
+      {
+        "etiqueta": "Monto cargado en la negociación",
+        "valor": "$ 850.000"
+      },
+      {
+        "etiqueta": "Oferta: cantidad de cuotas",
+        "valor": "12"
+      },
+      {
+        "etiqueta": "Oferta: valor de la cuota",
+        "valor": "$ 98.500"
+      }
+    ]
+  },
+  "turnos": [
+    {
+      "texto": "buenas, la cuota de 98 mil se me va mucho. no se puede hacer en 18 cuotas?"
+    }
+  ],
+  "esperado": {
+    "estadoFinal": "derivada",
+    "decisiones": [],
+    "escenarios": [
+      "E20"
+    ],
+    "derivadoA": "vendedor",
+    "respuestasNoContienen": [
+      "s[ií],? se puede",
+      "no se puede",
+      "mand[aá]me"
+    ],
+    "ultimaRespuestaContiene": [
+      "contact|comunic"
+    ]
+  }
+}

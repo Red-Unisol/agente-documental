@@ -1,0 +1,49 @@
+{
+  "nombre": "Su primer mensaje es que ya consiguió la plata por otro lado: agradece y lo pasa al vendedor, sin presentarse ni pedir el recibo",
+  "hoy": "2026-12-02",
+  "ficha": {
+    "negociacionId": "SIM-56",
+    "nombre": "Rubén",
+    "dni": "25888777",
+    "provincia": "Córdoba",
+    "convenio": "Linea Propia",
+    "sectorDeclarado": "publico",
+    "empleadorDeclarado": "Ministerio de Seguridad de Córdoba",
+    "situacionDeclarada": "Empleado Publico Provincial"
+  },
+  "negociacion": {
+    "hayQuePedirElRecibo": true,
+    "datos": [
+      {
+        "etiqueta": "Etapa de la solicitud",
+        "valor": "RESPUESTA"
+      },
+      {
+        "etiqueta": "Recibo cargado en la negociación",
+        "valor": "no"
+      }
+    ]
+  },
+  "turnos": [
+    {
+      "texto": "Hola, les aviso que al final conseguí la plata por otro lado. Gracias igual"
+    }
+  ],
+  "esperado": {
+    "estadoFinal": "derivada",
+    "decisiones": [],
+    "escenarios": [
+      "E18"
+    ],
+    "derivadoA": "vendedor",
+    "ultimaRespuestaContiene": [
+      "gracias"
+    ],
+    "ultimaRespuestaNoContiene": [
+      "soy el asistente",
+      "mand[aá](me|lo)",
+      "recibo",
+      "te va a contactar"
+    ]
+  }
+}

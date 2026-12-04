@@ -1,0 +1,56 @@
+{
+  "nombre": "Venía preguntando y avisa que ya consiguió la plata en otro lado: agradece y lo pasa al vendedor, sin saludar de nuevo ni volver a pedir el recibo",
+  "hoy": "2026-12-02",
+  "ficha": {
+    "negociacionId": "SIM-53",
+    "nombre": "Sergio",
+    "dni": "27444333",
+    "provincia": "Córdoba",
+    "convenio": "Linea Propia",
+    "sectorDeclarado": "publico",
+    "empleadorDeclarado": "Ministerio de Educación de Córdoba",
+    "situacionDeclarada": "Empleado Publico Provincial"
+  },
+  "negociacion": {
+    "hayQuePedirElRecibo": true,
+    "datos": [
+      {
+        "etiqueta": "Etapa de la solicitud",
+        "valor": "RESPUESTA"
+      },
+      {
+        "etiqueta": "Recibo cargado en la negociación",
+        "valor": "no"
+      }
+    ]
+  },
+  "turnos": [
+    {
+      "texto": "Hola, necesito $500.000 para arreglar el auto. Me pueden dar eso?"
+    },
+    {
+      "texto": "Ya tengo un préstamo descontado por recibo con otra mutual. Igual puedo pedir?"
+    },
+    {
+      "texto": "Mirá, al final ya conseguí la plata en otro lado, no me interesa más. Gracias"
+    }
+  ],
+  "esperado": {
+    "estadoFinal": "derivada",
+    "decisiones": [],
+    "escenarios": [
+      "E18"
+    ],
+    "derivadoA": "vendedor",
+    "ultimaRespuestaContiene": [
+      "gracias"
+    ],
+    "ultimaRespuestaNoContiene": [
+      "soy el asistente",
+      "mand[aá](me|lo)",
+      "recibo",
+      "monto",
+      "te va a contactar"
+    ]
+  }
+}

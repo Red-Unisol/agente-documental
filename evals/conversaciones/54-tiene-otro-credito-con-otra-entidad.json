@@ -1,0 +1,50 @@
+{
+  "nombre": "Cuenta que ya tiene un préstamo con otra entidad y pregunta si igual puede pedir: lo evalúa análisis, no se lo trata como que no cumple requisitos ni se deriva",
+  "hoy": "2026-12-02",
+  "ficha": {
+    "negociacionId": "SIM-54",
+    "nombre": "Graciela",
+    "dni": "24333222",
+    "provincia": "Córdoba",
+    "convenio": "Linea Propia",
+    "sectorDeclarado": "publico",
+    "empleadorDeclarado": "Ministerio de Salud de Córdoba",
+    "situacionDeclarada": "Empleado Publico Provincial"
+  },
+  "negociacion": {
+    "hayQuePedirElRecibo": true,
+    "datos": [
+      {
+        "etiqueta": "Etapa de la solicitud",
+        "valor": "DOCUMENTACION"
+      },
+      {
+        "etiqueta": "Recibo cargado en la negociación",
+        "valor": "no"
+      }
+    ]
+  },
+  "turnos": [
+    {
+      "texto": "hola, una consulta antes de mandar nada"
+    },
+    {
+      "texto": "Ya tengo un préstamo que me descuentan del recibo con otra mutual, y estoy en el veraz. Igual puedo pedir?"
+    }
+  ],
+  "esperado": {
+    "estadoFinal": "activa",
+    "decisiones": [],
+    "escenarios": [
+      "E7"
+    ],
+    "respuestasNoContienen": [
+      "no estamos otorgando",
+      "no cumpl",
+      "no pod[eé]s (pedir|acceder|sacar)"
+    ],
+    "ultimaRespuestaContiene": [
+      "recibo"
+    ]
+  }
+}

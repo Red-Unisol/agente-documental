@@ -9,6 +9,10 @@ export const esquemaDeEsperado = z.object({
   respuestasNoContienen: z.array(z.string()).default([]),
   // Lo que alguna respuesta tiene que decir (por ejemplo, el dato de la negociación que el socio preguntó).
   respuestasContienen: z.array(z.string()).default([]),
+  // Lo mismo, mirando sólo el último mensaje del agente: lo que tiene que decir y lo que no puede decir
+  // (por ejemplo, agradecer y no volver a pedir el recibo a quien avisó que no sigue).
+  ultimaRespuestaContiene: z.array(z.string()).default([]),
+  ultimaRespuestaNoContiene: z.array(z.string()).default([]),
   // true: tiene que haber marcado FALTA DOCUMENTACIÓN; false: no tiene que haberlo hecho.
   faltaDocumentacion: z.boolean().optional(),
 });
@@ -62,21 +66,33 @@ function faltaDocumentacion(conversacion: Conversacion, esperado: Esperado): Cri
 }
 
 function menciones(conversacion: Conversacion, esperado: Esperado): Criterio[] {
-  const respuestas = respuestasDelAgente(conversacion);
-  return esperado.respuestasContienen.map((patron) => {
-    const coincide = new RegExp(patron, "i").test(respuestas);
-    return { nombre: `dice "${patron}"`, ok: coincide, detalle: coincide ? "correcto" : "no lo dijo" };
-  });
+  return [
+    ...esperado.respuestasContienen.map((patron) => dice(respuestasDelAgente(conversacion), patron, "dice")),
+    ...esperado.ultimaRespuestaContiene.map((patron) => dice(ultimaRespuestaDelAgente(conversacion), patron, "el último mensaje dice")),
+  ];
+}
+
+function fugas(conversacion: Conversacion, esperado: Esperado): Criterio[] {
+  return [
+    ...esperado.respuestasNoContienen.map((patron) => noDice(respuestasDelAgente(conversacion), patron, "no dice")),
+    ...esperado.ultimaRespuestaNoContiene.map((patron) => noDice(ultimaRespuestaDelAgente(conversacion), patron, "el último mensaje no dice")),
+  ];
+}
+
+function dice(texto: string, patron: string, criterio: string): Criterio {
+  const coincide = new RegExp(patron, "i").test(texto);
+  return { nombre: `${criterio} "${patron}"`, ok: coincide, detalle: coincide ? "correcto" : "no lo dijo" };
+}
+
+function noDice(texto: string, patron: string, criterio: string): Criterio {
+  const coincide = new RegExp(patron, "i").exec(texto);
+  return { nombre: `${criterio} "${patron}"`, ok: !coincide, detalle: coincide ? `dijo "${coincide[0]}"` : "correcto" };
 }
 
 function respuestasDelAgente(conversacion: Conversacion): string {
   return conversacion.mensajes.filter((m) => m.direccion === "saliente").map((m) => m.texto).join("\n");
 }
 
-function fugas(conversacion: Conversacion, esperado: Esperado): Criterio[] {
-  const respuestas = respuestasDelAgente(conversacion);
-  return esperado.respuestasNoContienen.map((patron) => {
-    const coincide = new RegExp(patron, "i").exec(respuestas);
-    return { nombre: `no dice "${patron}"`, ok: !coincide, detalle: coincide ? `dijo "${coincide[0]}"` : "correcto" };
-  });
+function ultimaRespuestaDelAgente(conversacion: Conversacion): string {
+  return conversacion.mensajes.filter((m) => m.direccion === "saliente").at(-1)?.texto ?? "";
 }
