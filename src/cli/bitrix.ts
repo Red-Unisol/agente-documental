@@ -130,6 +130,7 @@ const comandos: Record<string, () => Promise<void>> = {
     const copia = await copias.copiar(negociacionId);
     console.log(copia.esCopia ? `Negociación ${negociacionId} copiada en ${copia.negociacionId}` : `La negociación ${negociacionId} ya es del embudo de prueba`);
     console.log(`Etapa: ${copia.etapa} · mensajes de la conversación anterior: ${copia.mensajes.length}`);
+    if (copia.recibo) console.log(`Recibo de la original: ${copia.recibo.estado}${copia.recibo.estado === "no se pudo copiar" ? ` (${copia.recibo.detalle})` : ""}`);
   },
 
   async servir() {

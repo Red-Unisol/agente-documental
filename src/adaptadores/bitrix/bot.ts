@@ -4,7 +4,7 @@ import { type Archivo, type Conversacion, conEvento, conMensaje, nuevaConversaci
 import { esDePrueba, notaDeConversacionDerivada, notaDeLoQueTiene, notaDelTurno } from "../../dominio/conversacion/nota-de-prueba.js";
 import type { EstadoDeNegociacion } from "../../dominio/tipos.js";
 import type { ClienteBitrix } from "./cliente-rest.js";
-import { AVISO_DE_PEDIDO_RECHAZADO, type CopiaDeNegociacion, pareceUnPedidoDePrueba, pedidoDePrueba, pedidoDePruebaRechazado } from "./copia-de-negociacion.js";
+import { AVISO_DE_PEDIDO_RECHAZADO, type CopiaDeNegociacion, type ReciboDeLaCopia, pareceUnPedidoDePrueba, pedidoDePrueba, pedidoDePruebaRechazado } from "./copia-de-negociacion.js";
 import type { CrmBitrix } from "./crm-bitrix.js";
 import type { FichasDesdeBitrix } from "./fichas-bitrix.js";
 import type { SesionesDeBitrix } from "./sesiones-bitrix.js";
@@ -33,6 +33,12 @@ interface Colaboradores {
   copias: CopiaDeNegociacion;
   dependencias: Dependencias;
 }
+
+const AVISO_DEL_RECIBO: Record<ReciboDeLaCopia["estado"], string> = {
+  copiado: "La original tiene el recibo cargado y lo copié.",
+  "sin recibo": "La original no tiene recibo cargado.",
+  "no se pudo copiar": "La original tiene el recibo cargado, pero no lo pude copiar: la copia figura sin recibo.",
+};
 
 const TIPOS_MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", pdf: "application/pdf" };
 const REINTENTOS_DE_ENVIO = 4;
@@ -142,9 +148,11 @@ export class BotDeBitrix {
     const origen = copia.esCopia ? `Copié la negociación ${negociacionId} en la negociación de prueba ${copia.negociacionId}; la original no se modificó.` : `La negociación ${negociacionId} ya es de prueba: sigo sobre esa.`;
     const historial = copia.mensajes.length ? `Traje los últimos ${copia.mensajes.length} mensajes de su conversación.` : "No encontré una conversación anterior: arranca sin historial.";
     const comoSeguir = "Desde el próximo mensaje, escribí como si fueras el socio. Después de cada respuesta va una nota con lo que hizo el agente. Para empezar de cero o probar otra negociación, mandá de nuevo un enlace con la clave.";
-    await this.responder(dialogo, `Modo de prueba. ${origen} Etapa: ${copia.etapa}. ${historial} ${comoSeguir}`);
+    const recibo = copia.recibo ? ` ${AVISO_DEL_RECIBO[copia.recibo.estado]}` : "";
+    await this.responder(dialogo, `Modo de prueba. ${origen} Etapa: ${copia.etapa}.${recibo} ${historial} ${comoSeguir}`);
     await this.responder(dialogo, notaDeLoQueTiene(ficha, await this.estadoParaLaNota(copia.negociacionId)));
-    return `modo de prueba: negociación ${negociacionId} → ${copia.negociacionId} (${copia.mensajes.length} mensajes anteriores)`;
+    const reciboEnElRegistro = copia.recibo ? `, recibo: ${copia.recibo.estado}${copia.recibo.estado === "no se pudo copiar" ? ` (${copia.recibo.detalle})` : ""}` : "";
+    return `modo de prueba: negociación ${negociacionId} → ${copia.negociacionId} (${copia.mensajes.length} mensajes anteriores${reciboEnElRegistro})`;
   }
 
   // La nota de prueba va en un mensaje aparte y no entra a la conversación: el modelo no la ve. Si no

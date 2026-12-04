@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { camposDeLaCopia, etapaEquivalente, mensajesDelHistorial, pareceUnPedidoDePrueba, pedidoDePrueba, pedidoDePruebaRechazado } from "./copia-de-negociacion.js";
+import { CopiaDeNegociacion, camposDeLaCopia, etapaEquivalente, mensajesDelHistorial, nombreParaElRecibo, pareceUnPedidoDePrueba, pedidoDePrueba, pedidoDePruebaRechazado, rutaDelArchivo } from "./copia-de-negociacion.js";
 import { mapeoDelEmbudoDePrueba } from "./mapeo.js";
 
 const mapeo = mapeoDelEmbudoDePrueba(7);
@@ -89,6 +89,84 @@ describe("campos que se lleva la copia", () => {
     expect(etapaEquivalente("C1:ETAPA_NUEVA", mapeo, etapas)).toBe(mapeo.etapas.DOCUMENTACION);
     expect(etapaEquivalente("C1:5", mapeo, etapas)).toBe("C19:5");
     expect(etapaEquivalente("", mapeo, etapas)).toBe(mapeo.etapas.DOCUMENTACION);
+  });
+});
+
+describe("recibo de la negociación original", () => {
+  const ruta = "/bitrix/components/bitrix/crm.deal.show/show_file.php?auth=&ownerId=45678&fieldName=UF&dynamic=Y&fileId=77";
+  const original = { ID: "45678", CATEGORY_ID: "1", STAGE_ID: "C1:EXECUTING", CONTACT_ID: null, [mapeo.campos.recibo]: { id: 77, showUrl: "/ver", downloadUrl: ruta } };
+
+  // Bitrix de mentira: contesta lo mínimo para armar una copia y anota lo que se le pide.
+  function bitrixDeMentira(negociacion: Record<string, unknown>, descarga: () => Promise<{ bytes: Uint8Array; tipoMime: string; nombre?: string }>) {
+    const llamadas: { metodo: string; parametros: Record<string, unknown> }[] = [];
+    const descargas: string[] = [];
+    const respuestas: Record<string, unknown> = {
+      "crm.deal.get": negociacion,
+      "crm.status.list": [{ STATUS_ID: "C19:EXECUTING", NAME: "OFERTA" }],
+      "imopenlines.crm.chat.get": [],
+      "crm.contact.add": 500,
+      "crm.deal.add": 900,
+      "crm.deal.update": true,
+    };
+    const cliente = {
+      llamar: async (metodo: string, parametros: Record<string, unknown> = {}) => {
+        llamadas.push({ metodo, parametros });
+        return respuestas[metodo];
+      },
+      descargarDelCrm: async (pedida: string) => {
+        descargas.push(pedida);
+        return descarga();
+      },
+    };
+    return { copias: new CopiaDeNegociacion(cliente as never, mapeo, 7), llamadas, descargas };
+  }
+
+  it("encuentra la ruta de descarga en un campo simple o múltiple, y no inventa una si el campo está vacío", () => {
+    expect(rutaDelArchivo({ id: 77, downloadUrl: ruta })).toBe(ruta);
+    expect(rutaDelArchivo([{ id: 77, downloadUrl: ruta }, { id: 78, downloadUrl: "/otra" }])).toBe(ruta);
+    for (const vacio of [undefined, null, "", false, [], {}, { id: 77 }, "77"]) expect(rutaDelArchivo(vacio)).toBeUndefined();
+  });
+
+  it("si Bitrix no dice el nombre del archivo, le pone uno según el tipo", () => {
+    expect(nombreParaElRecibo("haberes octubre.pdf", "application/pdf")).toBe("haberes octubre.pdf");
+    expect(nombreParaElRecibo(undefined, "application/pdf")).toBe("recibo.pdf");
+    expect(nombreParaElRecibo(undefined, "image/jpeg")).toBe("recibo.jpg");
+    expect(nombreParaElRecibo(undefined, "application/octet-stream")).toBe("recibo.bin");
+  });
+
+  it("baja el recibo de la original y lo sube a la copia, sin escribir en la original", async () => {
+    const { copias, llamadas, descargas } = bitrixDeMentira(original, async () => ({ bytes: new Uint8Array([37, 80, 68, 70]), tipoMime: "application/pdf" }));
+    const copia = await copias.copiar("45678");
+    expect(copia).toMatchObject({ negociacionId: "900", esCopia: true, etapa: "OFERTA", recibo: { estado: "copiado" } });
+    expect(descargas).toEqual([ruta]);
+    const escrituras = llamadas.filter((llamada) => /\.(add|update|delete)$/.test(llamada.metodo));
+    expect(escrituras.map((llamada) => llamada.metodo)).toEqual(["crm.contact.add", "crm.deal.add", "crm.deal.update"]);
+    expect(escrituras[2]?.parametros).toEqual({ id: "900", fields: { [mapeo.campos.recibo]: { fileData: ["recibo.pdf", "JVBERg=="] } } });
+  });
+
+  it("si la original no tiene recibo, no intenta bajar nada", async () => {
+    const { copias, llamadas, descargas } = bitrixDeMentira({ ...original, [mapeo.campos.recibo]: false }, async () => ({ bytes: new Uint8Array(), tipoMime: "application/pdf" }));
+    expect((await copias.copiar("45678")).recibo).toEqual({ estado: "sin recibo" });
+    expect(descargas).toEqual([]);
+    expect(llamadas.some((llamada) => llamada.metodo === "crm.deal.update")).toBe(false);
+  });
+
+  it("si el recibo no se puede bajar, la copia se arma igual y avisa por qué", async () => {
+    const { copias, llamadas } = bitrixDeMentira(original, async () => {
+      throw new Error("Bitrix descarga del CRM: HTTP 200 text/html");
+    });
+    const copia = await copias.copiar("45678");
+    expect(copia).toMatchObject({ negociacionId: "900", recibo: { estado: "no se pudo copiar", detalle: "Bitrix descarga del CRM: HTTP 200 text/html" } });
+    expect(llamadas.some((llamada) => llamada.metodo === "crm.deal.update")).toBe(false);
+  });
+
+  it("una negociación que ya es del embudo de prueba se usa tal cual, sin tocar su recibo", async () => {
+    const { copias, llamadas, descargas } = bitrixDeMentira({ ...original, CATEGORY_ID: "19", STAGE_ID: "C19:EXECUTING" }, async () => ({ bytes: new Uint8Array(), tipoMime: "application/pdf" }));
+    const copia = await copias.copiar("45678");
+    expect(copia).toMatchObject({ negociacionId: "45678", esCopia: false });
+    expect(copia.recibo).toBeUndefined();
+    expect(descargas).toEqual([]);
+    expect(llamadas.some((llamada) => /\.(add|update)$/.test(llamada.metodo))).toBe(false);
   });
 });
 

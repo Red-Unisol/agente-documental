@@ -11,6 +11,26 @@ interface RespuestaRest<T> {
   error_description?: string;
 }
 
+export interface ArchivoDelCrm {
+  bytes: Uint8Array;
+  tipoMime: string;
+  nombre?: string;
+}
+
+// content-disposition: attachment; filename="recibo.pdf"; filename*=utf-8''recibo%20nuevo.pdf
+export function nombreEnLaCabecera(disposicion: string | null): string | undefined {
+  if (!disposicion) return undefined;
+  const codificado = /filename\*\s*=\s*[\w-]*''([^;]+)/i.exec(disposicion)?.[1];
+  if (codificado) {
+    try {
+      return decodeURIComponent(codificado.trim());
+    } catch {
+      // Sigue con el nombre simple.
+    }
+  }
+  return /filename\s*=\s*"?([^";]+)"?/i.exec(disposicion)?.[1]?.trim() || undefined;
+}
+
 const MARGEN_DE_RENOVACION_MS = 60_000;
 const URL_OAUTH = "https://oauth.bitrix.info/oauth/token/";
 
@@ -52,6 +72,21 @@ export class ClienteBitrix {
     const tipo = respuesta.headers.get("content-type") ?? "";
     if (!respuesta.ok || tipo.startsWith("text/html")) throw new Error(`Bitrix descarga del archivo ${archivoId}: HTTP ${respuesta.status} ${tipo}`);
     return new Uint8Array(await respuesta.arrayBuffer());
+  }
+
+  // Un campo de archivo del CRM (el recibo de una negociación) no trae el archivo sino una ruta de
+  // descarga dentro del portal, que se abre con el token de la aplicación. Si el token no alcanza,
+  // Bitrix contesta 200 con la página de ingreso: por eso se mira el tipo de contenido.
+  async descargarDelCrm(rutaDeDescarga: string): Promise<ArchivoDelCrm> {
+    const { dominio, accessToken } = await this.tokensVigentes();
+    const enlace = new URL(rutaDeDescarga, `https://${dominio}`);
+    if (enlace.hostname !== dominio) throw new Error("Bitrix descarga del CRM: el enlace no es del portal");
+    enlace.searchParams.set("auth", accessToken);
+    const respuesta = await fetch(enlace);
+    const tipoMime = (respuesta.headers.get("content-type") ?? "").split(";")[0]!.trim();
+    if (!respuesta.ok || !tipoMime || tipoMime === "text/html") throw new Error(`Bitrix descarga del CRM: HTTP ${respuesta.status} ${tipoMime || "sin tipo"}`);
+    const nombre = nombreEnLaCabecera(respuesta.headers.get("content-disposition"));
+    return { bytes: new Uint8Array(await respuesta.arrayBuffer()), tipoMime, ...(nombre && { nombre }) };
   }
 
   async actualizarTokens(parciales: Omit<TokensDeBitrix, "botId">): Promise<void> {
