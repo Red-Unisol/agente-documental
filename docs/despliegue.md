@@ -24,8 +24,8 @@ Un solo proceso del agente por portal: los mensajes de un mismo chat se ordenan 
 - Node.js 22 o Docker.
 - Una URL pública con **HTTPS** que llegue al puerto del agente. Bitrix manda los eventos a
   `<BITRIX24_URL_PUBLICA>/bitrix/eventos`. Sólo hace falta exponer esa ruta.
-- Salida a internet hacia el portal de Bitrix y hacia `api.openai.com`.
-- La aplicación local instalada en el portal (sección 4) y una clave de OpenAI.
+- Salida a internet hacia el portal de Bitrix y hacia `api.openai.com` (o `api.anthropic.com` si se usa Claude).
+- La aplicación local instalada en el portal (sección 4) y una clave de OpenAI (o de Anthropic).
 
 ## 3. Variables de entorno
 
@@ -35,7 +35,7 @@ agente:
 
 | Variable | Qué es |
 |---|---|
-| `OPENAI_API_KEY` | Clave de OpenAI. |
+| `OPENAI_API_KEY` | Clave de OpenAI. Con `AGENTE_PROVEEDOR=anthropic`, en su lugar `ANTHROPIC_API_KEY`. |
 | `BITRIX24_APP_CLIENT_ID`, `BITRIX24_APP_CLIENT_SECRET` | Credenciales de la aplicación local; con ellas renueva los tokens. |
 | `BITRIX24_TOKENS_ARCHIVO` | Ruta del archivo de tokens. |
 | `BITRIX24_URL_PUBLICA` | URL pública del agente, sin la ruta. |

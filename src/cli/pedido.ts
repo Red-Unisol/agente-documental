@@ -1,3 +1,4 @@
+import { crearModelos } from "../adaptadores/modelos.js";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -5,9 +6,6 @@ import { z } from "zod";
 import { CrmSimulado } from "../adaptadores/memoria/crm-simulado.js";
 import { PrecalificadorSimulado } from "../adaptadores/memoria/precalificador-simulado.js";
 import { ConfiguracionEnMemoria, ConversacionesEnMemoria, RelojDelSistema } from "../adaptadores/memoria/repositorios.js";
-import { crearClienteOpenAI } from "../adaptadores/openai/cliente.js";
-import { LectorDeReciboOpenAI } from "../adaptadores/openai/lector-de-recibo.js";
-import { ModeloConversacionalOpenAI } from "../adaptadores/openai/modelo-conversacional.js";
 import { atenderMensaje } from "../aplicacion/atender-mensaje.js";
 import { atenderPedido } from "../aplicacion/atender-pedido.js";
 import { configuracionInicial } from "../aplicacion/configuracion-inicial.js";
@@ -33,11 +31,9 @@ const esquemaDeCaso = z.object({
 // Conversa desde que la persona escribe sin datos; si califica, sigue con el pedido del recibo.
 function iniciar() {
   const entorno = leerEntorno();
-  const cliente = crearClienteOpenAI(entorno.OPENAI_API_KEY);
   const conversaciones = new ConversacionesEnMemoria();
   const dependencias: Dependencias = {
-    modelo: new ModeloConversacionalOpenAI(cliente, entorno.OPENAI_MODELO_CONVERSACION),
-    lector: new LectorDeReciboOpenAI(cliente, entorno.OPENAI_MODELO_LECTURA),
+    ...crearModelos(entorno),
     crm: new CrmSimulado(),
     conversaciones,
     configuracion: new ConfiguracionEnMemoria(configuracionInicial),

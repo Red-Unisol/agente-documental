@@ -1,7 +1,7 @@
 import type { AccionSimulada } from "../adaptadores/memoria/crm-simulado.js";
 import type { Conversacion, EventoDeAuditoria, Mensaje } from "../dominio/conversacion/conversacion.js";
 import { type ResumenDeUso, resumenDeUso } from "../dominio/costos/resumen.js";
-import { tarifasOpenAI } from "../dominio/costos/tarifas.js";
+import { tarifas } from "../dominio/costos/tarifas.js";
 import type { Ficha } from "../dominio/tipos.js";
 import type { Criterio } from "./graduar.js";
 
@@ -38,8 +38,8 @@ export function registrarCaso(archivo: string, nombre: string, conversacion: Con
     mensajes: conversacion.mensajes,
     auditoria: conversacion.auditoria,
     acciones,
-    uso: resumenDeUso(conversacion, tarifasOpenAI),
-    usoDeLectura: resumenDeUso(conversacion, tarifasOpenAI, "lectura"),
+    uso: resumenDeUso(conversacion, tarifas),
+    usoDeLectura: resumenDeUso(conversacion, tarifas, "lectura"),
   };
 }
 

@@ -1,7 +1,7 @@
 import type { AccionSimulada } from "../adaptadores/memoria/crm-simulado.js";
 import type { Conversacion, EventoDeAuditoria } from "../dominio/conversacion/conversacion.js";
 import { resumenDeUso } from "../dominio/costos/resumen.js";
-import { tarifasOpenAI } from "../dominio/costos/tarifas.js";
+import { tarifas } from "../dominio/costos/tarifas.js";
 
 export function transcripcionEnMarkdown(titulo: string, conversacion: Conversacion, acciones: AccionSimulada[]): string {
   return [
@@ -28,7 +28,7 @@ export function transcripcionEnMarkdown(titulo: string, conversacion: Conversaci
 }
 
 function lineaDeUso(conversacion: Conversacion): string {
-  const uso = resumenDeUso(conversacion, tarifasOpenAI);
+  const uso = resumenDeUso(conversacion, tarifas);
   const costo = uso.costoUsd === undefined ? "costo sin tarifa" : `~US$ ${uso.costoUsd.toFixed(4)}`;
   return `Uso: ${uso.llamadas} llamadas · ${uso.tokensDeEntrada} tokens de entrada (${uso.tokensCacheados} cacheados) · ${uso.tokensDeSalida} de salida · ${(uso.milisegundos / 1000).toFixed(1)} s en el modelo · ${costo} · ${uso.modelos.join(", ")}`;
 }
