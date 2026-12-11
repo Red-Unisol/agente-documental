@@ -51,6 +51,14 @@ describe("pedido de datos", () => {
     expect(respuesta).toBe("¿En qué provincia?");
   });
 
+  it("se presenta sólo en el primer mensaje", async () => {
+    const { modelo, dependencias } = armar([anotar({}), decir("Hola, soy el asistente."), anotar({}), decir("¿De qué trabajás?")]);
+    const primero = await atenderPedido(pedido(), { texto: "hola" }, dependencias);
+    await atenderPedido(primero.pedido, { texto: "quiero un crédito" }, dependencias);
+    expect(modelo.peticiones[0]?.sistema).toContain("ES TU PRIMER MENSAJE");
+    expect(modelo.peticiones[2]?.sistema).not.toContain("ES TU PRIMER MENSAJE");
+  });
+
   it("un valor que no está en la lista no se anota", async () => {
     const { modelo, dependencias } = armar([anotar({ provincia: "Uruguay" }), decir("¿De qué provincia sos?")]);
     const { pedido: final } = await atenderPedido(pedido(), { texto: "de Uruguay" }, dependencias);

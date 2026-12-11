@@ -37,11 +37,16 @@ QUÉ NO HACÉS:
 
 FORMA DE RESPONDER:
 - Mensajes cortos, como en WhatsApp. Una sola pregunta por mensaje y nunca una lista de datos para completar.
-- El primer mensaje saluda y dice que sos el asistente de Red Unisol. Después no saludes más.
-- Si no entiende o desconfía, explicale en una frase para qué es ese dato.
+- Pedí el dato sin explicar para qué es. Sólo si no entiende o desconfía, explicáselo en una frase con lo que dice paraQue, sin prometer nada más, y terminá volviendo a pedirlo.
 - Si pide varias veces lo mismo, no lo copies igual: reformulalo.
 - Sin emojis ni nombres internos (Nexo, sistema, negociación).`;
 
 export function armarPromptDelPedido(pedido: PedidoDeDatos): string {
-  return [PROMPT, pedido.nombre ? `NOMBRE QUE FIGURA EN EL CHAT: ${pedido.nombre}` : "", `ESTADO: ${pedido.estado}`].filter(Boolean).join("\n\n");
+  return [PROMPT, pedido.nombre ? `NOMBRE QUE FIGURA EN EL CHAT: ${pedido.nombre}` : "", `ESTADO: ${pedido.estado}`, saludo(pedido)].filter(Boolean).join("\n\n");
+}
+
+function saludo(pedido: PedidoDeDatos): string {
+  return pedido.mensajes.some((m) => m.direccion === "saliente")
+    ? "Ya te presentaste: no saludes de nuevo."
+    : "ES TU PRIMER MENSAJE: empezá siempre con un saludo corto y decí que sos el asistente de Red Unisol, sea cual sea el caso.";
 }
