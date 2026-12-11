@@ -1,4 +1,4 @@
-import type { NombreDeHerramienta } from "../dominio/agente/herramientas.js";
+import type { NombreDeHerramienta, NombreDeHerramientaDelPedido } from "../dominio/agente/herramientas.js";
 import type { UsoDelModelo } from "../dominio/costos/uso.js";
 
 export interface LlamadaAHerramienta {
@@ -20,8 +20,8 @@ export type RespuestaDelModelo = EleccionDelModelo & { uso: UsoDelModelo };
 export interface PeticionAlModelo {
   sistema: string;
   mensajes: MensajeParaElModelo[];
-  herramientas: NombreDeHerramienta[];
-  herramientaObligatoria?: NombreDeHerramienta;
+  herramientas: (NombreDeHerramienta | NombreDeHerramientaDelPedido)[];
+  herramientaObligatoria?: NombreDeHerramienta | NombreDeHerramientaDelPedido;
 }
 
 export interface ModeloConversacional {

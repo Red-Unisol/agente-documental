@@ -9,6 +9,7 @@ Node 22, TypeScript, sin base de datos. El `README.md` tiene el panorama; acá e
 | **El prompt**: quién es el agente, qué no hace, cómo responde, y los escenarios (qué decir en cada situación) | `src/aplicacion/configuracion-inicial.ts` (texto en castellano; es lo que más se toca) |
 | Cómo se arma el prompt con la ficha y los datos de la negociación | `src/dominio/agente/prompt.ts` |
 | Las herramientas que puede llamar el modelo y qué hace cada una | `src/dominio/agente/herramientas.ts`, `src/aplicacion/ejecutar-herramienta.ts` |
+| El pedido de datos a quien no completó el formulario | `src/aplicacion/prompt-del-pedido.ts` (qué dice), `src/aplicacion/atender-pedido.ts`; ver `docs/pedido-de-datos.md` |
 | Las reglas que deciden si un recibo sirve (período, identidad, empleador, exclusiones) | `src/dominio/verificacion/` y `reglas` en `configuracion-inicial.ts` |
 | Qué le pide el lector al modelo cuando lee un recibo | `src/adaptadores/openai/lector-de-recibo.ts` |
 | Embudo, etapas, campos de Bitrix y qué datos de la negociación ve el agente | `src/adaptadores/bitrix/mapeo.ts` |

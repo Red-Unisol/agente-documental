@@ -78,6 +78,8 @@ function paso(evento: EventoDeAuditoria, numero: number): Html {
       return bloque(n, "Filtro de salida", `Omitió ${escapar((d.tipos as string[]).join(", "))} de la respuesta antes de enviarla.`);
     case "modo_de_prueba":
       return bloque(n, "Modo de prueba", `Negociación ${escapar(d.negociacionOriginal)} probada sobre la ${escapar(d.negociacionDePrueba)}.`);
+    case "precalificacion":
+      return bloque(n, `Precalificación: ${escapar(d.resultado)}`, Array.isArray(d.faltan) ? `Falta: ${escapar(d.faltan.join(", "))}` : "");
     case "uso_de_modelo":
       return "";
   }

@@ -8,6 +8,8 @@
   },
   "scripts": {
     "dev": "tsx src/cli/simular.ts",
+    "dev:pedido": "tsx src/cli/pedido.ts",
+    "evals:pedidos": "tsx src/cli/pedido.ts --evals",
     "panel": "tsx src/panel/servidor.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",

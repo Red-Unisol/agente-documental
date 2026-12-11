@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BANCOS, ORGANISMOS, PROVINCIAS, SITUACIONES_LABORALES } from "../pedido/catalogos.js";
 
 export const HERRAMIENTA_CARGAR_ESCENARIO = "cargar_escenario";
 
@@ -30,3 +31,26 @@ export const nombresDeHerramientas = Object.keys(definicionesDeHerramientas) as 
 export function esNombreDeHerramienta(nombre: string): nombre is NombreDeHerramienta {
   return nombre in definicionesDeHerramientas;
 }
+
+// Las del pedido de datos, antes de que exista la negociación. Van aparte: el agente del recibo no las ve.
+export const herramientasDelPedido = {
+  anotar_datos: {
+    descripcion: "Anota los datos que la persona ya dijo y devuelve cuál pedir ahora o si califica. Llamala primero en cada mensaje, aunque no haya nada nuevo para anotar.",
+    argumentos: z.object({
+      situacionLaboral: z.enum(SITUACIONES_LABORALES).optional(),
+      organismo: z.enum(ORGANISMOS).optional().describe("Quién le paga la jubilación o pensión"),
+      provincia: z.enum(PROVINCIAS).optional(),
+      banco: z.enum(BANCOS).optional().describe("Dónde cobra. «Otros» sólo si nombró un banco que no está en la lista"),
+    }),
+  },
+  pasar_a_persona: {
+    descripcion: "Pasa el chat a una persona de Red Unisol. No le escribe a quien consulta: después mandá un solo mensaje de cierre.",
+    argumentos: z.object({ motivo: z.string() }),
+  },
+} as const;
+
+export type NombreDeHerramientaDelPedido = keyof typeof herramientasDelPedido;
+
+export const nombresDeHerramientasDelPedido = Object.keys(herramientasDelPedido) as NombreDeHerramientaDelPedido[];
+
+export const todasLasHerramientas = { ...definicionesDeHerramientas, ...herramientasDelPedido };

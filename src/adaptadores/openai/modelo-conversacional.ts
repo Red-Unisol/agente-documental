@@ -1,6 +1,6 @@
 import type OpenAI from "openai";
 import type { ChatCompletionMessageParam, ChatCompletionTool } from "openai/resources/chat/completions";
-import { definicionesDeHerramientas, type NombreDeHerramienta } from "../../dominio/agente/herramientas.js";
+import { todasLasHerramientas } from "../../dominio/agente/herramientas.js";
 import type { MensajeParaElModelo, ModeloConversacional, PeticionAlModelo, RespuestaDelModelo } from "../../puertos/modelo-conversacional.js";
 import { esquemaJsonDe, medirUso, parametrosDeGeneracion } from "./cliente.js";
 
@@ -55,8 +55,8 @@ function aMensajeDeOpenAI(mensaje: MensajeParaElModelo): ChatCompletionMessagePa
   }
 }
 
-function aHerramientaDeOpenAI(nombre: NombreDeHerramienta): ChatCompletionTool {
-  const definicion = definicionesDeHerramientas[nombre];
+function aHerramientaDeOpenAI(nombre: keyof typeof todasLasHerramientas): ChatCompletionTool {
+  const definicion = todasLasHerramientas[nombre];
   return {
     type: "function",
     function: { name: nombre, description: definicion.descripcion, parameters: esquemaJsonDe(definicion.argumentos) },

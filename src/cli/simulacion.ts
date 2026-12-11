@@ -53,7 +53,7 @@ export async function iniciarSimulacion(ficha: Ficha, hoy?: Date, negociacion?: 
   };
 }
 
-async function cargarArchivo(ruta: string): Promise<Archivo> {
+export async function cargarArchivo(ruta: string): Promise<Archivo> {
   const tipoMime = TIPOS_MIME[extname(ruta).toLowerCase()];
   if (!tipoMime) throw new Error(`Tipo de archivo no soportado: ${ruta}`);
   return { id: `archivo-${Date.now()}`, nombre: basename(ruta), tipoMime, bytes: new Uint8Array(await readFile(ruta)) };

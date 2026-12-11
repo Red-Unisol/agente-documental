@@ -1,0 +1,1 @@
+{ "nombre": "Dice sólo que es empleado: pregunta en vez de suponer", "turnos": ["Buenas, soy empleado y cobro por Bancor, quiero plata"], "esperado": { "estado": "pidiendo", "datos": { "situacionLaboral": null, "provincia": null } } }
