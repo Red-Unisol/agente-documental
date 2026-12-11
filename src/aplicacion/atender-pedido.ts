@@ -54,7 +54,7 @@ export async function atenderPedido(previo: PedidoDeDatos, entrante: { texto: st
       if (texto) return cerrar(pedido, texto, conversacion, dependencias);
       break;
     }
-    mensajes.push({ rol: "asistente_llama", llamadas: respuesta.llamadas });
+    mensajes.push({ rol: "asistente_llama", llamadas: respuesta.llamadas, original: respuesta.original });
     for (const llamada of respuesta.llamadas) {
       const ejecucion = await ejecutar(llamada, pedido, dependencias);
       pedido = ejecucion.pedido;

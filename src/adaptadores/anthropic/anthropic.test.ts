@@ -32,8 +32,10 @@ describe("conversación con Claude", () => {
       herramientaObligatoria: "anotar_datos",
     });
     expect(respuesta).toMatchObject({ tipo: "llamadas", llamadas: [{ id: "t1", nombre: "anotar_datos", argumentos: { banco: "Bancor" } }] });
-    expect(pedidos[0]).toMatchObject({ tool_choice: { type: "auto" }, output_config: { effort: "low" }, fallbacks: "default" });
-    expect(pedidos[0]?.system).toContain("llamá a la herramienta anotar_datos");
+    expect(pedidos[0]).toMatchObject({ system: "Sos el asistente.", tool_choice: { type: "auto" }, output_config: { effort: "low" }, fallbacks: "default" });
+    expect(pedidos[0]?.messages).toEqual([{ role: "user", content: "hola" }, { role: "system", content: "Antes de escribir la respuesta, llamá a la herramienta anotar_datos." }]);
+    // La vuelta siguiente reenvía la respuesta tal cual, razonamiento incluido.
+    expect(respuesta).toMatchObject({ original: [{ type: "thinking" }, { type: "tool_use" }] });
   });
 
   it("arma el historial con llamadas y resultados, y empieza siempre por la persona", async () => {
@@ -43,8 +45,9 @@ describe("conversación con Claude", () => {
       mensajes: [
         { rol: "asistente", texto: "Hola" },
         { rol: "usuario", texto: "" },
-        { rol: "asistente_llama", llamadas: [{ id: "t1", nombre: "anotar_datos", argumentos: undefined }] },
+        { rol: "asistente_llama", llamadas: [{ id: "t1", nombre: "anotar_datos", argumentos: undefined }, { id: "t2", nombre: "pasar_a_persona", argumentos: {} }] },
         { rol: "resultado", llamadaId: "t1", nombre: "anotar_datos", resultado: { resultado: "falta" } },
+        { rol: "resultado", llamadaId: "t2", nombre: "pasar_a_persona", resultado: { resultado: "derivado" } },
       ],
       herramientas: [],
     });
@@ -53,9 +56,16 @@ describe("conversación con Claude", () => {
       { role: "user", content: "(comienzo del chat)" },
       { role: "assistant", content: "Hola" },
       { role: "user", content: "(sin texto)" },
-      { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "anotar_datos", input: {} }] },
-      { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: '{"resultado":"falta"}' }] },
+      { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "anotar_datos", input: {} }, { type: "tool_use", id: "t2", name: "pasar_a_persona", input: {} }] },
+      {
+        role: "user",
+        content: [
+          { type: "tool_result", tool_use_id: "t1", content: '{"resultado":"falta"}' },
+          { type: "tool_result", tool_use_id: "t2", content: '{"resultado":"derivado"}' },
+        ],
+      },
     ]);
+    expect(pedidos[0]).toMatchObject({ betas: ["thinking-binding-controls-2026-08-01"], thinking: { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } } });
     // Haiku no tiene respaldo automático: no se manda el parámetro.
     expect(pedidos[0]).not.toHaveProperty("fallbacks");
     expect(pedidos[0]).not.toHaveProperty("tools");
@@ -85,6 +95,19 @@ describe("lectura de recibos con Claude", () => {
     const pedido = pedidos[0] as { messages: { content: { type: string }[] }[]; output_config: { effort: string; format: { type: string } } };
     expect(pedido.messages[0]?.content[0]?.type).toBe("document");
     expect(pedido.output_config).toMatchObject({ effort: "medium", format: { type: "json_schema" } });
+    // Claude rechaza límites numéricos en el esquema.
+    expect(JSON.stringify(pedido.output_config)).not.toMatch(/"(minimum|maximum)"/);
+  });
+
+  it("reenvía la respuesta original con razonamiento en la vuelta siguiente", async () => {
+    const { cliente, pedidos } = clienteFalso({ content: [{ type: "text", text: "ok" }] });
+    const original = [{ type: "thinking", thinking: "", signature: "firma" }, { type: "tool_use", id: "t1", name: "anotar_datos", input: {} }];
+    await new ModeloConversacionalAnthropic(cliente, "claude-opus-5-5").completar({
+      sistema: "s",
+      mensajes: [{ rol: "usuario", texto: "hola" }, { rol: "asistente_llama", llamadas: [{ id: "t1", nombre: "anotar_datos", argumentos: {} }], original }, { rol: "resultado", llamadaId: "t1", nombre: "anotar_datos", resultado: {} }],
+      herramientas: [],
+    });
+    expect((pedidos[0]?.messages as { content: unknown }[])[1]?.content).toEqual(original);
   });
 
   it("rechaza un tipo de imagen que Claude no lee", async () => {

@@ -12,9 +12,11 @@ export function crearClienteAnthropic(apiKey?: string): Anthropic {
 // dentro del mismo pedido. Con el resto, el freno llega como error y el agente deriva.
 const CON_RESPALDO_POR_RECHAZO = new Set(["claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"]);
 
-export function respaldoPorRechazo(modelo: string): { betas: string[]; fallbacks: "default" } | Record<string, never> {
-  return CON_RESPALDO_POR_RECHAZO.has(modelo) ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" } : {};
+export function conRespaldo(modelo: string): boolean {
+  return CON_RESPALDO_POR_RECHAZO.has(modelo);
 }
+
+export const BETA_RESPALDO = "server-side-fallback-2026-07-01";
 
 interface UsoDeClaude {
   input_tokens: number;

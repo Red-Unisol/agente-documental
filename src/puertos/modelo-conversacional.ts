@@ -10,10 +10,11 @@ export interface LlamadaAHerramienta {
 export type MensajeParaElModelo =
   | { rol: "usuario"; texto: string }
   | { rol: "asistente"; texto: string }
-  | { rol: "asistente_llama"; llamadas: LlamadaAHerramienta[] }
+  // original: la respuesta tal como la devolvió el proveedor; el adaptador que la necesita la reenvía sin tocar.
+  | { rol: "asistente_llama"; llamadas: LlamadaAHerramienta[]; original?: unknown }
   | { rol: "resultado"; llamadaId: string; nombre: string; resultado: unknown };
 
-export type EleccionDelModelo = { tipo: "texto"; texto: string } | { tipo: "llamadas"; llamadas: LlamadaAHerramienta[] };
+export type EleccionDelModelo = { tipo: "texto"; texto: string } | { tipo: "llamadas"; llamadas: LlamadaAHerramienta[]; original?: unknown };
 
 export type RespuestaDelModelo = EleccionDelModelo & { uso: UsoDelModelo };
 
