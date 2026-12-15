@@ -13,6 +13,15 @@ export const SITUACIONES_LABORALES = [
   "Autonomo Independiente", "Monotributista", "Beneficiario de Plan Social",
 ] as const;
 
+// Lo que puede anotar el modelo. Nexo distingue al jubilado según quién le paga, y la persona suele decir sólo
+// «soy jubilada»: se anota «Jubilado» y el código lo completa con el organismo (pedido-de-datos.ts).
+const SEGUN_QUIEN_LE_PAGA = ["Jubilado Provincial", "Jubilado Nacional"] as const;
+type SegunQuienLePaga = (typeof SEGUN_QUIEN_LE_PAGA)[number];
+export const SITUACIONES_DECLARABLES = [
+  "Jubilado",
+  ...SITUACIONES_LABORALES.filter((s): s is Exclude<typeof s, SegunQuienLePaga> => !(SEGUN_QUIEN_LE_PAGA as readonly string[]).includes(s)),
+] as const;
+
 // Quién paga la jubilación o la pensión.
 export const ORGANISMOS = ["caja_cordoba", "anses", "caja_provincial"] as const;
 

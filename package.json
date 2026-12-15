@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/cli/bitrix.js servir",
+    "start:pedidos": "node dist/cli/pedidos.js",
     "start:panel": "node dist/panel/servidor.js",
     "evals": "tsx src/cli/evaluar.ts",
     "evals:lecturas": "tsx src/cli/evaluar-lecturas.ts",

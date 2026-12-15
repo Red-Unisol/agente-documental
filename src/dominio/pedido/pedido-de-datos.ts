@@ -1,18 +1,18 @@
 import type { Archivo, EventoDeAuditoria, Mensaje } from "../conversacion/conversacion.js";
-import type { BANCOS, ORGANISMOS, PROVINCIAS, SITUACIONES_LABORALES } from "./catalogos.js";
+import type { BANCOS, ORGANISMOS, PROVINCIAS, SITUACIONES_DECLARABLES, SITUACIONES_LABORALES } from "./catalogos.js";
 
 // El chat de alguien que escribió sin completar el formulario: todavía no hay negociación.
 export type CampoDelPedido = "situacionLaboral" | "organismo" | "provincia" | "banco" | "cuil";
 
 export interface DatosDelPedido {
-  situacionLaboral?: (typeof SITUACIONES_LABORALES)[number] | undefined;
+  situacionLaboral?: (typeof SITUACIONES_LABORALES)[number] | (typeof SITUACIONES_DECLARABLES)[number] | undefined;
   organismo?: (typeof ORGANISMOS)[number] | undefined;
   provincia?: (typeof PROVINCIAS)[number] | undefined;
   banco?: (typeof BANCOS)[number] | undefined;
   cuil?: string | undefined;
 }
 
-export type EstadoDelPedido = "pidiendo" | "calificado" | "no_califica" | "derivado";
+export type EstadoDelPedido = "pidiendo" | "recibido" | "ajeno" | "calificado" | "no_califica" | "derivado";
 
 export interface PedidoDeDatos {
   id: string;
@@ -32,7 +32,18 @@ export function nuevoPedido(id: string, chatId: string, nombre?: string): Pedido
 
 export function conDatos(pedido: PedidoDeDatos, nuevos: DatosDelPedido): PedidoDeDatos {
   const declarados = Object.fromEntries(Object.entries(nuevos).filter(([, valor]) => valor !== undefined));
-  return { ...pedido, datos: { ...pedido.datos, ...declarados } };
+  return { ...pedido, datos: segunQuienLePaga({ ...pedido.datos, ...declarados }) };
+}
+
+const JUBILADOS = new Set<DatosDelPedido["situacionLaboral"]>(["Jubilado", "Jubilado Nacional", "Jubilado Provincial"]);
+
+function segunQuienLePaga(datos: DatosDelPedido): DatosDelPedido {
+  if (!datos.organismo || !JUBILADOS.has(datos.situacionLaboral)) return datos;
+  return { ...datos, situacionLaboral: datos.organismo === "anses" ? "Jubilado Nacional" : "Jubilado Provincial" };
+}
+
+export function faltaQuienLePaga({ situacionLaboral }: DatosDelPedido): boolean {
+  return situacionLaboral === "Jubilado";
 }
 
 export function conEventoDelPedido(pedido: PedidoDeDatos, evento: EventoDeAuditoria): PedidoDeDatos {

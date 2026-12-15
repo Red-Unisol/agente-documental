@@ -2,16 +2,25 @@ import { herramientasDelPedido, nombresDeHerramientasDelPedido } from "../domini
 import { type Archivo, type Conversacion, nuevaConversacion } from "../dominio/conversacion/conversacion.js";
 import { omitirIdentificadores } from "../dominio/conversacion/datos-sensibles.js";
 import { separarIdentificadores } from "../dominio/pedido/identificadores.js";
-import { conDatos, conEventoDelPedido, type PedidoDeDatos } from "../dominio/pedido/pedido-de-datos.js";
+import { type CampoDelPedido, conDatos, conEventoDelPedido, faltaQuienLePaga, type PedidoDeDatos } from "../dominio/pedido/pedido-de-datos.js";
 import type { ClienteCrm } from "../puertos/cliente-crm.js";
 import type { LlamadaAHerramienta, MensajeParaElModelo, ModeloConversacional } from "../puertos/modelo-conversacional.js";
-import type { Precalificacion, Precalificador } from "../puertos/precalificador.js";
+import type { CausaDePase, Precalificacion, Precalificador } from "../puertos/precalificador.js";
 import type { Reloj } from "../puertos/repositorios.js";
 import { armarPromptDelPedido, PREGUNTAS } from "./prompt-del-pedido.js";
 
 const MAXIMO_DE_VUELTAS = 4;
 const MENSAJES_QUE_VE_EL_MODELO = 60;
+// Sin esto en la charla (lo dijo la persona o se lo preguntó el agente), el organismo lo dedujo el modelo.
+const HABLA_DE_QUIEN_LE_PAGA = /anses|\bcaja\b|\bnacional\b|\bprovincial\b/i;
 const DESPEDIDA = "Una persona de Red Unisol te va a contactar para seguir.";
+
+const CIERRE = "Gracias, ya tengo todo. Vamos a revisar tus datos y te respondemos por este chat.";
+// Sin el dato que no quiso o no pudo dar: lo sigue Nexo, no una persona, y no hay que prometerle un contacto.
+const CIERRE_SIN_TODO = "Gracias. Vamos a revisar tu consulta y te respondemos por este chat.";
+const SALUDO = "Hola, soy el asistente de Red Unisol.";
+// El chat ya siguió sin el agente.
+const TERMINADOS = new Set<PedidoDeDatos["estado"]>(["derivado", "recibido", "ajeno"]);
 
 export interface DependenciasDelPedido {
   modelo: ModeloConversacional;
@@ -35,7 +44,7 @@ interface Ejecucion {
 }
 
 export async function atenderPedido(previo: PedidoDeDatos, entrante: { texto: string; archivos?: Archivo[] }, dependencias: DependenciasDelPedido): Promise<ResultadoDelPedido> {
-  if (previo.estado === "derivado") return { pedido: previo };
+  if (TERMINADOS.has(previo.estado)) return { pedido: previo };
   let pedido = registrarEntrante(previo, entrante, dependencias.reloj.ahora());
   let conversacion: Conversacion | undefined;
   const mensajes = historial(pedido);
@@ -61,9 +70,15 @@ export async function atenderPedido(previo: PedidoDeDatos, entrante: { texto: st
       conversacion = ejecucion.conversacion ?? conversacion;
       mensajes.push({ rol: "resultado", llamadaId: llamada.id, nombre: llamada.nombre, resultado: ejecucion.resultado });
     }
+    if (pedido.estado === "ajeno") return { pedido };
+    // El cierre no lo redacta el modelo: no puede prometer nada ni adelantar si califica.
+    if (pedido.estado === "recibido") {
+      const cierre = pedido.auditoria.at(-1)?.tipo === "derivacion" ? CIERRE_SIN_TODO : CIERRE;
+      return cerrar(pedido, seguido(pedido) ? cierre : `${SALUDO} ${cierre}`, undefined, dependencias);
+    }
   }
   // El modelo no cerró una respuesta: nadie queda esperando en silencio.
-  if (pedido.estado !== "derivado") pedido = await derivar(pedido, "El agente no pudo responder", dependencias);
+  if (pedido.estado !== "derivado") pedido = await derivar(pedido, "El agente no pudo responder", "error", dependencias);
   return cerrar(pedido, DESPEDIDA, undefined, dependencias);
 }
 
@@ -88,16 +103,20 @@ async function ejecutar(llamada: LlamadaAHerramienta, pedido: PedidoDeDatos, dep
   if (llamada.nombre === "pasar_a_persona") {
     const argumentos = herramientasDelPedido.pasar_a_persona.argumentos.safeParse(llamada.argumentos ?? {});
     if (!argumentos.success) return rechazar("Argumentos inválidos");
-    return { pedido: await derivar(pedido, argumentos.data.motivo, dependencias), resultado: { resultado: "derivado" } };
+    return { pedido: await derivar(pedido, argumentos.data.motivo, argumentos.data.causa ?? "otra_consulta", dependencias), resultado: { resultado: "derivado" } };
   }
   if (llamada.nombre !== "anotar_datos") return rechazar("No existe esa herramienta");
   if (pedido.estado !== "pidiendo") return { pedido, resultado: { resultado: pedido.estado, indicacion: "Ya se evaluó: no se vuelve a evaluar por este chat." } };
   const argumentos = herramientasDelPedido.anotar_datos.argumentos.safeParse(llamada.argumentos ?? {});
   if (!argumentos.success) return rechazar("Algún valor no está en la lista: elegí uno de los permitidos o no lo anotes.");
-  return precalificar(conDatos(pedido, argumentos.data), dependencias);
+  const { organismo, ...resto } = argumentos.data;
+  const seHablo = pedido.mensajes.some((m) => HABLA_DE_QUIEN_LE_PAGA.test(m.texto));
+  return precalificar(conDatos(pedido, { ...resto, ...(seHablo && { organismo }) }), dependencias);
 }
 
 async function precalificar(pedido: PedidoDeDatos, dependencias: DependenciasDelPedido): Promise<Ejecucion> {
+  // Nexo no conoce «Jubilado» a secas: sin quién le paga no hay qué consultarle.
+  if (faltaQuienLePaga(pedido.datos)) return { pedido, resultado: pedir("organismo") };
   let precalificacion: Precalificacion;
   try {
     precalificacion = await dependencias.precalificador.precalificar(pedido.id, pedido.datos);
@@ -106,10 +125,12 @@ async function precalificar(pedido: PedidoDeDatos, dependencias: DependenciasDel
   }
   const auditado = auditar(pedido, dependencias, "precalificacion", { resultado: precalificacion.tipo, ...(precalificacion.tipo === "faltan" && { faltan: precalificacion.campos }) });
   switch (precalificacion.tipo) {
-    case "faltan": {
-      const campo = precalificacion.campos[0];
-      return { pedido: auditado, resultado: { resultado: "falta", pedir: PREGUNTAS[campo].pregunta, paraQue: PREGUNTAS[campo].paraQue } };
-    }
+    case "faltan":
+      return { pedido: auditado, resultado: pedir(precalificacion.campos[0]) };
+    case "recibida":
+      return { pedido: { ...auditado, estado: "recibido" }, resultado: { resultado: "recibida" } };
+    case "ajeno":
+      return { pedido: { ...auditado, estado: "ajeno" }, resultado: { resultado: "ajeno" } };
     case "califica": {
       const calificado = { ...auditado, estado: "calificado" as const };
       return { pedido: calificado, resultado: { resultado: "califica" }, conversacion: nuevaConversacion(pedido.id, pedido.chatId, precalificacion.ficha) };
@@ -117,21 +138,48 @@ async function precalificar(pedido: PedidoDeDatos, dependencias: DependenciasDel
     case "no_califica":
       return { pedido: { ...auditado, estado: "no_califica" }, resultado: { resultado: "no_califica", mensaje: precalificacion.mensaje } };
     case "derivar":
-      return { pedido: await derivar(auditado, precalificacion.motivo, dependencias), resultado: { resultado: "derivado" } };
+      return { pedido: await derivar(auditado, precalificacion.motivo, "error", dependencias), resultado: { resultado: "derivado" } };
   }
 }
 
-async function derivar(pedido: PedidoDeDatos, motivo: string, dependencias: DependenciasDelPedido): Promise<PedidoDeDatos> {
-  await dependencias.crm.transferirConversacion(pedido.chatId, "vendedor", motivo);
+function pedir(campo: CampoDelPedido) {
+  return { resultado: "falta", pedir: PREGUNTAS[campo].pregunta, paraQue: PREGUNTAS[campo].paraQue };
+}
+
+function seguido(pedido: PedidoDeDatos): boolean {
+  return pedido.mensajes.some((m) => m.direccion === "saliente");
+}
+
+async function derivar(pedido: PedidoDeDatos, motivo: string, causa: CausaDePase, dependencias: DependenciasDelPedido): Promise<PedidoDeDatos> {
+  const sigue = await pasarPorNexo(pedido, causa, dependencias);
+  if (sigue === "nexo") return { ...auditar(pedido, dependencias, "derivacion", { destino: "nexo", motivo }), estado: "recibido" };
+  if (!sigue) await dependencias.crm.transferirConversacion(pedido.chatId, "vendedor", motivo);
   return { ...auditar(pedido, dependencias, "derivacion", { destino: "vendedor", motivo }), estado: "derivado" };
+}
+
+// Si Nexo no está o falla, el pase lo hace el CRM: nadie queda sin atención.
+async function pasarPorNexo(pedido: PedidoDeDatos, causa: CausaDePase, { precalificador }: DependenciasDelPedido): Promise<"persona" | "nexo" | undefined> {
+  if (!precalificador.pasarAPersona) return undefined;
+  try {
+    return await precalificador.pasarAPersona(pedido.id, pedido.datos, causa);
+  } catch {
+    return undefined;
+  }
 }
 
 function auditar(pedido: PedidoDeDatos, { reloj }: DependenciasDelPedido, tipo: "uso_de_modelo" | "herramienta_rechazada" | "precalificacion" | "derivacion" | "dato_sensible_omitido", detalle: Record<string, unknown>): PedidoDeDatos {
   return conEventoDelPedido(pedido, { at: reloj.ahora(), tipo, detalle });
 }
 
+// «[CUIL recibido]» y similares son marcas para el modelo: la frase que las repita no sale.
+function sinMarcasInternas(texto: string): string {
+  if (!/\[[^\]]*\]/.test(texto)) return texto;
+  const frases = texto.split(/(?<=[.!?])\s+/).filter((frase) => !/[[\]]/.test(frase));
+  return frases.join(" ") || "¿Me lo repetís, por favor?";
+}
+
 function cerrar(pedido: PedidoDeDatos, textoDelModelo: string, conversacion: Conversacion | undefined, dependencias: DependenciasDelPedido): ResultadoDelPedido {
-  const { texto, omitidos } = omitirIdentificadores(textoDelModelo);
+  const { texto, omitidos } = omitirIdentificadores(sinMarcasInternas(textoDelModelo));
   const auditado = omitidos.length ? auditar(pedido, dependencias, "dato_sensible_omitido", { tipos: omitidos }) : pedido;
   const final = { ...auditado, mensajes: [...auditado.mensajes, { direccion: "saliente" as const, texto, at: dependencias.reloj.ahora() }] };
   if (!conversacion || final.estado !== "calificado") return { pedido: final, respuesta: texto };
