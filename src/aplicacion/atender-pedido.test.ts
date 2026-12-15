@@ -67,9 +67,34 @@ describe("pedido de datos", () => {
   });
 
   it("no le pide provincia ni banco a un jubilado de ANSES", async () => {
-    const { modelo, dependencias } = armar([anotar({ situacionLaboral: "Jubilado Nacional" }), decir("¿Tu CUIL?")]);
+    const { modelo, dependencias } = armar([anotar({ situacionLaboral: "Jubilado", organismo: "anses" }), decir("¿Tu CUIL?")]);
     await atenderPedido(pedido(), { texto: "jubilado de anses" }, dependencias);
     expect(resultadoDeLaHerramienta(modelo)).toMatchObject({ resultado: { pedir: expect.stringContaining("CUIL") } });
+  });
+
+  it("a quien dice sólo que es jubilado le pregunta quién le paga, sin suponerlo", async () => {
+    const precalificador = new PrecalificadorSimulado();
+    const { modelo, dependencias } = armar([anotar({ situacionLaboral: "Jubilado", provincia: "Santa Fe" }), decir("¿Cobrás por ANSES o por una caja provincial?"), anotar({ organismo: "caja_provincial" }), decir("¿Banco?")], precalificador);
+    const primero = await atenderPedido(pedido(), { texto: "soy jubilada de Santa Fe" }, dependencias);
+    expect(resultadoDeLaHerramienta(modelo)).toMatchObject({ resultado: { resultado: "falta", pedir: expect.stringContaining("Quién le paga") } });
+    expect(precalificador.consultas).toHaveLength(0);
+
+    const segundo = await atenderPedido(primero.pedido, { texto: "la caja de la provincia" }, dependencias);
+    expect(segundo.pedido.datos.situacionLaboral).toBe("Jubilado Provincial");
+  });
+
+  it("descarta el organismo que el modelo dedujo sin que se hablara de quién le paga", async () => {
+    const { modelo, dependencias } = armar([anotar({ situacionLaboral: "Jubilado", organismo: "caja_provincial" }), decir("¿Quién te paga?")]);
+    const { pedido: final } = await atenderPedido(pedido(), { texto: "soy jubilada de santa fe, era maestra" }, dependencias);
+    expect(final.datos).toEqual({ situacionLaboral: "Jubilado" });
+    expect(resultadoDeLaHerramienta(modelo)).toMatchObject({ resultado: { pedir: expect.stringContaining("Quién le paga") } });
+  });
+
+  it("el modelo no puede anotar por su cuenta de qué caja es jubilado", async () => {
+    const { modelo, dependencias } = armar([anotar({ situacionLaboral: "Jubilado Provincial" }), decir("¿Quién te paga?")]);
+    const { pedido: final } = await atenderPedido(pedido(), { texto: "soy jubilada" }, dependencias);
+    expect(final.datos).toEqual({});
+    expect(resultadoDeLaHerramienta(modelo)).toMatchObject({ resultado: { error: expect.any(String) } });
   });
 
   it("el CUIL llega a Nexo pero no al modelo ni al historial", async () => {
@@ -132,6 +157,51 @@ describe("pedido de datos", () => {
     const resultado = await atenderPedido(pedido(), { texto: "hola" }, dependencias);
     expect(resultado).toMatchObject({ pedido: { estado: "derivado" }, respuesta: expect.stringContaining("Una persona") });
     expect(crm.acciones).toHaveLength(1);
+  });
+
+  it("con todos los datos se despide sin decir si califica y no escribe más", async () => {
+    const { modelo, crm, dependencias } = armar([anotar({})], { precalificar: async () => ({ tipo: "recibida" }) });
+    const { pedido: final, respuesta, conversacion } = await atenderPedido(pedido(completo), { texto: CUIL }, dependencias);
+    expect(final.estado).toBe("recibido");
+    expect(respuesta).toBe("Hola, soy el asistente de Red Unisol. Gracias, ya tengo todo. Vamos a revisar tus datos y te respondemos por este chat.");
+    expect(conversacion).toBeUndefined();
+    expect(crm.acciones).toEqual([]);
+    expect((await atenderPedido(final, { texto: "ok" }, dependencias)).respuesta).toBeUndefined();
+    expect(modelo.peticiones).toHaveLength(1);
+  });
+
+  it("si el chat ya siguió por otro lado, no escribe", async () => {
+    const { crm, dependencias } = armar([anotar({})], { precalificar: async () => ({ tipo: "ajeno" }) });
+    expect((await atenderPedido(pedido(), { texto: "hola" }, dependencias)).respuesta).toBeUndefined();
+    expect(crm.acciones).toEqual([]);
+  });
+
+  it("el pase lo hace Nexo, con los datos juntados; si falla, el CRM", async () => {
+    const pases: unknown[] = [];
+    const precalificar = async () => ({ tipo: "faltan" as const, campos: ["provincia"] as ["provincia"] });
+    const conNexo = armar([anotar({ situacionLaboral: "Docente" }), derivar, decir("Te paso.")], { precalificar, pasarAPersona: async (...datos) => (pases.push(datos), "persona" as const) });
+    await atenderPedido(pedido(), { texto: "docente, pero quiero mi estado de cuenta" }, conNexo.dependencias);
+    expect(pases).toEqual([["c1", { situacionLaboral: "Docente" }, "otra_consulta"]]);
+    expect(conNexo.crm.acciones).toEqual([]);
+
+    const caido = armar([anotar({}), derivar, decir("Te paso.")], { precalificar, pasarAPersona: async () => Promise.reject(new Error("caído")) });
+    await atenderPedido(pedido(), { texto: "quiero mi estado de cuenta" }, caido.dependencias);
+    expect(caido.crm.acciones).toHaveLength(1);
+  });
+
+  it("si al pasarlo Nexo ya sabe que no califica, no le promete que lo contacta una persona", async () => {
+    const precalificar = async () => ({ tipo: "faltan" as const, campos: ["cuil"] as ["cuil"] });
+    const { crm, dependencias } = armar([anotar({ situacionLaboral: "Monotributista" }), derivar, decir("Te contacta una persona.")], { precalificar, pasarAPersona: async () => "nexo" });
+    const resultado = await atenderPedido(pedido(), { texto: "no tengo el cuil" }, dependencias);
+    expect(resultado.pedido.estado).toBe("recibido");
+    expect(resultado.respuesta).toContain("te respondemos por este chat");
+    expect(resultado.respuesta).not.toContain("persona");
+    expect(crm.acciones).toEqual([]);
+  });
+
+  it("no muestra las marcas internas", async () => {
+    const { dependencias } = armar([anotar({}), decir("Acá aparece como [CUIL recibido]. ¿Me lo pasás de nuevo?")]);
+    expect((await atenderPedido(pedido(), { texto: "25111222" }, dependencias)).respuesta).toBe("¿Me lo pasás de nuevo?");
   });
 
   it("no puede usar las herramientas del recibo", async () => {

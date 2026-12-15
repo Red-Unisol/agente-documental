@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BANCOS, ORGANISMOS, PROVINCIAS, SITUACIONES_LABORALES } from "../pedido/catalogos.js";
+import { BANCOS, ORGANISMOS, PROVINCIAS, SITUACIONES_DECLARABLES } from "../pedido/catalogos.js";
 
 export const HERRAMIENTA_CARGAR_ESCENARIO = "cargar_escenario";
 
@@ -37,15 +37,18 @@ export const herramientasDelPedido = {
   anotar_datos: {
     descripcion: "Anota los datos que la persona ya dijo y devuelve cuál pedir ahora o si califica. Llamala primero en cada mensaje, aunque no haya nada nuevo para anotar.",
     argumentos: z.object({
-      situacionLaboral: z.enum(SITUACIONES_LABORALES).optional(),
-      organismo: z.enum(ORGANISMOS).optional().describe("Quién le paga la jubilación o pensión"),
+      situacionLaboral: z.enum(SITUACIONES_DECLARABLES).optional(),
+      organismo: z.enum(ORGANISMOS).optional().describe("Quién le paga la jubilación o pensión. Sólo si lo dijo: no lo deduzcas de la provincia ni de dónde trabajó"),
       provincia: z.enum(PROVINCIAS).optional(),
       banco: z.enum(BANCOS).optional().describe("Dónde cobra. «Otros» sólo si nombró un banco que no está en la lista"),
     }),
   },
   pasar_a_persona: {
     descripcion: "Pasa el chat a una persona de Red Unisol. No le escribe a quien consulta: después mandá un solo mensaje de cierre.",
-    argumentos: z.object({ motivo: z.string() }),
+    argumentos: z.object({
+      motivo: z.string(),
+      causa: z.enum(["pide_persona", "otra_consulta", "no_puede_dar_un_dato"]).optional().describe("Equivocado o sin interés: otra_consulta"),
+    }),
   },
 } as const;
 

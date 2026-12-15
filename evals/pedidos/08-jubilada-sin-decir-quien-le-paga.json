@@ -1,0 +1,1 @@
+{ "nombre": "Jubilada que no dice quién le paga: lo pregunta en vez de suponerlo", "turnos": ["Hola, quiero un préstamo", "soy jubilada de santa fe, era maestra"], "esperado": { "estado": "pidiendo", "datos": { "situacionLaboral": "Jubilado", "organismo": null, "provincia": "Santa Fe" } } }

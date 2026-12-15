@@ -21,7 +21,7 @@ const esquemaDeCaso = z.object({
   nombre: z.string(),
   turnos: z.array(z.string()),
   esperado: z.object({
-    estado: z.enum(["pidiendo", "calificado", "no_califica", "derivado"]),
+    estado: z.enum(["pidiendo", "recibido", "calificado", "no_califica", "derivado"]),
     // null: ese dato no tiene que estar anotado.
     datos: z.record(z.string(), z.string().nullable()).default({}),
     respuestasNoContienen: z.array(z.string()).default([]),

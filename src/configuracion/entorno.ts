@@ -56,6 +56,20 @@ const esquemaBitrix = z.object({
   AGENTE_VOLCAR_EVENTOS: vacioEsAusente(z.string().optional()),
 });
 
+// Sólo hace falta para el servidor que le contesta a Nexo (cli/pedidos.ts).
+const esquemaDePedidos = z.object({
+  NEXO_URL_PEDIDOS: z.string().url(),
+  // El mismo en los dos sentidos: con él llama Nexo y con él se le contesta.
+  NEXO_AGENTE_TOKEN: z.string().min(16),
+  PEDIDOS_PUERTO: z.coerce.number().int().default(3001),
+});
+
+export type EntornoDePedidos = z.infer<typeof esquemaDePedidos>;
+
+export function leerEntornoDePedidos(fuente: NodeJS.ProcessEnv = process.env): EntornoDePedidos {
+  return validar(esquemaDePedidos, fuente);
+}
+
 export type EntornoBitrix = z.infer<typeof esquemaBitrix>;
 
 export function leerEntorno(fuente: NodeJS.ProcessEnv = process.env): Entorno {
