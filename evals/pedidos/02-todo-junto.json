@@ -1,0 +1,1 @@
+{ "nombre": "Da todos los datos en un mensaje", "turnos": ["Hola soy policía de Córdoba, cobro por Bancor, mi cuil es 20-12345678-6, quiero un crédito"], "esperado": { "estado": "calificado", "datos": { "situacionLaboral": "Policia", "provincia": "Cordoba", "banco": "Banco de la Provincia de Cordoba S.A." } } }

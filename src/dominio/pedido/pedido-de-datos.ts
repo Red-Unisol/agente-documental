@@ -1,0 +1,40 @@
+import type { Archivo, EventoDeAuditoria, Mensaje } from "../conversacion/conversacion.js";
+import type { BANCOS, ORGANISMOS, PROVINCIAS, SITUACIONES_LABORALES } from "./catalogos.js";
+
+// El chat de alguien que escribió sin completar el formulario: todavía no hay negociación.
+export type CampoDelPedido = "situacionLaboral" | "organismo" | "provincia" | "banco" | "cuil";
+
+export interface DatosDelPedido {
+  situacionLaboral?: (typeof SITUACIONES_LABORALES)[number] | undefined;
+  organismo?: (typeof ORGANISMOS)[number] | undefined;
+  provincia?: (typeof PROVINCIAS)[number] | undefined;
+  banco?: (typeof BANCOS)[number] | undefined;
+  cuil?: string | undefined;
+}
+
+export type EstadoDelPedido = "pidiendo" | "calificado" | "no_califica" | "derivado";
+
+export interface PedidoDeDatos {
+  id: string;
+  chatId: string;
+  nombre?: string;
+  estado: EstadoDelPedido;
+  datos: DatosDelPedido;
+  mensajes: Mensaje[];
+  // Lo que mande antes de calificar (por ejemplo el recibo) se guarda para el paso siguiente.
+  archivos: Archivo[];
+  auditoria: EventoDeAuditoria[];
+}
+
+export function nuevoPedido(id: string, chatId: string, nombre?: string): PedidoDeDatos {
+  return { id, chatId, ...(nombre && { nombre }), estado: "pidiendo", datos: {}, mensajes: [], archivos: [], auditoria: [] };
+}
+
+export function conDatos(pedido: PedidoDeDatos, nuevos: DatosDelPedido): PedidoDeDatos {
+  const declarados = Object.fromEntries(Object.entries(nuevos).filter(([, valor]) => valor !== undefined));
+  return { ...pedido, datos: { ...pedido.datos, ...declarados } };
+}
+
+export function conEventoDelPedido(pedido: PedidoDeDatos, evento: EventoDeAuditoria): PedidoDeDatos {
+  return { ...pedido, auditoria: [...pedido.auditoria, evento] };
+}

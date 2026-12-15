@@ -1,10 +1,8 @@
+import { crearModelos } from "../adaptadores/modelos.js";
 import { readFile } from "node:fs/promises";
 import { basename, extname } from "node:path";
 import { CrmSimulado } from "../adaptadores/memoria/crm-simulado.js";
 import { ConfiguracionEnMemoria, ConversacionesEnMemoria, RelojDelSistema, RelojFijo } from "../adaptadores/memoria/repositorios.js";
-import { crearClienteOpenAI } from "../adaptadores/openai/cliente.js";
-import { LectorDeReciboOpenAI } from "../adaptadores/openai/lector-de-recibo.js";
-import { ModeloConversacionalOpenAI } from "../adaptadores/openai/modelo-conversacional.js";
 import { atenderMensaje, type ResultadoDeAtencion } from "../aplicacion/atender-mensaje.js";
 import { configuracionInicial } from "../aplicacion/configuracion-inicial.js";
 import type { Dependencias } from "../aplicacion/dependencias.js";
@@ -23,13 +21,10 @@ export interface Simulacion {
 
 export async function iniciarSimulacion(ficha: Ficha, hoy?: Date, negociacion?: EstadoDeNegociacion): Promise<Simulacion> {
   const entorno = leerEntorno();
-  const cliente = crearClienteOpenAI(entorno.OPENAI_API_KEY);
   const crm = new CrmSimulado(negociacion);
   const conversaciones = new ConversacionesEnMemoria();
   const dependencias: Dependencias = {
-    modelo: new ModeloConversacionalOpenAI(cliente, entorno.OPENAI_MODELO_CONVERSACION),
-    lector: new LectorDeReciboOpenAI(cliente, entorno.OPENAI_MODELO_LECTURA),
-    ...(entorno.OPENAI_MODELO_LECTURA_RESPALDO && { lectorDeRespaldo: new LectorDeReciboOpenAI(cliente, entorno.OPENAI_MODELO_LECTURA_RESPALDO) }),
+    ...crearModelos(entorno),
     crm,
     conversaciones,
     configuracion: new ConfiguracionEnMemoria(configuracionInicial),
@@ -53,7 +48,7 @@ export async function iniciarSimulacion(ficha: Ficha, hoy?: Date, negociacion?: 
   };
 }
 
-async function cargarArchivo(ruta: string): Promise<Archivo> {
+export async function cargarArchivo(ruta: string): Promise<Archivo> {
   const tipoMime = TIPOS_MIME[extname(ruta).toLowerCase()];
   if (!tipoMime) throw new Error(`Tipo de archivo no soportado: ${ruta}`);
   return { id: `archivo-${Date.now()}`, nombre: basename(ruta), tipoMime, bytes: new Uint8Array(await readFile(ruta)) };

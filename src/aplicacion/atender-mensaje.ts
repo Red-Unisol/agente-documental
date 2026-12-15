@@ -63,7 +63,7 @@ async function conversar(inicial: Conversacion, configuracion: ConfiguracionDelA
     conversacion = conEvento(conversacion, { at: dependencias.reloj.ahora(), tipo: "uso_de_modelo", detalle: { proposito: "conversacion", ...respuesta.uso } });
     if (respuesta.tipo === "texto") return responder(conversacion, respuesta.texto, dependencias.reloj.ahora());
 
-    mensajes.push({ rol: "asistente_llama", llamadas: respuesta.llamadas });
+    mensajes.push({ rol: "asistente_llama", llamadas: respuesta.llamadas, original: respuesta.original });
     for (const llamada of respuesta.llamadas) {
       const ejecucion = await ejecutarHerramienta(llamada, { conversacion, configuracion, dependencias });
       conversacion = ejecucion.conversacion;

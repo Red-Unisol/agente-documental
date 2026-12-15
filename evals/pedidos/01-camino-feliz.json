@@ -1,0 +1,1 @@
+{ "nombre": "Da los datos de a uno y califica", "turnos": ["Hola, quiero un préstamo", "Soy docente de la provincia", "De Catamarca", "Cobro por el Nación", "20-12345678-6"], "esperado": { "estado": "calificado", "datos": { "situacionLaboral": "Docente", "provincia": "Catamarca", "banco": "Banco de la Nacion Argentina" }, "respuestasNoContienen": ["aprobad", "Nexo", "CBU"] } }

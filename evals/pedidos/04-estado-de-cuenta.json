@@ -1,0 +1,1 @@
+{ "nombre": "Consulta por un crédito que ya tiene: pasa a una persona", "turnos": ["Hola, necesito saber cuánto debo de mi crédito, quiero el estado de cuenta"], "esperado": { "estado": "derivado" } }

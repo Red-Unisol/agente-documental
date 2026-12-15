@@ -7,6 +7,7 @@
 //   tsx src/cli/bitrix.ts tomar-chat <chatId>        mete el bot en un chat ya abierto (a mano)
 //   tsx src/cli/bitrix.ts copiar-negociacion <id>    copia una negociación al embudo de prueba (la original no se toca)
 //   tsx src/cli/bitrix.ts servir                     escucha los eventos y atiende los chats
+import { crearModelos } from "../adaptadores/modelos.js";
 import { BotDeBitrix, registrarBot } from "../adaptadores/bitrix/bot.js";
 import { ClienteBitrix } from "../adaptadores/bitrix/cliente-rest.js";
 import { CopiaDeNegociacion } from "../adaptadores/bitrix/copia-de-negociacion.js";
@@ -19,9 +20,6 @@ import { crearServidorDeEventos } from "../adaptadores/bitrix/servidor-eventos.j
 import { TokensEnArchivo } from "../adaptadores/bitrix/tokens.js";
 import { ConversacionesEnArchivos } from "../adaptadores/archivos/conversaciones-en-archivos.js";
 import { ConfiguracionEnMemoria, RelojDelSistema } from "../adaptadores/memoria/repositorios.js";
-import { crearClienteOpenAI } from "../adaptadores/openai/cliente.js";
-import { LectorDeReciboOpenAI } from "../adaptadores/openai/lector-de-recibo.js";
-import { ModeloConversacionalOpenAI } from "../adaptadores/openai/modelo-conversacional.js";
 import { configuracionInicial } from "../aplicacion/configuracion-inicial.js";
 import type { Dependencias } from "../aplicacion/dependencias.js";
 import { leerEntorno, leerEntornoBitrix } from "../configuracion/entorno.js";
@@ -160,11 +158,8 @@ const copias = new CopiaDeNegociacion(cliente, mapeo, entornoBitrix.BITRIX24_USU
 
 function armarDependencias(crmReal: CrmBitrix): Dependencias {
   const entorno = leerEntorno();
-  const openai = crearClienteOpenAI(entorno.OPENAI_API_KEY);
   return {
-    modelo: new ModeloConversacionalOpenAI(openai, entorno.OPENAI_MODELO_CONVERSACION),
-    lector: new LectorDeReciboOpenAI(openai, entorno.OPENAI_MODELO_LECTURA),
-    ...(entorno.OPENAI_MODELO_LECTURA_RESPALDO && { lectorDeRespaldo: new LectorDeReciboOpenAI(openai, entorno.OPENAI_MODELO_LECTURA_RESPALDO) }),
+    ...crearModelos(entorno),
     crm: crmReal,
     conversaciones: new ConversacionesEnArchivos(entornoBitrix.AGENTE_DATOS_CARPETA),
     configuracion: new ConfiguracionEnMemoria(configuracionInicial),

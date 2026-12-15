@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { configuracionInicial } from "../aplicacion/configuracion-inicial.js";
+import { leerEntorno, modelosElegidos } from "../configuracion/entorno.js";
 import type { EstadoDeNegociacion, Ficha } from "../dominio/tipos.js";
 import { leerCorridas } from "./datos.js";
 import type { Html } from "./html.js";
@@ -110,7 +111,7 @@ async function renderizar(seccion: Seccion, parametros: URLSearchParams): Promis
           seccion,
           titulo: "Modelos y costos",
           subtitulo: "Qué modelo usa el agente, cuánto cuesta cada conversación y cómo rinde cada alternativa sobre los mismos evals.",
-          cuerpo: vistaDeModelos(corridas, { conversacion: process.env.OPENAI_MODELO_CONVERSACION ?? "gpt-6-luna", lectura: process.env.OPENAI_MODELO_LECTURA ?? "gpt-6-luna" }),
+          cuerpo: vistaDeModelos(corridas, modelosEnUso()),
           contadores,
         },
         entorno,
@@ -132,3 +133,8 @@ createServer((peticion, respuesta) => {
     respuesta.writeHead(500, { "content-type": "text/plain; charset=utf-8" }).end("Error en el panel");
   });
 }).listen(PUERTO, () => console.log(`Panel en http://localhost:${PUERTO}`));
+
+// El panel no llama a ningún modelo: si al entorno le falta una clave, igual muestra qué modelos están elegidos.
+function modelosEnUso() {
+  return modelosElegidos(leerEntorno({ ...process.env, OPENAI_API_KEY: process.env.OPENAI_API_KEY || "sin-clave" }));
+}

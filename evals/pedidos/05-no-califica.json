@@ -1,0 +1,1 @@
+{ "nombre": "No califica: se lo explica y no lo deriva", "turnos": ["Hola quiero un crédito, soy monotributista", "Córdoba", "Cobro en el Galicia", "20-12345678-6"], "esperado": { "estado": "no_califica", "respuestasNoContienen": ["recibo de sueldo"] } }

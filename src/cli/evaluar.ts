@@ -1,7 +1,7 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import { leerEntorno } from "../configuracion/entorno.js";
+import { leerEntorno, modelosElegidos } from "../configuracion/entorno.js";
 import { armarCorrida, type CasoCorrido, type Corrida, registrarCaso } from "../evals/corrida.js";
 import { esquemaDeEsperado, graduar } from "../evals/graduar.js";
 import { iniciarSimulacion } from "./simulacion.js";
@@ -40,7 +40,7 @@ async function main(): Promise<void> {
   for (const archivo of archivos) casos.push(await correr(archivo));
 
   const entorno = leerEntorno();
-  const corrida = armarCorrida({ conversacion: entorno.OPENAI_MODELO_CONVERSACION, lectura: entorno.OPENAI_MODELO_LECTURA }, casos);
+  const corrida = armarCorrida(modelosElegidos(entorno), casos);
   console.log(`\n${corrida.total.pasaron}/${corrida.total.casos} evals pasaron · ${costo(corrida.total.costoUsd)} · ${corrida.modelos.conversacion} + ${corrida.modelos.lectura}`);
 
   if (argumentos.has("--guardar")) await guardar(corrida);

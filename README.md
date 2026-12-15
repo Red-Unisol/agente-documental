@@ -39,7 +39,7 @@ Toda decisión queda auditada en la conversación.
 
 - Node.js 22, TypeScript, Zod. Sin base de datos: las conversaciones se guardan como un JSON por chat en disco
 - Panel de lectura: HTML renderizado en el servidor (sin framework)
-- OpenAI (lectura del recibo y conversación), detrás de una interfaz propia; modelo configurable por entorno
+- OpenAI o Claude (lectura del recibo y conversación), detrás de una interfaz propia; proveedor y modelo configurables por entorno
 - Bitrix24: aplicación local con alcances `crm`, `imbot`, `imopenlines`, `imconnector`, `disk`, `user`, `im`
 - Docker opcional (`infra/`); también corre con Node solo
 
@@ -54,7 +54,7 @@ src/
     costos/         uso de tokens, tarifas y costo por conversación
   aplicacion/     casos de uso: atender un mensaje, ejecutar una herramienta
   puertos/        interfaces hacia el modelo, el lector de recibos, el CRM y la base
-  adaptadores/    openai (modelo y lector), memoria (simulación y tests), archivos (conversaciones en disco), bitrix
+  adaptadores/    openai y anthropic (modelo y lector), memoria (simulación y tests), archivos (conversaciones en disco), bitrix
   evals/          cómo se grada una conversación de prueba y cómo se guarda una corrida
   cli/            simulación por consola y corredor de evals
   panel/          panel de lectura: conversaciones, prompt base, escenarios, reglas, evals, modelos y costos
@@ -67,7 +67,7 @@ docs/             ajustar-el-agente.md, despliegue.md, pruebas-en-bitrix.md, lec
 ## Correr local
 
 ```bash
-cp .env.example .env          # alcanza con OPENAI_API_KEY para la simulación; el .env se carga solo
+cp .env.example .env          # alcanza con OPENAI_API_KEY (o AGENTE_PROVEEDOR=anthropic y su clave) para la simulación; el .env se carga solo
 npm install
 ./scripts/generar-recibos-sinteticos.sh   # recibos ficticios para probar (requiere Chrome)
 npm run dev                   # conversación por consola; `/archivo <ruta>` adjunta un recibo

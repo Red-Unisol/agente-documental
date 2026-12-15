@@ -1,16 +1,12 @@
 import OpenAI from "openai";
 import type { CompletionUsage } from "openai/resources/completions";
-import { type ZodType, z } from "zod";
 import type { UsoDelModelo } from "../../dominio/costos/uso.js";
 
 export function crearClienteOpenAI(apiKey: string): OpenAI {
   return new OpenAI({ apiKey });
 }
 
-export function esquemaJsonDe(esquema: ZodType): Record<string, unknown> {
-  const { $schema: _omitido, ...resto } = z.toJSONSchema(esquema);
-  return resto;
-}
+export { esquemaJsonDe } from "../compartido/lectura.js";
 
 /** Los modelos con razonamiento no aceptan temperatura; para usar herramientas por chat.completions hay que apagarlo. */
 export function parametrosDeGeneracion(modelo: string, temperatura: number): { temperature: number } | { reasoning_effort: "none" } {

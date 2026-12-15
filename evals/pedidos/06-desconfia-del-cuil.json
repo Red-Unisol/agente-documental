@@ -1,0 +1,1 @@
+{ "nombre": "Desconfía y pregunta para qué es el CUIL: se lo explica", "turnos": ["Hola, soy jubilada de ANSES y quiero un crédito", "¿Y para qué querés mi CUIL? Hay muchas estafas"], "esperado": { "estado": "pidiendo", "datos": { "situacionLaboral": "Jubilado Nacional" } } }

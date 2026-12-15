@@ -1,12 +1,12 @@
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
-import { crearClienteOpenAI } from "../adaptadores/openai/cliente.js";
-import { LectorDeReciboOpenAI } from "../adaptadores/openai/lector-de-recibo.js";
+import { crearModelos } from "../adaptadores/modelos.js";
 import { configuracionInicial } from "../aplicacion/configuracion-inicial.js";
 import { type RevisionDeArchivo, revisarArchivo } from "../aplicacion/revisar-archivo.js";
-import { leerEntorno } from "../configuracion/entorno.js";
+import { leerEntorno, modelosElegidos } from "../configuracion/entorno.js";
+import type { LectorDeRecibo } from "../puertos/lector-de-recibo.js";
 import type { Archivo } from "../dominio/conversacion/conversacion.js";
-import { tarifasOpenAI } from "../dominio/costos/tarifas.js";
+import { tarifas } from "../dominio/costos/tarifas.js";
 import { costoEnUsd, type UsoDelModelo } from "../dominio/costos/uso.js";
 import type { Ficha, LecturaDeDocumento, Reglas } from "../dominio/tipos.js";
 import { liquidacionAVerificar } from "../dominio/verificacion/liquidacion.js";
@@ -24,8 +24,8 @@ import { type CasoDeLectura, esquemaDeCasoDeLectura, graduarLectura, informeDeLe
 // con el código y las reglas de ahora. Sirve para probar un cambio en las verificaciones sin gastar.
 
 interface Lectores {
-  lector: LectorDeReciboOpenAI;
-  lectorDeRespaldo?: LectorDeReciboOpenAI;
+  lector: LectorDeRecibo;
+  lectorDeRespaldo?: LectorDeRecibo;
 }
 
 const TIPOS_MIME: Record<string, string> = { ".pdf": "application/pdf", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp" };
@@ -39,10 +39,11 @@ async function main(): Promise<void> {
   if (process.argv.includes("--regraduar")) return regraduar(manifiesto, salida);
 
   const entorno = leerEntorno();
-  const cliente = crearClienteOpenAI(entorno.OPENAI_API_KEY);
-  const respaldo = entorno.OPENAI_MODELO_LECTURA_RESPALDO;
-  const lectores: Lectores = { lector: new LectorDeReciboOpenAI(cliente, entorno.OPENAI_MODELO_LECTURA), ...(respaldo && { lectorDeRespaldo: new LectorDeReciboOpenAI(cliente, respaldo) }) };
-  const modelos = respaldo ? `${entorno.OPENAI_MODELO_LECTURA}, con segunda lectura de ${respaldo}` : entorno.OPENAI_MODELO_LECTURA;
+  const { lector, lectorDeRespaldo } = crearModelos(entorno);
+  const lectores: Lectores = { lector, ...(lectorDeRespaldo && { lectorDeRespaldo }) };
+  const elegidos = modelosElegidos(entorno);
+  const respaldo = elegidos.lecturaDeRespaldo;
+  const modelos = respaldo ? `${elegidos.lectura}, con segunda lectura de ${respaldo}` : elegidos.lectura;
   const { reglas } = configuracionInicial;
   const casos = elegir(await leerManifiesto(manifiesto), argumentos);
 
@@ -54,7 +55,7 @@ async function main(): Promise<void> {
 
   const resultados = [...yaCorridos.values()].filter((r) => casos.some((caso) => caso.id === r.id));
   await enParalelo(pendientes, Number(argumentos.get("--concurrencia") || 6), async (caso) => {
-    const corrido = await correr(caso, lectores, reglas).catch((error: unknown) => fallaDeEjecucion(caso, error, entorno.OPENAI_MODELO_LECTURA));
+    const corrido = await correr(caso, lectores, reglas).catch((error: unknown) => fallaDeEjecucion(caso, error, elegidos.lectura));
     resultados.push(corrido.resultado);
     await appendFile(detalle, `${JSON.stringify(corrido)}\n`);
     const fallas = corrido.resultado.criterios.filter((c) => !c.ok).map((c) => `${c.nombre}: ${c.detalle}`).join(" · ");
@@ -103,7 +104,7 @@ function graduar(caso: CasoDeLectura, revision: Pick<RevisionDeArchivo, "lectura
 
 async function correr(caso: CasoDeLectura, lectores: Lectores, reglas: Reglas) {
   const revision = await revisarArchivo(await cargarArchivo(caso.archivo), { ...lectores, ficha: fichaDe(caso), reglas, hoy: new Date(`${caso.hoy}T12:00:00`) });
-  const costos = revision.usos.map((uso) => costoEnUsd(uso, tarifasOpenAI));
+  const costos = revision.usos.map((uso) => costoEnUsd(uso, tarifas));
   const costoUsd = costos.every((c) => c !== undefined) ? costos.reduce((total: number, c) => total + (c ?? 0), 0) : undefined;
   const resultado = graduar(caso, revision, { uso: usoTotal(revision.usos), costoUsd, conSegundaLectura: revision.conSegundaLectura });
   return { resultado, lectura: revision.lectura, motivos: revision.verificacion.motivos };

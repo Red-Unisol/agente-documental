@@ -9,8 +9,10 @@ Node 22, TypeScript, sin base de datos. El `README.md` tiene el panorama; acá e
 | **El prompt**: quién es el agente, qué no hace, cómo responde, y los escenarios (qué decir en cada situación) | `src/aplicacion/configuracion-inicial.ts` (texto en castellano; es lo que más se toca) |
 | Cómo se arma el prompt con la ficha y los datos de la negociación | `src/dominio/agente/prompt.ts` |
 | Las herramientas que puede llamar el modelo y qué hace cada una | `src/dominio/agente/herramientas.ts`, `src/aplicacion/ejecutar-herramienta.ts` |
+| El pedido de datos a quien no completó el formulario | `src/aplicacion/prompt-del-pedido.ts` (qué dice), `src/aplicacion/atender-pedido.ts`; ver `docs/pedido-de-datos.md` |
 | Las reglas que deciden si un recibo sirve (período, identidad, empleador, exclusiones) | `src/dominio/verificacion/` y `reglas` en `configuracion-inicial.ts` |
-| Qué le pide el lector al modelo cuando lee un recibo | `src/adaptadores/openai/lector-de-recibo.ts` |
+| Qué le pide el lector al modelo cuando lee un recibo | `src/adaptadores/compartido/lectura.ts` (igual para los dos proveedores) |
+| Con qué proveedor y modelos corre (OpenAI o Claude) | `src/adaptadores/modelos.ts`, `src/configuracion/entorno.ts` |
 | Embudo, etapas, campos de Bitrix y qué datos de la negociación ve el agente | `src/adaptadores/bitrix/mapeo.ts` |
 | Qué escribe en el CRM (cargar recibo, mover etapa, derivar, comentar) | `src/adaptadores/bitrix/crm-bitrix.ts` |
 | Cuándo atiende un chat y cuándo lo cede a una persona | `src/adaptadores/bitrix/politica-de-atencion.ts` |
@@ -28,7 +30,7 @@ el comportamiento, con un eval nuevo o actualizado que lo cubra.
 # Convenciones
 
 - `src/dominio` no importa nada de infraestructura. `src/aplicacion` usa dominio y puertos.
-  Bitrix y OpenAI sólo se tocan desde `src/adaptadores`.
+  Bitrix, OpenAI y Anthropic sólo se tocan desde `src/adaptadores`.
 - Nombres en castellano con el vocabulario del negocio (socio, negociación, recibo, convenio, derivar).
 - Funciones chicas que hacen una sola cosa. Comentarios sólo para explicar un porqué.
 - Resultados de negocio como uniones discriminadas, no excepciones. Sin `any`, sin `null` de retorno.
@@ -46,8 +48,9 @@ Antes de tocar bloques, escenarios, reglas o evals, leer `docs/ajustar-el-agente
 - Cada escenario nuevo o modificado lleva un eval en `evals/conversaciones/` que lo espere
   (`"escenarios": ["E<n>"]`). `npm test` falla si una clave queda sin eval o referenciada tras borrarla.
 - `npm run evals` corre contra el modelo real; `npm run evals -- --solo <texto>` filtra por archivo.
-- El modelo se cambia por `OPENAI_MODELO_CONVERSACION` / `OPENAI_MODELO_LECTURA`, nunca sin una corrida
-  completa guardada (`--guardar`) para comparar en el panel.
+- El proveedor se elige con `AGENTE_PROVEEDOR` (`openai` o `anthropic`) y los modelos con sus variables
+  `OPENAI_MODELO_*` / `ANTHROPIC_MODELO_*`. Ninguno se cambia sin una corrida completa guardada
+  (`--guardar`) para comparar en el panel.
 - La lectura de recibos (qué se extrae, cómo decide cada verificación) está en
   `docs/lectura-de-recibos.md`. Si se toca el lector o `src/dominio/verificacion/`, correr
   `npm run evals:lecturas` con documentos reales; el manifiesto y los resultados viven fuera del repo.

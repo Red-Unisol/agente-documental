@@ -68,6 +68,8 @@ function paso(evento: EventoDeAuditoria): string[] {
       return [`Quiso usar ${detalle.herramienta} y el sistema no lo dejó: ${detalle.error}`];
     case "dato_sensible_omitido":
       return [`El filtro de salida quitó de la respuesta: ${(detalle.tipos as string[]).join(", ")}`];
+    case "precalificacion":
+      return [`Precalificación: ${detalle.resultado}`];
     case "uso_de_modelo":
     case "modo_de_prueba":
       return [];

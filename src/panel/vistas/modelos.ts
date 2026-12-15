@@ -1,4 +1,4 @@
-import { tarifasOpenAI } from "../../dominio/costos/tarifas.js";
+import { tarifas as tarifasPorModelo } from "../../dominio/costos/tarifas.js";
 import type { Corrida } from "../../evals/corrida.js";
 import { chip, escapar, fecha, type Html, segundos, usd } from "../html.js";
 import { seccionHtml } from "./plantilla.js";
@@ -36,11 +36,11 @@ export function vistaDeModelos(corridas: Corrida[], enUso: ModelosEnUso): Html {
     })
     .join("");
 
-  const tarifas = Object.entries(tarifasOpenAI)
+  const tarifas = Object.entries(tarifasPorModelo)
     .map(([modelo, t]) => `<tr><td class="cod">${escapar(modelo)}${SE_RETIRA.test(modelo) ? ` <span class="chip alerta" style="margin-left:6px">se retira</span>` : ""}</td><td class="num">${t.entrada.toFixed(2)}</td><td class="num">${t.cacheada.toFixed(3)}</td><td class="num">${t.salida.toFixed(2)}</td></tr>`)
     .join("");
 
-  const sinCorridas = `<div class="panel relleno" style="color:var(--gris)">Sin corridas. Corré los evals con distintos <span class="cod">OPENAI_MODELO_CONVERSACION</span> / <span class="cod">OPENAI_MODELO_LECTURA</span> y <span class="cod">--guardar</span>.</div>`;
+  const sinCorridas = `<div class="panel relleno" style="color:var(--gris)">Sin corridas. Corré los evals con distintos modelos (<span class="cod">AGENTE_PROVEEDOR</span> y sus variables <span class="cod">*_MODELO_*</span>) y <span class="cod">--guardar</span>.</div>`;
 
   return `
   <div class="bloque">
