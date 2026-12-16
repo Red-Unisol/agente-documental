@@ -5,7 +5,8 @@ import type { ClienteCrm, DestinoDeDerivacion } from "../../puertos/cliente-crm.
 export type AccionSimulada =
   | { tipo: "recibo_cargado"; negociacionId: string; archivo: string }
   | { tipo: "etapa"; negociacionId: string; etapa: Etapa }
-  | { tipo: "transferencia"; chatId: string; destino: DestinoDeDerivacion; motivo: string };
+  | { tipo: "transferencia"; chatId: string; destino: DestinoDeDerivacion; motivo: string }
+  | { tipo: "para_la_oferta"; chatId: string };
 
 export class CrmSimulado implements ClienteCrm {
   readonly acciones: AccionSimulada[] = [];
@@ -28,5 +29,9 @@ export class CrmSimulado implements ClienteCrm {
 
   async transferirConversacion(chatId: string, destino: DestinoDeDerivacion, motivo: string): Promise<void> {
     this.acciones.push({ tipo: "transferencia", chatId, destino, motivo });
+  }
+
+  async pasarParaLaOferta(chatId: string): Promise<void> {
+    this.acciones.push({ tipo: "para_la_oferta", chatId });
   }
 }

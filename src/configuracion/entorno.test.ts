@@ -22,6 +22,20 @@ describe("entorno del bot", () => {
     expect(() => leerEntornoBitrix({ ...minimo, AGENTE_CLAVE_DE_PRUEBAS: "1234" })).toThrow(/AGENTE_CLAVE_DE_PRUEBAS/);
   });
 
+  it("en VENTAS pide la devolución a Nexo, el modo asignación y el usuario del agente", () => {
+    const ventas = { ...minimo, AGENTE_EMBUDO: "ventas", AGENTE_MODO: "asignacion", BITRIX24_USUARIO_AGENTE: "127363", NEXO_URL_DEVOLUCIONES: "http://redunisol-nexo-web:8000/api/agente-vendedor/devoluciones", NEXO_AGENTE_VENDEDOR_TOKEN: "x".repeat(32) };
+    expect(leerEntornoBitrix(ventas).AGENTE_EMBUDO).toBe("ventas");
+    expect(() => leerEntornoBitrix({ ...ventas, NEXO_URL_DEVOLUCIONES: "", NEXO_AGENTE_VENDEDOR_TOKEN: "" })).toThrow(/NEXO_URL_DEVOLUCIONES/);
+    expect(() => leerEntornoBitrix({ ...ventas, AGENTE_MODO: "canal" })).toThrow(/AGENTE_MODO/);
+    expect(() => leerEntornoBitrix({ ...ventas, BITRIX24_USUARIO_AGENTE: "" })).toThrow(/BITRIX24_USUARIO_AGENTE/);
+    expect(() => leerEntornoBitrix({ ...ventas, AGENTE_CLAVE_DE_PRUEBAS: "clave-larga-de-prueba" })).toThrow(/AGENTE_CLAVE_DE_PRUEBAS/);
+  });
+
+  it("la URL y el token de la devolución van juntos", () => {
+    expect(() => leerEntornoBitrix({ ...minimo, NEXO_URL_DEVOLUCIONES: "http://nexo/api/agente-vendedor/devoluciones" })).toThrow(/NEXO_AGENTE_VENDEDOR_TOKEN/);
+    expect(leerEntornoBitrix(minimo).AGENTE_EMBUDO).toBe("prueba");
+  });
+
   it("dice qué variable falta", () => {
     expect(() => leerEntornoBitrix({ BITRIX24_TOKENS_ARCHIVO: "tokens.json" })).toThrow(/BITRIX24_URL_PUBLICA/);
   });

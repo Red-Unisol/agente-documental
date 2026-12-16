@@ -9,6 +9,9 @@ export interface ClienteCrm {
   // Devuelve false cuando la negociación está fuera de las etapas de documentación y por eso no se movió.
   moverEtapa(negociacionId: string, etapa: Etapa, motivo?: string): Promise<boolean>;
   transferirConversacion(chatId: string, destino: DestinoDeDerivacion, motivo: string): Promise<void>;
+  // El recibo quedó cargado: donde reparte Nexo (VENTAS), la gestión vuelve a un vendedor para la oferta.
+  // Donde no (embudo de prueba), no hace nada: el chat sigue con el agente.
+  pasarParaLaOferta(chatId: string): Promise<void>;
   // Lo que la negociación tiene cargado hoy y el socio puede saber (etapa, línea, créditos activos, oferta...)
   // y si corresponde pedirle el recibo. Se lee en cada mensaje: si alguien cambia la negociación en el CRM,
   // el agente lo ve en el siguiente.

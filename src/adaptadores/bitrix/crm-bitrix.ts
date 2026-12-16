@@ -1,6 +1,7 @@
 import type { Archivo, Etapa, Mensaje } from "../../dominio/conversacion/conversacion.js";
 import type { EstadoDeNegociacion } from "../../dominio/tipos.js";
 import type { ClienteCrm, DestinoDeDerivacion } from "../../puertos/cliente-crm.js";
+import type { DevolucionANexo } from "../nexo/devolucion-nexo.js";
 import type { ClienteBitrix } from "./cliente-rest.js";
 import { type DefinicionesDeCampos, type EtapaDelEmbudo, estadoDeNegociacion } from "./datos-de-negociacion.js";
 import type { MapeoDeBitrix } from "./mapeo.js";
@@ -15,9 +16,12 @@ const NOMBRE_DE_ETAPA: Record<Etapa, string> = {
   FALTA_DOCUMENTACION: "FALTA DOCUMENTACIÓN",
 };
 
+// A quién pasa el chat cuando el agente termina: a una persona (derivación) o a un vendedor para la oferta.
+type Pase = DestinoDeDerivacion | "oferta";
+
 export class CrmBitrix implements ClienteCrm {
   private readonly negociacionPorChat = new Map<string, string>();
-  private readonly transferenciasPendientes = new Map<string, DestinoDeDerivacion>();
+  private readonly transferenciasPendientes = new Map<string, Pase>();
   private readonly comentarioDeConversacion = new Map<string, number>();
   // Las definiciones de campos y las etapas del embudo no cambian mientras el proceso corre.
   private definiciones: Promise<DefinicionesDeCampos> | undefined;
@@ -26,6 +30,8 @@ export class CrmBitrix implements ClienteCrm {
   constructor(
     private readonly cliente: ClienteBitrix,
     private readonly mapeo: MapeoDeBitrix,
+    // En VENTAS el chat no va a un usuario fijo: el agente le devuelve la gestión a Nexo y Nexo la reparte.
+    private readonly nexo?: DevolucionANexo,
   ) {}
 
   // El chat de Canales Abiertos y la negociación se conocen al abrir la conversación;
@@ -87,7 +93,12 @@ export class CrmBitrix implements ClienteCrm {
     this.transferenciasPendientes.set(chatId, destino);
     const negociacionId = this.negociacionPorChat.get(chatId);
     if (!negociacionId) return;
-    await this.comentar(negociacionId, `Agente documental: chat derivado a ${destino}. Motivo: ${motivo}`);
+    const aQuien = this.nexo ? "un vendedor (lo reparte Nexo)" : destino;
+    await this.comentar(negociacionId, `Agente documental: chat derivado a ${aQuien}. Motivo: ${motivo}`);
+  }
+
+  async pasarParaLaOferta(chatId: string): Promise<void> {
+    if (this.nexo) this.transferenciasPendientes.set(chatId, "oferta");
   }
 
   // Un solo comentario por chat, que se vuelve a escribir entero después de cada mensaje.
@@ -127,14 +138,30 @@ export class CrmBitrix implements ClienteCrm {
   }
 
   async completarTransferencia(chatId: string): Promise<void> {
-    const destino = this.transferenciasPendientes.get(chatId);
-    if (!destino) return;
+    const pase = this.transferenciasPendientes.get(chatId);
+    if (!pase) return;
     this.transferenciasPendientes.delete(chatId);
-    await this.cliente.llamar("imopenlines.bot.session.transfer", {
-      CHAT_ID: Number(chatId),
-      USER_ID: this.mapeo.usuariosDeDerivacion[destino],
-      LEAVE: "Y",
-    });
+    if (this.nexo) {
+      await this.devolverANexo(chatId, pase);
+      return;
+    }
+    const usuario = pase === "oferta" ? undefined : this.mapeo.usuariosDeDerivacion?.[pase];
+    if (usuario) await this.cliente.llamar("imopenlines.bot.session.transfer", { CHAT_ID: Number(chatId), USER_ID: usuario, LEAVE: "Y" });
+    else await this.aLaCola(chatId);
+  }
+
+  // Nexo reasigna la negociación y el chat a un vendedor; con ese cambio de negociación el bot suelta el chat
+  // (modo asignación). Si Nexo no se la había dado al agente, o no se sabe de qué negociación es, va a la cola.
+  private async devolverANexo(chatId: string, pase: Pase): Promise<void> {
+    const negociacionId = this.negociacionPorChat.get(chatId);
+    const recibida = negociacionId ? await this.nexo!.devolver(negociacionId, pase === "oferta" ? "documentacion_ok" : "derivada") : "no_corresponde";
+    if (recibida === "recibida") return;
+    await this.aLaCola(chatId);
+    if (negociacionId) await this.comentar(negociacionId, "Agente documental: Nexo no repartió esta negociación (no se la había dado al agente); el chat quedó en la cola del canal.");
+  }
+
+  private async aLaCola(chatId: string): Promise<void> {
+    await this.cliente.llamar("imopenlines.bot.session.operator", { CHAT_ID: Number(chatId) });
   }
 }
 

@@ -1,4 +1,4 @@
-// Puesta en marcha del agente dentro de Bitrix (embudo de prueba):
+// Puesta en marcha del agente dentro de Bitrix (embudo de prueba o VENTAS, según AGENTE_EMBUDO):
 //   tsx src/cli/bitrix.ts registrar-bot              registra el chatbot de Canales Abiertos
 //   tsx src/cli/bitrix.ts crear-negociacion-prueba   crea una negociación ficticia en el embudo 19
 //   tsx src/cli/bitrix.ts crear-canal-prueba         crea un Canal Abierto de prueba atendido por el bot
@@ -13,11 +13,12 @@ import { ClienteBitrix } from "../adaptadores/bitrix/cliente-rest.js";
 import { CopiaDeNegociacion } from "../adaptadores/bitrix/copia-de-negociacion.js";
 import { CrmBitrix } from "../adaptadores/bitrix/crm-bitrix.js";
 import { FichasDesdeBitrix } from "../adaptadores/bitrix/fichas-bitrix.js";
-import { mapeoDelEmbudoDePrueba } from "../adaptadores/bitrix/mapeo.js";
+import { mapeoDeVentas, mapeoDelEmbudoDePrueba } from "../adaptadores/bitrix/mapeo.js";
 import { leerListaBlanca } from "../adaptadores/bitrix/politica-de-atencion.js";
 import { SesionesDeBitrix } from "../adaptadores/bitrix/sesiones-bitrix.js";
 import { crearServidorDeEventos } from "../adaptadores/bitrix/servidor-eventos.js";
 import { TokensEnArchivo } from "../adaptadores/bitrix/tokens.js";
+import { DevolucionANexo } from "../adaptadores/nexo/devolucion-nexo.js";
 import { ConversacionesEnArchivos } from "../adaptadores/archivos/conversaciones-en-archivos.js";
 import { ConfiguracionEnMemoria, RelojDelSistema } from "../adaptadores/memoria/repositorios.js";
 import { configuracionInicial } from "../aplicacion/configuracion-inicial.js";
@@ -33,7 +34,12 @@ const credenciales =
     ? { clientId: entornoBitrix.BITRIX24_APP_CLIENT_ID, clientSecret: entornoBitrix.BITRIX24_APP_CLIENT_SECRET }
     : undefined;
 const cliente = new ClienteBitrix(tokens, credenciales);
-const mapeo = mapeoDelEmbudoDePrueba(entornoBitrix.BITRIX24_USUARIO_PRUEBA);
+// Las negociaciones y copias de prueba van siempre al embudo 19; el agente atiende el de AGENTE_EMBUDO.
+const mapeoDePrueba = mapeoDelEmbudoDePrueba(entornoBitrix.BITRIX24_USUARIO_PRUEBA);
+const mapeo = entornoBitrix.AGENTE_EMBUDO === "ventas" ? mapeoDeVentas() : mapeoDePrueba;
+const nexo = entornoBitrix.NEXO_URL_DEVOLUCIONES && entornoBitrix.NEXO_AGENTE_VENDEDOR_TOKEN
+  ? new DevolucionANexo(entornoBitrix.NEXO_URL_DEVOLUCIONES, entornoBitrix.NEXO_AGENTE_VENDEDOR_TOKEN)
+  : undefined;
 const urlDeEventos = new URL(RUTA_DE_EVENTOS, entornoBitrix.BITRIX24_URL_PUBLICA).toString();
 
 const comandos: Record<string, () => Promise<void>> = {
@@ -50,17 +56,17 @@ const comandos: Record<string, () => Promise<void>> = {
     const negociacionId = await cliente.llamar<number>("crm.deal.add", {
       fields: {
         TITLE: "PRUEBA PULSO · Mariana (ficticia)",
-        CATEGORY_ID: mapeo.embudo,
-        STAGE_ID: mapeo.etapas.DOCUMENTACION,
+        CATEGORY_ID: mapeoDePrueba.embudo,
+        STAGE_ID: mapeoDePrueba.etapas.DOCUMENTACION,
         CONTACT_ID: contactoId,
-        [mapeo.campos.dni]: "12345678",
-        [mapeo.campos.provincia]: idDeOpcion(mapeo.campos.provincia, /catamarca/i),
-        [mapeo.campos.convenio]: idDeOpcion(mapeo.campos.convenio, /linea propia/i),
-        [mapeo.campos.situacionLaboral]: idDeOpcion(mapeo.campos.situacionLaboral, /^empleado publico provincial$/i),
-        [mapeo.campos.empleador]: "Ministerio de Educación de Catamarca",
+        [mapeoDePrueba.campos.dni]: "12345678",
+        [mapeoDePrueba.campos.provincia]: idDeOpcion(mapeoDePrueba.campos.provincia, /catamarca/i),
+        [mapeoDePrueba.campos.convenio]: idDeOpcion(mapeoDePrueba.campos.convenio, /linea propia/i),
+        [mapeoDePrueba.campos.situacionLaboral]: idDeOpcion(mapeoDePrueba.campos.situacionLaboral, /^empleado publico provincial$/i),
+        [mapeoDePrueba.campos.empleador]: "Ministerio de Educación de Catamarca",
       },
     });
-    console.log(`Negociación de prueba ${negociacionId} (contacto ${contactoId}) en el embudo ${mapeo.embudo}. Poné BITRIX24_NEGOCIACION_PRUEBA=${negociacionId}`);
+    console.log(`Negociación de prueba ${negociacionId} (contacto ${contactoId}) en el embudo ${mapeoDePrueba.embudo}. Poné BITRIX24_NEGOCIACION_PRUEBA=${negociacionId}`);
   },
 
   async "crear-canal-prueba"() {
@@ -136,6 +142,7 @@ const comandos: Record<string, () => Promise<void>> = {
     if (!botId) throw new Error("Primero registrá el bot (registrar-bot)");
     const listaBlanca = leerListaBlanca(entornoBitrix.AGENTE_LISTA_BLANCA);
     console.log(`Modo ${entornoBitrix.AGENTE_MODO}${entornoBitrix.BITRIX24_USUARIO_AGENTE ? ` · usuario del agente ${entornoBitrix.BITRIX24_USUARIO_AGENTE}` : ""}${listaBlanca ? ` · lista blanca de ${listaBlanca.telefonos.size} teléfono(s)` : " · sin lista blanca"}`);
+    console.log(`Embudo ${mapeo.embudo} (${entornoBitrix.AGENTE_EMBUDO})${nexo ? " · devuelve la gestión a Nexo al terminar" : " · deriva a usuarios fijos"}`);
     console.log(`Modo de prueba con negociaciones reales: ${entornoBitrix.AGENTE_CLAVE_DE_PRUEBAS ? "encendido" : "apagado"} (AGENTE_CLAVE_DE_PRUEBAS)`);
     const bot = new BotDeBitrix(
       {
@@ -152,9 +159,9 @@ const comandos: Record<string, () => Promise<void>> = {
   },
 };
 
-const crm = new CrmBitrix(cliente, mapeo);
+const crm = new CrmBitrix(cliente, mapeo, nexo);
 // La copia queda a nombre del usuario del agente (o del de prueba), nunca del vendedor de la negociación original.
-const copias = new CopiaDeNegociacion(cliente, mapeo, entornoBitrix.BITRIX24_USUARIO_AGENTE ?? entornoBitrix.BITRIX24_USUARIO_PRUEBA);
+const copias = new CopiaDeNegociacion(cliente, mapeoDePrueba, entornoBitrix.BITRIX24_USUARIO_AGENTE ?? entornoBitrix.BITRIX24_USUARIO_PRUEBA);
 
 function armarDependencias(crmReal: CrmBitrix): Dependencias {
   const entorno = leerEntorno();

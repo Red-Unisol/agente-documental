@@ -91,6 +91,8 @@ function lineaDeAccion(accion: AccionSimulada): string {
       return `- Negociación ${accion.negociacionId} → etapa ${accion.etapa}`;
     case "transferencia":
       return `- Chat transferido a ${accion.destino}: ${accion.motivo}`;
+    case "para_la_oferta":
+      return "- Chat para un vendedor, para la oferta (en VENTAS lo reparte Nexo)";
   }
 }
 

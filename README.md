@@ -161,6 +161,7 @@ decide **en cada mensaje** si atiende o se corre, sin escribirle nada al socio
 | `AGENTE_MODO=canal` | Atiende todo chat que le llegue (línea de prueba). |
 | `AGENTE_MODO=asignacion` | Atiende sólo si la negociación del chat tiene como responsable a `BITRIX24_USUARIO_AGENTE` (un usuario empleado normal: Bitrix no deja elegir bots como responsables). Si se la sacan, al siguiente mensaje del socio cede el chat al nuevo responsable y se va. |
 | `AGENTE_LISTA_BLANCA` | `tel[:negociación],tel[:negociación],linea:<id>`. Con lista, los chats de otros números se ceden a la cola. El teléfono sale del id externo del conector (`CHAT_ENTITY_ID`); el chat web no tiene teléfono, así que para seguir usando el chat de prueba se habilita su línea entera con `linea:9`. La negociación asociada a un teléfono **manda sobre la que Bitrix ató al chat**: un número de prueba puede venir atado a una negociación real, y esa no se toca. |
+| `AGENTE_EMBUDO` | `prueba` (embudo 19) o `ventas` (embudo 1). En `ventas`, al terminar le devuelve la gestión a Nexo (`NEXO_URL_DEVOLUCIONES`, `NEXO_AGENTE_VENDEDOR_TOKEN`) y Nexo la reparte entre los vendedores. Ver [`docs/despliegue.md`](docs/despliegue.md), sección 9. |
 | `AGENTE_CLAVE_DE_PRUEBAS` | Enciende el modo de prueba con negociaciones reales copiadas. Vacía = apagado; en producción va vacía. |
 | `AGENTE_VOLCAR_EVENTOS` | Archivo donde anexa cada evento crudo (sin tokens), para diagnóstico. |
 
