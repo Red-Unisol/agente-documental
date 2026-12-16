@@ -1,0 +1,1 @@
+{"nombre": "Empieza mandando el DNI: el primer mensaje pide sólo de qué trabaja", "turnos": ["hola quiero un prestamo, 25111222"], "esperado": {"estado": "pidiendo", "respuestasNoContienen": ["CUIL", "11 números", "Córdoba Capital"]}}

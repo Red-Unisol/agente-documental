@@ -66,6 +66,12 @@ describe("pedido de datos", () => {
     expect(resultadoDeLaHerramienta(modelo)).toMatchObject({ resultado: { error: expect.any(String) } });
   });
 
+  it("acepta los valores de la lista aunque el modelo les ponga tildes", async () => {
+    const { dependencias } = armar([anotar({ situacionLaboral: "Policía", provincia: "Córdoba", banco: "Banco de la Nación Argentina" }), decir("¿Tu CUIL?")]);
+    const { pedido: final } = await atenderPedido(pedido(), { texto: "policía de Córdoba, cobro en el Nación" }, dependencias);
+    expect(final.datos).toEqual({ situacionLaboral: "Policia", provincia: "Cordoba", banco: "Banco de la Nacion Argentina" });
+  });
+
   it("no le pide provincia ni banco a un jubilado de ANSES", async () => {
     const { modelo, dependencias } = armar([anotar({ situacionLaboral: "Jubilado", organismo: "anses" }), decir("¿Tu CUIL?")]);
     await atenderPedido(pedido(), { texto: "jubilado de anses" }, dependencias);
@@ -197,6 +203,28 @@ describe("pedido de datos", () => {
     expect(resultado.respuesta).toContain("te respondemos por este chat");
     expect(resultado.respuesta).not.toContain("persona");
     expect(crm.acciones).toEqual([]);
+  });
+
+  it("a quien cobra por la Caja de Córdoba no le pregunta la provincia", async () => {
+    const { modelo, dependencias } = armar([anotar({ situacionLaboral: "Jubilado", organismo: "caja_cordoba" }), decir("¿Tu CUIL?")]);
+    const { pedido: final } = await atenderPedido(pedido(), { texto: "jubilado, cobro por la caja de cordoba" }, dependencias);
+    expect(final.datos).toMatchObject({ situacionLaboral: "Jubilado Provincial", provincia: "Cordoba" });
+    expect(resultadoDeLaHerramienta(modelo)).toMatchObject({ resultado: { pedir: expect.stringContaining("CUIL") } });
+  });
+
+  it("si dijo otra provincia, la Caja de Córdoba no la pisa", async () => {
+    const { dependencias } = armar([anotar({ organismo: "caja_cordoba" }), decir("¿Banco?")]);
+    const { pedido: final } = await atenderPedido(pedido({ situacionLaboral: "Pensionado", provincia: "Santa Fe" }), { texto: "la caja de cordoba" }, dependencias);
+    expect(final.datos.provincia).toBe("Santa Fe");
+  });
+
+  it("si no tiene un dato, el cierre no lo redacta el modelo y no suena a rechazo", async () => {
+    const pasa: EleccionDelModelo = { tipo: "llamadas", llamadas: [{ id: "2", nombre: "pasar_a_persona", argumentos: { motivo: "sin ingresos", causa: "no_puede_dar_un_dato" } }] };
+    const { modelo, dependencias } = armar([anotar({}), pasa, decir("No podemos seguir con la solicitud.")]);
+    const resultado = await atenderPedido(pedido(), { texto: "no cobro nada" }, dependencias);
+    expect(resultado.pedido.estado).toBe("derivado");
+    expect(resultado.respuesta).toBe("Hola, soy el asistente de Red Unisol. Gracias por contarme. Una persona del equipo de Red Unisol va a revisar tu consulta y te escribe por este chat.");
+    expect(modelo.peticiones).toHaveLength(2);
   });
 
   it("no muestra las marcas internas", async () => {

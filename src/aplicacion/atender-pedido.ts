@@ -1,6 +1,7 @@
 import { herramientasDelPedido, nombresDeHerramientasDelPedido } from "../dominio/agente/herramientas.js";
 import { type Archivo, type Conversacion, nuevaConversacion } from "../dominio/conversacion/conversacion.js";
 import { omitirIdentificadores } from "../dominio/conversacion/datos-sensibles.js";
+import { BANCOS, ORGANISMOS, PROVINCIAS, SITUACIONES_DECLARABLES } from "../dominio/pedido/catalogos.js";
 import { separarIdentificadores } from "../dominio/pedido/identificadores.js";
 import { type CampoDelPedido, conDatos, conEventoDelPedido, faltaQuienLePaga, type PedidoDeDatos } from "../dominio/pedido/pedido-de-datos.js";
 import type { ClienteCrm } from "../puertos/cliente-crm.js";
@@ -18,6 +19,8 @@ const DESPEDIDA = "Una persona de Red Unisol te va a contactar para seguir.";
 const CIERRE = "Gracias, ya tengo todo. Vamos a revisar tus datos y te respondemos por este chat.";
 // Sin el dato que no quiso o no pudo dar: lo sigue Nexo, no una persona, y no hay que prometerle un contacto.
 const CIERRE_SIN_TODO = "Gracias. Vamos a revisar tu consulta y te respondemos por este chat.";
+// Que no tenga un dato no es un rechazo: eso lo decide una persona.
+const CIERRE_SIN_UN_DATO = "Gracias por contarme. Una persona del equipo de Red Unisol va a revisar tu consulta y te escribe por este chat.";
 const SALUDO = "Hola, soy el asistente de Red Unisol.";
 // El chat ya siguió sin el agente.
 const TERMINADOS = new Set<PedidoDeDatos["estado"]>(["derivado", "recibido", "ajeno"]);
@@ -74,7 +77,10 @@ export async function atenderPedido(previo: PedidoDeDatos, entrante: { texto: st
     // El cierre no lo redacta el modelo: no puede prometer nada ni adelantar si califica.
     if (pedido.estado === "recibido") {
       const cierre = pedido.auditoria.at(-1)?.tipo === "derivacion" ? CIERRE_SIN_TODO : CIERRE;
-      return cerrar(pedido, seguido(pedido) ? cierre : `${SALUDO} ${cierre}`, undefined, dependencias);
+      return cerrar(pedido, presentado(pedido, cierre), undefined, dependencias);
+    }
+    if (pedido.estado === "derivado" && pedido.auditoria.at(-1)?.detalle.causa === "no_puede_dar_un_dato") {
+      return cerrar(pedido, presentado(pedido, CIERRE_SIN_UN_DATO), undefined, dependencias);
     }
   }
   // El modelo no cerró una respuesta: nadie queda esperando en silencio.
@@ -107,11 +113,23 @@ async function ejecutar(llamada: LlamadaAHerramienta, pedido: PedidoDeDatos, dep
   }
   if (llamada.nombre !== "anotar_datos") return rechazar("No existe esa herramienta");
   if (pedido.estado !== "pidiendo") return { pedido, resultado: { resultado: pedido.estado, indicacion: "Ya se evaluó: no se vuelve a evaluar por este chat." } };
-  const argumentos = herramientasDelPedido.anotar_datos.argumentos.safeParse(llamada.argumentos ?? {});
+  const argumentos = herramientasDelPedido.anotar_datos.argumentos.safeParse(comoEnLasListas(llamada.argumentos));
   if (!argumentos.success) return rechazar("Algún valor no está en la lista: elegí uno de los permitidos o no lo anotes.");
   const { organismo, ...resto } = argumentos.data;
   const seHablo = pedido.mensajes.some((m) => HABLA_DE_QUIEN_LE_PAGA.test(m.texto));
   return precalificar(conDatos(pedido, { ...resto, ...(seHablo && { organismo }) }), dependencias);
+}
+
+// Las listas de Nexo van sin tildes («Policia») y el modelo a veces las pone: vale igual.
+const VALORES = new Map<string, string>([...SITUACIONES_DECLARABLES, ...PROVINCIAS, ...BANCOS, ...ORGANISMOS].map((valor) => [sinTildes(valor), valor]));
+
+function comoEnLasListas(argumentos: unknown): unknown {
+  if (typeof argumentos !== "object" || argumentos === null) return argumentos ?? {};
+  return Object.fromEntries(Object.entries(argumentos).map(([campo, valor]) => [campo, typeof valor === "string" ? (VALORES.get(sinTildes(valor)) ?? valor) : valor]));
+}
+
+function sinTildes(texto: string): string {
+  return texto.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
 }
 
 async function precalificar(pedido: PedidoDeDatos, dependencias: DependenciasDelPedido): Promise<Ejecucion> {
@@ -146,15 +164,15 @@ function pedir(campo: CampoDelPedido) {
   return { resultado: "falta", pedir: PREGUNTAS[campo].pregunta, paraQue: PREGUNTAS[campo].paraQue };
 }
 
-function seguido(pedido: PedidoDeDatos): boolean {
-  return pedido.mensajes.some((m) => m.direccion === "saliente");
+function presentado(pedido: PedidoDeDatos, texto: string): string {
+  return pedido.mensajes.some((m) => m.direccion === "saliente") ? texto : `${SALUDO} ${texto}`;
 }
 
 async function derivar(pedido: PedidoDeDatos, motivo: string, causa: CausaDePase, dependencias: DependenciasDelPedido): Promise<PedidoDeDatos> {
   const sigue = await pasarPorNexo(pedido, causa, dependencias);
-  if (sigue === "nexo") return { ...auditar(pedido, dependencias, "derivacion", { destino: "nexo", motivo }), estado: "recibido" };
+  if (sigue === "nexo") return { ...auditar(pedido, dependencias, "derivacion", { destino: "nexo", motivo, causa }), estado: "recibido" };
   if (!sigue) await dependencias.crm.transferirConversacion(pedido.chatId, "vendedor", motivo);
-  return { ...auditar(pedido, dependencias, "derivacion", { destino: "vendedor", motivo }), estado: "derivado" };
+  return { ...auditar(pedido, dependencias, "derivacion", { destino: "vendedor", motivo, causa }), estado: "derivado" };
 }
 
 // Si Nexo no está o falla, el pase lo hace el CRM: nadie queda sin atención.

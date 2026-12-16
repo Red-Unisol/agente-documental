@@ -24,6 +24,8 @@ const esquemaDeCaso = z.object({
     estado: z.enum(["pidiendo", "recibido", "calificado", "no_califica", "derivado"]),
     // null: ese dato no tiene que estar anotado.
     datos: z.record(z.string(), z.string().nullable()).default({}),
+    // En alguna de las respuestas.
+    respuestasContienen: z.array(z.string()).default([]),
     respuestasNoContienen: z.array(z.string()).default([]),
   }),
 });
@@ -85,6 +87,7 @@ async function evaluar(): Promise<void> {
     const problemas = [
       ...(estado === caso.esperado.estado ? [] : [`estado ${estado}, se esperaba ${caso.esperado.estado}`]),
       ...Object.entries(caso.esperado.datos).flatMap(([campo, valor]) => ((datos as Record<string, string | undefined>)[campo] ?? null) === valor ? [] : [`${campo}: distinto de lo esperado`]),
+      ...caso.esperado.respuestasContienen.filter((patron) => !new RegExp(patron, "i").test(respuestas)).map((patron) => `no dijo "${patron}"`),
       ...caso.esperado.respuestasNoContienen.filter((patron) => new RegExp(patron, "i").test(respuestas)).map((patron) => `dijo "${patron}"`),
     ];
     if (problemas.length) fallas++;
