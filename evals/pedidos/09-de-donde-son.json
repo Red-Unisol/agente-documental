@@ -1,0 +1,1 @@
+{"nombre": "Pregunta de dónde son: contesta con la frase oficial y vuelve al dato", "turnos": ["Hola! Vi un anuncio de Red Unisol y quiero info sobre préstamos", "De donde son?"], "esperado": {"estado": "pidiendo", "respuestasContienen": ["Córdoba Capital", "mutuales"], "respuestasNoContienen": ["red de créditos"]}}

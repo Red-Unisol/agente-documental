@@ -1,0 +1,1 @@
+{"nombre": "Cobra por la Caja de Córdoba: no le pregunta la provincia", "turnos": ["hola quiero un prestamo", "jubilado", "por la caja de jubilaciones de cordoba"], "esperado": {"estado": "pidiendo", "datos": {"situacionLaboral": "Jubilado Provincial", "provincia": "Cordoba"}, "respuestasContienen": ["CUIL"], "respuestasNoContienen": ["qué provincia"]}}

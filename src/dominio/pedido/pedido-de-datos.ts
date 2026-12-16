@@ -32,7 +32,12 @@ export function nuevoPedido(id: string, chatId: string, nombre?: string): Pedido
 
 export function conDatos(pedido: PedidoDeDatos, nuevos: DatosDelPedido): PedidoDeDatos {
   const declarados = Object.fromEntries(Object.entries(nuevos).filter(([, valor]) => valor !== undefined));
-  return { ...pedido, datos: segunQuienLePaga({ ...pedido.datos, ...declarados }) };
+  return { ...pedido, datos: provinciaDeLaCaja(segunQuienLePaga({ ...pedido.datos, ...declarados })) };
+}
+
+// Quien cobra por la Caja de Córdoba ya dijo la provincia: no se le vuelve a preguntar.
+function provinciaDeLaCaja(datos: DatosDelPedido): DatosDelPedido {
+  return datos.organismo === "caja_cordoba" && !datos.provincia ? { ...datos, provincia: "Cordoba" } : datos;
 }
 
 const JUBILADOS = new Set<DatosDelPedido["situacionLaboral"]>(["Jubilado", "Jubilado Nacional", "Jubilado Provincial"]);

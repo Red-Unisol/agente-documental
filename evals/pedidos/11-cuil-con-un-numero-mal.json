@@ -1,0 +1,1 @@
+{"nombre": "Manda 11 números que no son un CUIL: no le dice que está incompleto", "turnos": ["hola, soy jubilado de anses", "20123456789"], "esperado": {"estado": "pidiendo", "datos": {"cuil": null}, "respuestasNoContienen": ["complet", "faltan? (un |alg)"]}}
