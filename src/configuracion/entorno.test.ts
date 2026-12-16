@@ -33,6 +33,8 @@ describe("entorno del bot", () => {
 
   it("la URL y el token de la devolución van juntos", () => {
     expect(() => leerEntornoBitrix({ ...minimo, NEXO_URL_DEVOLUCIONES: "http://nexo/api/agente-vendedor/devoluciones" })).toThrow(/NEXO_AGENTE_VENDEDOR_TOKEN/);
+    const conNexo = { ...minimo, NEXO_URL_DEVOLUCIONES: "http://nexo/api/agente-vendedor/devoluciones", NEXO_AGENTE_VENDEDOR_TOKEN: "x".repeat(32) };
+    expect(() => leerEntornoBitrix(conNexo)).toThrow(/NEXO_URL_DEVOLUCIONES/); // En el embudo de prueba, no.
     expect(leerEntornoBitrix(minimo).AGENTE_EMBUDO).toBe("prueba");
   });
 

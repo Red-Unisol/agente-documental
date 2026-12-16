@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { DevolucionANexo, ResultadoDeDevolucion } from "../nexo/devolucion-nexo.js";
 import type { ClienteBitrix } from "./cliente-rest.js";
 import { CrmBitrix } from "./crm-bitrix.js";
@@ -42,7 +42,7 @@ describe("mover de etapa", () => {
   });
 });
 
-function crmDeVentas(respuestaDeNexo: "recibida" | "no_corresponde" = "recibida") {
+function crmDeVentas(respuestaDeNexo: "recibida" | "no_corresponde" | Error = "recibida") {
   const llamadas: { metodo: string; parametros: Record<string, unknown> }[] = [];
   const devueltas: [string, ResultadoDeDevolucion][] = [];
   const cliente = {
@@ -51,7 +51,13 @@ function crmDeVentas(respuestaDeNexo: "recibida" | "no_corresponde" = "recibida"
       return 1;
     },
   } as unknown as ClienteBitrix;
-  const nexo = { async devolver(negociacionId: string, resultado: ResultadoDeDevolucion) { devueltas.push([negociacionId, resultado]); return respuestaDeNexo; } } as DevolucionANexo;
+  const nexo = {
+    async devolver(negociacionId: string, resultado: ResultadoDeDevolucion) {
+      devueltas.push([negociacionId, resultado]);
+      if (respuestaDeNexo instanceof Error) throw respuestaDeNexo;
+      return respuestaDeNexo;
+    },
+  } as DevolucionANexo;
   const crm = new CrmBitrix(cliente, mapeoDeVentas(), nexo);
   crm.vincularChat("55", "903");
   return { crm, devueltas, metodos: () => llamadas.map((llamada) => llamada.metodo) };
@@ -82,6 +88,23 @@ describe("en VENTAS, la gestión vuelve a Nexo", () => {
     await crm.transferirConversacion("55", "vendedor", "pide una persona");
     await crm.completarTransferencia("55");
     expect(metodos()).toEqual(["crm.timeline.comment.add", "imopenlines.bot.session.operator", "crm.timeline.comment.add"]);
+  });
+
+  it("si Nexo falla (apagado, caído, sin respuesta), el chat va a la cola y queda anotado", async () => {
+    const { crm, metodos } = crmDeVentas(new Error("Nexo respondió 503"));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await crm.pasarParaLaOferta("55");
+    await expect(crm.completarTransferencia("55")).resolves.toBeUndefined();
+    expect(metodos()).toEqual(["imopenlines.bot.session.operator", "crm.timeline.comment.add"]);
+  });
+
+  it("si en el mismo turno acepta el recibo y deriva, gana la derivación", async () => {
+    const { crm, devueltas } = crmDeVentas();
+    await crm.pasarParaLaOferta("55");
+    await crm.transferirConversacion("55", "vendedor", "pide una persona");
+    await crm.pasarParaLaOferta("55");
+    await crm.completarTransferencia("55");
+    expect(devueltas).toEqual([["903", "derivada"]]);
   });
 
   it("usa las etapas de VENTAS, con REVISIÓN DOCUMENTAL entre DOCUMENTACION y DOCU RECIBIDA", () => {

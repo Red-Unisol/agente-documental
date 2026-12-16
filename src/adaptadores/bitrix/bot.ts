@@ -50,6 +50,10 @@ export class BotDeBitrix {
   // Los mensajes de un mismo chat se atienden de a uno: si el socio manda texto y archivo
   // seguidos, el segundo tiene que ver la conversación ya actualizada por el primero.
   private readonly colaPorChat = new Map<string, Promise<unknown>>();
+  // Negociaciones en las que el bot entró o atendió desde que arrancó. Un cambio de una negociación ajena que
+  // no es del agente se descarta sin consultar sus chats: en VENTAS cambian muchas. Tras un reinicio el conjunto
+  // empieza vacío; si al agente le sacan una negociación antes del siguiente mensaje, ese mensaje cede el chat.
+  private readonly negociacionesDelBot = new Set<string>();
 
   constructor(
     private readonly opciones: OpcionesDelBot,
@@ -141,7 +145,7 @@ export class BotDeBitrix {
       return `modo de prueba: no se pudo copiar la negociación ${negociacionId} (${error instanceof Error ? error.message : String(error)})`;
     }
     const ficha = await this.colaboradores.fichas.deNegociacion(copia.negociacionId);
-    this.colaboradores.crm.vincularChat(chatId, copia.negociacionId);
+    this.vincular(chatId, copia.negociacionId);
     const marca = { at: this.colaboradores.dependencias.reloj.ahora(), tipo: "modo_de_prueba" as const, detalle: { negociacionOriginal: negociacionId, negociacionDePrueba: copia.negociacionId } };
     const conversacion = conEvento(copia.mensajes.reduce(conMensaje, nuevaConversacion(chatId, chatId, ficha)), marca);
     await this.colaboradores.dependencias.conversaciones.guardar(conversacion);
@@ -182,15 +186,18 @@ export class BotDeBitrix {
     if (this.opciones.modo !== "asignacion" || !agente || !negociacionId) return "";
     const { responsableId, esDelEmbudo } = await this.colaboradores.crm.asignacion(negociacionId);
     if (!esDelEmbudo) return "";
+    if (responsableId !== agente && !this.negociacionesDelBot.has(negociacionId)) return "";
     const chats = await this.colaboradores.sesiones.chatsDeNegociacion(negociacionId);
     if (!chats.length) return `negociación ${negociacionId}: sin chats abiertos`;
     if (responsableId !== agente) {
       for (const chatId of chats) await this.colaboradores.sesiones.soltarChat(chatId, responsableId || undefined);
+      this.negociacionesDelBot.delete(negociacionId);
       return `negociación ${negociacionId} asignada a ${responsableId}: el agente suelta ${chats.length} chat(s)`;
     }
     if (this.opciones.listaBlanca && ![...this.opciones.listaBlanca.telefonos.values()].includes(negociacionId)) {
       return `negociación ${negociacionId} asignada al agente pero fuera de la lista blanca: no se toma`;
     }
+    this.negociacionesDelBot.add(negociacionId);
     const hechos = await Promise.all(chats.map((chatId) => this.colaboradores.sesiones.tomarChat(chatId, agente).then((h) => `${chatId} ${h}`)));
     return `negociación ${negociacionId} asignada al agente: ${hechos.join(", ")}`;
   }
@@ -215,15 +222,20 @@ export class BotDeBitrix {
     await this.colaboradores.cliente.llamar("imopenlines.bot.session.operator", { CHAT_ID: Number(chatId) });
   }
 
+  private vincular(chatId: string, negociacionId: string): void {
+    this.negociacionesDelBot.add(negociacionId);
+    this.colaboradores.crm.vincularChat(chatId, negociacionId);
+  }
+
   private async asegurarConversacion(chatId: string, negociacionId: string | undefined, mensajeActualId: string): Promise<Conversacion> {
     const guardada = await this.colaboradores.dependencias.conversaciones.obtener(chatId);
     if (guardada) {
-      this.colaboradores.crm.vincularChat(chatId, guardada.ficha.negociacionId);
+      this.vincular(chatId, guardada.ficha.negociacionId);
       return guardada;
     }
     if (!negociacionId) throw new Error(`El chat ${chatId} no está atado a una negociación y no hay negociación de prueba configurada`);
     const ficha = await this.colaboradores.fichas.deNegociacion(negociacionId);
-    this.colaboradores.crm.vincularChat(chatId, negociacionId);
+    this.vincular(chatId, negociacionId);
     const conversacion = await this.conHistorialDeBitrix(nuevaConversacion(chatId, chatId, ficha), mensajeActualId);
     await this.colaboradores.dependencias.conversaciones.guardar(conversacion);
     return conversacion;

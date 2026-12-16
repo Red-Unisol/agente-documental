@@ -134,6 +134,7 @@ async function aplicarDecision(conversacion: Conversacion, archivo: Archivo, dep
   if (verificacion.decision === "aceptar") {
     await dependencias.crm.cargarRecibo(negociacionId, archivo);
     const etapaMovida = await dependencias.crm.moverEtapa(negociacionId, "DOCU_RECIBIDA", `Recibo verificado y guardado (${archivo.nombre}).`);
+    // Aunque la etapa no se haya movido (la negociación estaba en otra), el recibo está: sigue un vendedor.
     await dependencias.crm.pasarParaLaOferta(conversacion.chatId);
     const evento = { at, tipo: "accion_crm" as const, detalle: { accion: "cargar_recibo", ...(etapaMovida && { etapa: "DOCU_RECIBIDA" }), archivo: archivo.nombre } };
     return { conversacion: { ...conEvento(conversacion, evento), estado: "documentacion_cargada" }, etapaMovida };

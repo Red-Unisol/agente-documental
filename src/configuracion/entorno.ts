@@ -62,7 +62,11 @@ const esquemaBitrix = z.object({
 }).superRefine((entorno, contexto) => {
   const falta = (variable: string, mensaje: string) => contexto.addIssue({ code: "custom", path: [variable], message: mensaje });
   if (Boolean(entorno.NEXO_URL_DEVOLUCIONES) !== Boolean(entorno.NEXO_AGENTE_VENDEDOR_TOKEN)) falta("NEXO_AGENTE_VENDEDOR_TOKEN", "Van juntas con NEXO_URL_DEVOLUCIONES");
-  if (entorno.AGENTE_EMBUDO !== "ventas") return;
+  if (entorno.AGENTE_EMBUDO !== "ventas") {
+    // Nexo sólo reparte negociaciones de VENTAS: en el embudo de prueba las derivaciones van al usuario de prueba.
+    if (entorno.NEXO_URL_DEVOLUCIONES) falta("NEXO_URL_DEVOLUCIONES", "Sólo con AGENTE_EMBUDO=ventas");
+    return;
+  }
   // En VENTAS sólo atiende lo que Nexo le asignó, y lo devuelve a Nexo: sin usuarios fijos ni copias de prueba.
   if (!entorno.NEXO_URL_DEVOLUCIONES) falta("NEXO_URL_DEVOLUCIONES", "Hace falta con AGENTE_EMBUDO=ventas");
   if (entorno.AGENTE_MODO !== "asignacion") falta("AGENTE_MODO", "Con AGENTE_EMBUDO=ventas va asignacion");

@@ -90,15 +90,16 @@ export class CrmBitrix implements ClienteCrm {
   // El motivo se anota ya; la transferencia queda pendiente hasta que el bot mande su última
   // respuesta: al transferir sale del chat y después no puede escribir.
   async transferirConversacion(chatId: string, destino: DestinoDeDerivacion, motivo: string): Promise<void> {
-    this.transferenciasPendientes.set(chatId, destino);
+    this.transferenciasPendientes.set(chatId, destino); // Reemplaza un pase "oferta" del mismo turno.
     const negociacionId = this.negociacionPorChat.get(chatId);
     if (!negociacionId) return;
     const aQuien = this.nexo ? "un vendedor (lo reparte Nexo)" : destino;
     await this.comentar(negociacionId, `Agente documental: chat derivado a ${aQuien}. Motivo: ${motivo}`);
   }
 
+  // Si en el mismo turno también deriva, gana la derivación: el vendedor la recibe igual y sabe que hubo un problema.
   async pasarParaLaOferta(chatId: string): Promise<void> {
-    if (this.nexo) this.transferenciasPendientes.set(chatId, "oferta");
+    if (this.nexo && !this.transferenciasPendientes.has(chatId)) this.transferenciasPendientes.set(chatId, "oferta");
   }
 
   // Un solo comentario por chat, que se vuelve a escribir entero después de cada mensaje.
@@ -151,13 +152,24 @@ export class CrmBitrix implements ClienteCrm {
   }
 
   // Nexo reasigna la negociación y el chat a un vendedor; con ese cambio de negociación el bot suelta el chat
-  // (modo asignación). Si Nexo no se la había dado al agente, o no se sabe de qué negociación es, va a la cola.
+  // (modo asignación). Si Nexo no la reparte (no se la había dado al agente, está apagado o no responde), o no se
+  // sabe de qué negociación es, el chat va a la cola del canal: nunca queda con el bot sin nadie que lo siga.
   private async devolverANexo(chatId: string, pase: Pase): Promise<void> {
     const negociacionId = this.negociacionPorChat.get(chatId);
-    const recibida = negociacionId ? await this.nexo!.devolver(negociacionId, pase === "oferta" ? "documentacion_ok" : "derivada") : "no_corresponde";
-    if (recibida === "recibida") return;
+    if (!negociacionId) {
+      await this.aLaCola(chatId);
+      return;
+    }
+    let motivo: string;
+    try {
+      if ((await this.nexo!.devolver(negociacionId, pase === "oferta" ? "documentacion_ok" : "derivada")) === "recibida") return;
+      motivo = "Nexo no se la había dado al agente";
+    } catch (error) {
+      motivo = `Nexo no respondió: ${error instanceof Error ? error.message : String(error)}`;
+      console.error(`Devolución a Nexo de la negociación ${negociacionId} (chat ${chatId}): ${motivo}`);
+    }
     await this.aLaCola(chatId);
-    if (negociacionId) await this.comentar(negociacionId, "Agente documental: Nexo no repartió esta negociación (no se la había dado al agente); el chat quedó en la cola del canal.");
+    await this.comentar(negociacionId, `Agente documental: no se pudo devolver la negociación a Nexo (${motivo}); el chat quedó en la cola del canal.`);
   }
 
   private async aLaCola(chatId: string): Promise<void> {
