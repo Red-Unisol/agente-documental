@@ -128,7 +128,8 @@ describe("recibo que llega con la negociación fuera de documentación", () => {
     const resultado = await atenderMensaje({ conversacionId: "c1", texto: "te dejo el recibo nuevo", archivos: [archivo] }, dependencias);
 
     expect(resultado.conversacion.estado).toBe("documentacion_cargada");
-    expect(crm.acciones).toEqual([{ tipo: "recibo_cargado", negociacionId: "N-1", archivo: "recibo.png" }]);
+    // Aunque no se mueva la etapa, el recibo está: en VENTAS la gestión vuelve a un vendedor.
+    expect(crm.acciones).toEqual([{ tipo: "recibo_cargado", negociacionId: "N-1", archivo: "recibo.png" }, { tipo: "para_la_oferta", chatId: "chat-1" }]);
     const loQueVioElModelo = JSON.stringify(modelo.peticiones.at(-1)?.mensajes);
     expect(loQueVioElModelo).toContain("No digas que pasó a análisis");
     const cargado = resultado.conversacion.auditoria.find((e) => e.tipo === "accion_crm");
@@ -163,6 +164,7 @@ describe("atenderMensaje", () => {
     expect(crm.acciones).toEqual([
       { tipo: "recibo_cargado", negociacionId: "N-1", archivo: "recibo.png" },
       { tipo: "etapa", negociacionId: "N-1", etapa: "DOCU_RECIBIDA" },
+      { tipo: "para_la_oferta", chatId: "chat-1" },
     ]);
   });
 

@@ -169,12 +169,32 @@ siguen donde estaban.
 
 ## 9. Pasar del embudo de prueba a producción
 
-Hoy el agente trabaja sobre el embudo de prueba: `src/cli/bitrix.ts` usa `mapeoDelEmbudoDePrueba`
-(`src/adaptadores/bitrix/mapeo.ts`). El mapeo dice en qué embudo trabaja, cómo se llaman sus etapas,
-qué campos lee y a quién deriva. Para producción falta definir con el negocio y escribir el mapeo del
-embudo real (el id del embudo, los cuatro ids de etapa con su prefijo, los usuarios que reciben las
-derivaciones) y usarlo en `src/cli/bitrix.ts`. Los campos de la negociación son los mismos en los dos
-embudos.
+El mapeo (`src/adaptadores/bitrix/mapeo.ts`) dice en qué embudo trabaja el agente, cómo se llaman sus
+etapas y qué campos lee. Hay dos y se elige con `AGENTE_EMBUDO`:
 
-El agente nunca escribe en una negociación de otro embudo que el de su mapeo, y sólo mueve la etapa
-cuando la negociación está en una de sus cuatro etapas de documentación.
+- `prueba` (por defecto): embudo 19, `mapeoDelEmbudoDePrueba`. Las derivaciones van a `BITRIX24_USUARIO_PRUEBA`.
+- `ventas`: embudo 1, `mapeoDeVentas`. La etapa REVISIÓN DOCUMENTAL (`C1:UC_O6EE6U`) se creó el 16/12/2026,
+  entre DOCUMENTACION y DOCU RECIBIDA. No hay usuarios fijos: al terminar, el agente le devuelve la gestión a
+  Nexo (`POST /api/agente-vendedor/devoluciones`) y Nexo la reparte entre los vendedores con sus reglas.
+  - Recibo cargado → `documentacion_ok`: un vendedor hace la oferta.
+  - Derivación (recibo dudoso, caso excluido, pide una persona) → `derivada`: también va a un vendedor con el
+    reparto normal (decisión de Maru, 16/12/2026). La negociación queda en REVISIÓN DOCUMENTAL y el motivo
+    en su línea de tiempo.
+  - Nexo cambia el responsable de la negociación y, con ese cambio, el bot suelta el chat (modo asignación).
+    Si Nexo no la reparte (no se la había dado al agente, está apagado o no responde), el chat va a la cola del
+    canal y queda un comentario en la negociación. La negociación sigue a nombre del agente: hay que
+    reasignarla a mano.
+  - En los dos embudos, el bot no vuelve a tomar un chat que ya terminó con esa negociación (derivado o con el
+    recibo aceptado), aunque la negociación cambie o se la reasignen. Si el socio vuelve por el mismo chat con
+    otra negociación, el bot arranca una conversación nueva para ella.
+  - Si el agente se reinicia y una persona reasigna una negociación antes del siguiente mensaje del socio, el bot
+    suelta el chat con ese mensaje y no con el cambio de responsable.
+
+`ventas` pide `AGENTE_MODO=asignacion`, `BITRIX24_USUARIO_AGENTE` (127363), `NEXO_URL_DEVOLUCIONES` y
+`NEXO_AGENTE_VENDEDOR_TOKEN` (el mismo secret que en Nexo), y no admite `AGENTE_CLAVE_DE_PRUEBAS`: las copias
+de prueba van al embudo 19. La ruta de Nexo sólo está en su red interna: el agente tiene que correr donde la
+alcance. Los campos de la negociación son los mismos en los dos embudos.
+
+Nexo deja en DOCUMENTACION las negociaciones que le asigna al agente (`NEXO_AGENTE_VENDEDOR_ETAPA`). El agente
+nunca escribe en una negociación de otro embudo que el de su mapeo, y sólo mueve la etapa cuando la negociación
+está en una de sus cuatro etapas de documentación.

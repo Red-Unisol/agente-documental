@@ -54,6 +54,24 @@ const esquemaBitrix = z.object({
   AGENTE_CLAVE_DE_PRUEBAS: vacioEsAusente(z.string().min(8).optional()),
   // Diagnóstico: archivo donde se anexa cada evento crudo que manda Bitrix (sin tokens).
   AGENTE_VOLCAR_EVENTOS: vacioEsAusente(z.string().optional()),
+  // prueba: embudo 19, deriva al usuario de prueba. ventas: embudo 1, le devuelve la gestión a Nexo para que la reparta.
+  AGENTE_EMBUDO: vacioEsAusente(z.enum(["prueba", "ventas"]).default("prueba")),
+  // Ruta de Nexo para devolver la gestión (apps/nexo/reparto/views.py) y su token (el mismo que en Nexo).
+  NEXO_URL_DEVOLUCIONES: vacioEsAusente(z.string().url().optional()),
+  NEXO_AGENTE_VENDEDOR_TOKEN: vacioEsAusente(z.string().min(16).optional()),
+}).superRefine((entorno, contexto) => {
+  const falta = (variable: string, mensaje: string) => contexto.addIssue({ code: "custom", path: [variable], message: mensaje });
+  if (Boolean(entorno.NEXO_URL_DEVOLUCIONES) !== Boolean(entorno.NEXO_AGENTE_VENDEDOR_TOKEN)) falta("NEXO_AGENTE_VENDEDOR_TOKEN", "Van juntas con NEXO_URL_DEVOLUCIONES");
+  if (entorno.AGENTE_EMBUDO !== "ventas") {
+    // Nexo sólo reparte negociaciones de VENTAS: en el embudo de prueba las derivaciones van al usuario de prueba.
+    if (entorno.NEXO_URL_DEVOLUCIONES) falta("NEXO_URL_DEVOLUCIONES", "Sólo con AGENTE_EMBUDO=ventas");
+    return;
+  }
+  // En VENTAS sólo atiende lo que Nexo le asignó, y lo devuelve a Nexo: sin usuarios fijos ni copias de prueba.
+  if (!entorno.NEXO_URL_DEVOLUCIONES) falta("NEXO_URL_DEVOLUCIONES", "Hace falta con AGENTE_EMBUDO=ventas");
+  if (entorno.AGENTE_MODO !== "asignacion") falta("AGENTE_MODO", "Con AGENTE_EMBUDO=ventas va asignacion");
+  if (!entorno.BITRIX24_USUARIO_AGENTE) falta("BITRIX24_USUARIO_AGENTE", "Hace falta con AGENTE_EMBUDO=ventas");
+  if (entorno.AGENTE_CLAVE_DE_PRUEBAS) falta("AGENTE_CLAVE_DE_PRUEBAS", "Las copias de prueba van al embudo 19: no con AGENTE_EMBUDO=ventas");
 });
 
 // Sólo hace falta para el servidor que le contesta a Nexo (cli/pedidos.ts).

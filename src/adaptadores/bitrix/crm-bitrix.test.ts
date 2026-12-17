@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { DevolucionANexo, ResultadoDeDevolucion } from "../nexo/devolucion-nexo.js";
 import type { ClienteBitrix } from "./cliente-rest.js";
 import { CrmBitrix } from "./crm-bitrix.js";
-import { mapeoDelEmbudoDePrueba } from "./mapeo.js";
+import { mapeoDeVentas, mapeoDelEmbudoDePrueba } from "./mapeo.js";
 
 const mapeo = mapeoDelEmbudoDePrueba(7);
 
@@ -38,5 +39,93 @@ describe("mover de etapa", () => {
     const { crm, escrituras } = crmConNegociacionEn("C19:5");
     await crm.moverEtapa("10", "REVISION_DOCUMENTAL");
     expect(escrituras()).toEqual([]);
+  });
+});
+
+function crmDeVentas(respuestaDeNexo: "recibida" | "no_corresponde" | Error = "recibida") {
+  const llamadas: { metodo: string; parametros: Record<string, unknown> }[] = [];
+  const devueltas: [string, ResultadoDeDevolucion][] = [];
+  const cliente = {
+    async llamar(metodo: string, parametros: Record<string, unknown> = {}) {
+      llamadas.push({ metodo, parametros });
+      return 1;
+    },
+  } as unknown as ClienteBitrix;
+  const nexo = {
+    async devolver(negociacionId: string, resultado: ResultadoDeDevolucion) {
+      devueltas.push([negociacionId, resultado]);
+      if (respuestaDeNexo instanceof Error) throw respuestaDeNexo;
+      return respuestaDeNexo;
+    },
+  } as DevolucionANexo;
+  const crm = new CrmBitrix(cliente, mapeoDeVentas(), nexo);
+  crm.vincularChat("55", "903");
+  return { crm, devueltas, metodos: () => llamadas.map((llamada) => llamada.metodo) };
+}
+
+describe("en VENTAS, la gestión vuelve a Nexo", () => {
+  it("con el recibo cargado, Nexo la reparte para la oferta después de la última respuesta", async () => {
+    const { crm, devueltas, metodos } = crmDeVentas();
+    await crm.pasarParaLaOferta("55");
+    expect(devueltas).toEqual([]);
+    await crm.completarTransferencia("55");
+    expect(devueltas).toEqual([["903", "documentacion_ok"]]);
+    expect(metodos()).toEqual([]); // El bot suelta el chat cuando Nexo reasigna la negociación.
+    await crm.completarTransferencia("55");
+    expect(devueltas).toHaveLength(1);
+  });
+
+  it("una derivación también vuelve a Nexo, con el motivo anotado en la negociación", async () => {
+    const { crm, devueltas, metodos } = crmDeVentas();
+    await crm.transferirConversacion("55", "analista", "CUIL ajeno");
+    await crm.completarTransferencia("55");
+    expect(devueltas).toEqual([["903", "derivada"]]);
+    expect(metodos()).toEqual(["crm.timeline.comment.add"]);
+  });
+
+  it("si Nexo no se la había dado al agente, el chat va a la cola del canal", async () => {
+    const { crm, metodos } = crmDeVentas("no_corresponde");
+    await crm.transferirConversacion("55", "vendedor", "pide una persona");
+    await crm.completarTransferencia("55");
+    expect(metodos()).toEqual(["crm.timeline.comment.add", "imopenlines.bot.session.operator", "crm.timeline.comment.add"]);
+  });
+
+  it("si Nexo falla (apagado, caído, sin respuesta), el chat va a la cola y queda anotado", async () => {
+    const { crm, metodos } = crmDeVentas(new Error("Nexo respondió 503"));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await crm.pasarParaLaOferta("55");
+    await expect(crm.completarTransferencia("55")).resolves.toBeUndefined();
+    expect(metodos()).toEqual(["imopenlines.bot.session.operator", "crm.timeline.comment.add"]);
+  });
+
+  it("si en el mismo turno acepta el recibo y deriva, gana la derivación", async () => {
+    const { crm, devueltas } = crmDeVentas();
+    await crm.pasarParaLaOferta("55");
+    await crm.transferirConversacion("55", "vendedor", "pide una persona");
+    await crm.pasarParaLaOferta("55");
+    await crm.completarTransferencia("55");
+    expect(devueltas).toEqual([["903", "derivada"]]);
+  });
+
+  it("usa las etapas de VENTAS, con REVISIÓN DOCUMENTAL entre DOCUMENTACION y DOCU RECIBIDA", () => {
+    expect(mapeoDeVentas()).toMatchObject({
+      embudo: 1,
+      etapas: { DOCUMENTACION: "C1:UC_53P7WJ", REVISION_DOCUMENTAL: "C1:UC_O6EE6U", DOCU_RECIBIDA: "C1:UC_TJIFLR", FALTA_DOCUMENTACION: "C1:UC_D4N3Y4" },
+    });
+    expect(mapeoDeVentas().usuariosDeDerivacion).toBeUndefined();
+  });
+});
+
+describe("en el embudo de prueba", () => {
+  it("con el recibo cargado el chat sigue con el agente, y una derivación va al usuario de prueba", async () => {
+    const llamadas: { metodo: string; parametros: Record<string, unknown> }[] = [];
+    const cliente = { async llamar(metodo: string, parametros: Record<string, unknown> = {}) { llamadas.push({ metodo, parametros }); return 1; } } as unknown as ClienteBitrix;
+    const crm = new CrmBitrix(cliente, mapeo);
+    await crm.pasarParaLaOferta("55");
+    await crm.completarTransferencia("55");
+    expect(llamadas).toEqual([]);
+    await crm.transferirConversacion("55", "analista", "CUIL ajeno");
+    await crm.completarTransferencia("55");
+    expect(llamadas).toEqual([{ metodo: "imopenlines.bot.session.transfer", parametros: { CHAT_ID: 55, USER_ID: 7, LEAVE: "Y" } }]);
   });
 });
