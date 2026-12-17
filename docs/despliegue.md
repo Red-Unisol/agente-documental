@@ -183,7 +183,10 @@ etapas y qué campos lee. Hay dos y se elige con `AGENTE_EMBUDO`:
   - Nexo cambia el responsable de la negociación y, con ese cambio, el bot suelta el chat (modo asignación).
     Si Nexo no la reparte (no se la había dado al agente, está apagado o no responde), el chat va a la cola del
     canal y queda un comentario en la negociación. La negociación sigue a nombre del agente: hay que
-    reasignarla a mano. El bot no vuelve a tomar ese chat aunque la negociación cambie.
+    reasignarla a mano.
+  - En los dos embudos, el bot no vuelve a tomar un chat que ya terminó con esa negociación (derivado o con el
+    recibo aceptado), aunque la negociación cambie o se la reasignen. Si el socio vuelve por el mismo chat con
+    otra negociación, el bot arranca una conversación nueva para ella.
   - Si el agente se reinicia y una persona reasigna una negociación antes del siguiente mensaje del socio, el bot
     suelta el chat con ese mensaje y no con el cambio de responsable.
 

@@ -114,7 +114,10 @@ export class BotDeBitrix {
       await this.responder(dialogo, AVISO_DE_PEDIDO_RECHAZADO);
       return `modo de prueba: pedido rechazado (${rechazo})`;
     }
-    const previa = await this.asegurarConversacion(chatId, negociacionId, hoja(parametros, "MESSAGE_ID"));
+    // Sólo la negociación que Bitrix ató al chat sirve para ver si el socio volvió con otra: la de la lista
+    // blanca o la de prueba configurada no la reemplazan.
+    const delChat = negociacionId === vinculo.negociacionId ? vinculo.negociacionId : undefined;
+    const previa = await this.asegurarConversacion(chatId, negociacionId, delChat, hoja(parametros, "MESSAGE_ID"));
     const dePrueba = esDePrueba(previa);
     const loQueVio = dePrueba ? await this.estadoParaLaNota(previa.ficha.negociacionId) : undefined;
     const adjuntos = await this.archivosDelMensaje(rama(parametros, "FILES"), credencial);
@@ -239,9 +242,11 @@ export class BotDeBitrix {
     this.colaboradores.crm.vincularChat(chatId, negociacionId);
   }
 
-  private async asegurarConversacion(chatId: string, negociacionId: string | undefined, mensajeActualId: string): Promise<Conversacion> {
+  private async asegurarConversacion(chatId: string, negociacionId: string | undefined, negociacionDelChat: string | undefined, mensajeActualId: string): Promise<Conversacion> {
     const guardada = await this.colaboradores.dependencias.conversaciones.obtener(chatId);
-    if (guardada) {
+    // Un socio que vuelve por el mismo chat con otra negociación arranca una conversación nueva: la guardada es
+    // de la anterior (quizás derivada o con el recibo aceptado) y no tiene que tocarla.
+    if (guardada && sigueVigente(guardada, negociacionDelChat)) {
       this.vincular(chatId, guardada.ficha.negociacionId);
       return guardada;
     }
@@ -340,6 +345,12 @@ export class BotDeBitrix {
 }
 
 // CHAT_ENTITY_DATA_1 de Canales Abiertos: "Y|DEAL|123|N|N|456|..." (crm activo, tipo, id, _, _, sesión).
+// La conversación guardada de un chat sigue valiendo salvo que Bitrix haya atado el chat a otra negociación. Las de
+// prueba apuntan a una copia de la negociación y no a la del chat: siguen valiendo.
+export function sigueVigente(guardada: Conversacion, negociacionDelChat: string | undefined): boolean {
+  return !negociacionDelChat || negociacionDelChat === guardada.ficha.negociacionId || esDePrueba(guardada);
+}
+
 export function vinculoDelChat(datosDeEntidad: string): { negociacionId?: string; sesionId?: string } {
   const [crm, tipo, id, , , sesion] = datosDeEntidad.split("|");
   return { ...(crm === "Y" && tipo === "DEAL" && id && { negociacionId: id }), ...(sesion && sesion !== "0" && { sesionId: sesion }) };

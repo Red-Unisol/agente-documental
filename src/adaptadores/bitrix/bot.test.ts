@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BotDeBitrix } from "./bot.js";
+import { BotDeBitrix, sigueVigente } from "./bot.js";
 
 // Cambios de negociación en modo asignación: en VENTAS cambian muchas, así que las ajenas se descartan sin
 // consultar sus chats.
@@ -47,5 +47,22 @@ describe("cambio de negociación", () => {
     const { instancia, consultas } = bot(127363, { "55": { estado: "derivada", ficha: { negociacionId: "800" } } });
     await instancia.atenderCambioDeNegociacion("903");
     expect(consultas).toEqual(["chats 903", "tomar 55"]);
+  });
+});
+
+describe("conversación guardada de un chat", () => {
+  const guardada = (negociacionId: string, auditoria: { tipo: string }[] = []) => ({ ficha: { negociacionId }, auditoria }) as never;
+
+  it("un socio que vuelve por el mismo chat con otra negociación arranca de nuevo", () => {
+    expect(sigueVigente(guardada("800"), "903")).toBe(false);
+  });
+
+  it("con la misma negociación, o sin negociación atada al chat, sigue la guardada", () => {
+    expect(sigueVigente(guardada("903"), "903")).toBe(true);
+    expect(sigueVigente(guardada("903"), undefined)).toBe(true);
+  });
+
+  it("la de prueba apunta a una copia: sigue aunque el chat esté atado a la original", () => {
+    expect(sigueVigente(guardada("9001", [{ tipo: "modo_de_prueba" }]), "903")).toBe(true);
   });
 });
