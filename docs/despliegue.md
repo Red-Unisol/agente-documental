@@ -181,7 +181,11 @@ etapas y qué campos lee. Hay dos y se elige con `AGENTE_EMBUDO`:
     reparto normal (decisión de Maru, 16/12/2026). La negociación queda en REVISIÓN DOCUMENTAL y el motivo
     en su línea de tiempo.
   - Nexo cambia el responsable de la negociación y, con ese cambio, el bot suelta el chat (modo asignación).
-    Si Nexo no le había dado la negociación al agente, el chat va a la cola del canal.
+    Si Nexo no la reparte (no se la había dado al agente, está apagado o no responde), el chat va a la cola del
+    canal y queda un comentario en la negociación. La negociación sigue a nombre del agente: hay que
+    reasignarla a mano. El bot no vuelve a tomar ese chat aunque la negociación cambie.
+  - Si el agente se reinicia y una persona reasigna una negociación antes del siguiente mensaje del socio, el bot
+    suelta el chat con ese mensaje y no con el cambio de responsable.
 
 `ventas` pide `AGENTE_MODO=asignacion`, `BITRIX24_USUARIO_AGENTE` (127363), `NEXO_URL_DEVOLUCIONES` y
 `NEXO_AGENTE_VENDEDOR_TOKEN` (el mismo secret que en Nexo), y no admite `AGENTE_CLAVE_DE_PRUEBAS`: las copias

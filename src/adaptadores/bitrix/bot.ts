@@ -197,8 +197,14 @@ export class BotDeBitrix {
     if (this.opciones.listaBlanca && ![...this.opciones.listaBlanca.telefonos.values()].includes(negociacionId)) {
       return `negociación ${negociacionId} asignada al agente pero fuera de la lista blanca: no se toma`;
     }
+    // Un chat que el agente ya terminó con esta negociación (recibo aceptado o derivada) no se retoma: si Nexo no
+    // la repartió, el chat quedó en la cola y la negociación sigue a nombre del agente; cualquier edición
+    // posterior le sacaría el chat al operador. La conversación está guardada en disco: vale tras un reinicio.
+    const pendientes: string[] = [];
+    for (const chatId of chats) if (!(await this.yaTerminado(chatId, negociacionId))) pendientes.push(chatId);
+    if (!pendientes.length) return `negociación ${negociacionId} asignada al agente: ya la terminó, no retoma sus chats`;
     this.negociacionesDelBot.add(negociacionId);
-    const hechos = await Promise.all(chats.map((chatId) => this.colaboradores.sesiones.tomarChat(chatId, agente).then((h) => `${chatId} ${h}`)));
+    const hechos = await Promise.all(pendientes.map((chatId) => this.colaboradores.sesiones.tomarChat(chatId, agente).then((h) => `${chatId} ${h}`)));
     return `negociación ${negociacionId} asignada al agente: ${hechos.join(", ")}`;
   }
 
@@ -220,6 +226,12 @@ export class BotDeBitrix {
       return;
     }
     await this.colaboradores.cliente.llamar("imopenlines.bot.session.operator", { CHAT_ID: Number(chatId) });
+  }
+
+  private async yaTerminado(chatId: string, negociacionId: string): Promise<boolean> {
+    const conversacion = await this.colaboradores.dependencias.conversaciones.obtener(chatId);
+    return conversacion?.ficha.negociacionId === negociacionId
+      && (conversacion.estado === "derivada" || conversacion.estado === "documentacion_cargada");
   }
 
   private vincular(chatId: string, negociacionId: string): void {
