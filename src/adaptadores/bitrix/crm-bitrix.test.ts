@@ -162,6 +162,12 @@ describe("en VENTAS, una persona tomó el chat del bot", () => {
     await expect(crm.avisarQueLaTomoUnaPersona("55", "903")).resolves.toBeUndefined();
     expect(metodos()).toEqual(["crm.timeline.comment.add"]);
   });
+
+  it("si Nexo falla y tampoco se puede comentar, no lanza", async () => {
+    const { crm } = crmDeVentas(new Error("Nexo respondió 503"), { falla: "crm.timeline.comment.add" });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(crm.avisarQueLaTomoUnaPersona("55", "903")).resolves.toBeUndefined();
+  });
 });
 
 describe("en el embudo de prueba", () => {

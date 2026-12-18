@@ -214,7 +214,7 @@ export class CrmBitrix implements ClienteCrm {
     } catch (error) {
       const motivo = `Nexo no respondió: ${error instanceof Error ? error.message : String(error)}`;
       console.error(`Aviso a Nexo de la negociación ${negociacionId} (chat ${chatId}, tomado por una persona): ${motivo}`);
-      await this.comentar(negociacionId, `Agente documental: una persona tomó el chat y la negociación pasó a su nombre, pero no se pudo avisar a Nexo (${motivo}). Si el socio vuelve a escribir, Nexo puede mandarle el chat al agente.`);
+      await this.anotar(negociacionId, `Agente documental: una persona tomó el chat y la negociación pasó a su nombre, pero no se pudo avisar a Nexo (${motivo}). Si el socio vuelve a escribir, Nexo puede mandarle el chat al agente.`);
     }
   }
 
