@@ -102,9 +102,12 @@ export class BotDeBitrix {
       // Un número de la lista blanca con negociación propia viene atado a una negociación real que no se toca.
       const deListaBlanca = this.negociacionDeListaBlanca(origenDelChat(hoja(parametros, "CHAT_ENTITY_ID")).telefono) !== undefined;
       const conElCaso = this.opciones.modo === "asignacion" && persona !== undefined && persona !== this.opciones.usuarioAgente && !deListaBlanca && negociacionId;
+      // La conversación se termina antes de ceder el chat: así ningún cambio de la negociación que llegue en el medio
+      // (esos eventos se encolan por negociación, no por chat) se lo devuelve al bot.
+      const tocarElCaso = conElCaso ? await this.terminarConversacion(chatId, negociacionId, persona) : false;
       if (conElCaso) this.negociacionesDelBot.delete(negociacionId);
       await this.cederChat(chatId, persona);
-      if (conElCaso) await this.dejarleElCaso(chatId, negociacionId, persona);
+      if (conElCaso && tocarElCaso) await this.dejarleElCaso(chatId, negociacionId, persona);
       return "una persona escribió en el chat: el agente se retira";
     }
     const vinculo = vinculoDelChat(hoja(parametros, "CHAT_ENTITY_DATA_1"));
@@ -241,29 +244,38 @@ export class BotDeBitrix {
     await this.colaboradores.cliente.llamar("imopenlines.bot.session.operator", { CHAT_ID: Number(chatId) });
   }
 
-  // Modo asignación: además del chat, la persona se queda con el caso.
-  // 1. Primero, la conversación guardada (si es de esa negociación y estaba activa) queda terminada: así yaTerminado
-  //    impide que un cambio de la negociación le devuelva el chat al bot aunque lo que sigue falle o llegue tarde.
-  // 2. Si la negociación es del embudo y está a nombre del agente (no se escribe en negociaciones ajenas), pasa a
-  //    nombre de la persona: así tampoco la retoma sin conversación guardada.
-  // 3. Nexo se entera, salvo que sea un receptor de la cola: a ese Nexo no lo respeta y le pasaría el chat a un vendedor.
-  // Una conversación de prueba apunta a una copia: la negociación real no se toca.
-  private async dejarleElCaso(chatId: string, negociacionId: string, persona: number): Promise<void> {
+  // Modo asignación, antes de ceder el chat: la conversación guardada, si es de esa negociación y estaba activa, queda
+  // terminada, así yaTerminado impide que un cambio de la negociación le devuelva el chat al bot aunque lo que sigue
+  // falle o llegue tarde. Se termina aunque la negociación no sea del agente: la persona tomó el chat y el bot se fue;
+  // si después la negociación vuelve al agente, ese chat no se retoma. Devuelve false en una conversación de prueba,
+  // que apunta a una copia: la negociación real no se toca.
+  private async terminarConversacion(chatId: string, negociacionId: string, persona: number): Promise<boolean> {
     const conversaciones = this.colaboradores.dependencias.conversaciones;
     const guardada = await conversaciones.obtener(chatId);
-    if (guardada && esDePrueba(guardada)) return;
+    if (guardada && esDePrueba(guardada)) return false;
     if (guardada && guardada.ficha.negociacionId === negociacionId && guardada.estado === "activa") {
       const evento = { at: this.colaboradores.dependencias.reloj.ahora(), tipo: "derivacion" as const, detalle: { destino: "persona", usuario: persona, motivo: "una persona escribió en el chat" } };
       await conversaciones.guardar({ ...conEvento(guardada, evento), estado: "derivada" });
     }
+    return true;
+  }
+
+  // Después de ceder el chat, la persona se queda con el caso. Si la negociación es del embudo y está a nombre del
+  // agente (no se escribe en negociaciones ajenas), pasa a nombre de la persona: así el bot tampoco la retoma sin
+  // conversación guardada. Y Nexo se entera, salvo que sea un receptor de la cola: a ese Nexo no lo respeta y le
+  // pasaría el chat a un vendedor.
+  private async dejarleElCaso(chatId: string, negociacionId: string, persona: number): Promise<void> {
     try {
       const { responsableId, esDelEmbudo } = await this.colaboradores.crm.asignacion(negociacionId);
       if (!esDelEmbudo || responsableId !== this.opciones.usuarioAgente) return;
       await this.colaboradores.crm.pasarNegociacion(negociacionId, persona);
       if (!this.opciones.receptoresDeNexo?.includes(persona)) await this.colaboradores.crm.avisarQueLaTomoUnaPersona(chatId, negociacionId);
     } catch (error) {
-      // El chat ya es de la persona y la conversación quedó terminada: sólo queda en el log.
-      console.error(`No se pudo dejar la negociación ${negociacionId} (chat ${chatId}) a nombre de ${persona}: ${error instanceof Error ? error.message : String(error)}`);
+      // El chat ya es de la persona y la conversación, si la había, quedó terminada. Sin conversación guardada, la
+      // negociación sigue a nombre del agente y un cambio posterior podría retomar el chat: que alguien la pase a mano.
+      const motivo = error instanceof Error ? error.message : String(error);
+      console.error(`No se pudo dejar la negociación ${negociacionId} (chat ${chatId}) a nombre de ${persona}: ${motivo}`);
+      await this.colaboradores.crm.anotarQueNoSePudoPasar(negociacionId, motivo);
     }
   }
 

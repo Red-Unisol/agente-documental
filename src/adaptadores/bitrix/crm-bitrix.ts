@@ -181,7 +181,16 @@ export class CrmBitrix implements ClienteCrm {
     } catch (error) {
       const motivo = error instanceof Error ? error.message : String(error);
       console.error(`Pase de la negociación ${negociacionId} al usuario ${usuario}: ${motivo}`);
+      await this.anotarQueNoSePudoPasar(negociacionId, motivo);
+    }
+  }
+
+  // Best effort: si tampoco se puede comentar, queda sólo el log.
+  async anotarQueNoSePudoPasar(negociacionId: string, motivo: string): Promise<void> {
+    try {
       await this.comentar(negociacionId, `Agente documental: una persona tomó el chat, pero no se pudo pasar la negociación a su nombre (${motivo}). Pasala a mano.`);
+    } catch (error) {
+      console.error(`Comentario en la negociación ${negociacionId}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 

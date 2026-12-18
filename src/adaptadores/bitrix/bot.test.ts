@@ -72,12 +72,18 @@ describe("conversación guardada de un chat", () => {
 // también el caso: la negociación pasa a su nombre y Nexo se entera. El bot no lo retoma.
 describe("una persona escribe en el chat del bot", () => {
   type Guardada = { estado: string; ficha: { negociacionId: string }; auditoria: unknown[] };
-  function conPersona({ modo = "asignacion", guardada, responsable = 127363, esDelEmbudo = true, receptores, listaBlanca, fallaElPase = false }:
-    { modo?: "asignacion" | "canal"; guardada?: Guardada; responsable?: number; esDelEmbudo?: boolean; receptores?: number[]; listaBlanca?: ListaBlanca; fallaElPase?: boolean } = {}) {
+  function conPersona({ modo = "asignacion", guardada, responsable = 127363, esDelEmbudo = true, receptores, listaBlanca, fallaLaAsignacion = false }:
+    { modo?: "asignacion" | "canal"; guardada?: Guardada; responsable?: number; esDelEmbudo?: boolean; receptores?: number[]; listaBlanca?: ListaBlanca; fallaLaAsignacion?: boolean } = {}) {
     const llamadas: string[] = [];
     const guardadas: Guardada[] = [];
+    const estadoAlCeder: (string | undefined)[] = [];
     const colaboradores = {
-      cliente: { llamar: async (metodo: string, parametros: { USER_ID?: number }) => { llamadas.push(`${metodo} ${parametros.USER_ID ?? ""}`.trim()); } },
+      cliente: {
+        llamar: async (metodo: string, parametros: { USER_ID?: number }) => {
+          if (metodo === "imopenlines.bot.session.transfer") estadoAlCeder.push(guardada?.estado);
+          llamadas.push(`${metodo} ${parametros.USER_ID ?? ""}`.trim());
+        },
+      },
       dependencias: {
         reloj: { ahora: () => new Date("2026-12-18T12:00:00Z") },
         conversaciones: {
@@ -86,12 +92,14 @@ describe("una persona escribe en el chat del bot", () => {
         },
       },
       crm: {
-        asignacion: async () => ({ responsableId: responsable, esDelEmbudo }),
-        pasarNegociacion: async (negociacionId: string, usuario: number) => {
-          llamadas.push(`pasar ${negociacionId} ${usuario}`);
-          if (fallaElPase) throw new Error("Bitrix respondió 503");
-          responsable = usuario;
+        asignacion: async () => {
+          // Falla una sola vez: el cambio posterior de la negociación ya la lee bien.
+          if (fallaLaAsignacion) { fallaLaAsignacion = false; throw new Error("Bitrix respondió 503"); }
+          return { responsableId: responsable, esDelEmbudo };
         },
+        // Como el real: si Bitrix falla, comenta y no lanza (ver crm-bitrix.test.ts).
+        pasarNegociacion: async (negociacionId: string, usuario: number) => { llamadas.push(`pasar ${negociacionId} ${usuario}`); responsable = usuario; },
+        anotarQueNoSePudoPasar: async (negociacionId: string) => { llamadas.push(`anotar ${negociacionId}`); },
         avisarQueLaTomoUnaPersona: async (chatId: string, negociacionId: string) => { llamadas.push(`nexo ${chatId} ${negociacionId}`); },
       },
       sesiones: {
@@ -108,7 +116,7 @@ describe("una persona escribe en el chat del bot", () => {
         USER: { IS_CONNECTOR: "N", IS_BOT: "N" },
       },
     });
-    return { instancia, llamadas, guardadas, escribe };
+    return { instancia, llamadas, guardadas, escribe, estadoAlCeder };
   }
   const activa = (negociacionId = "903"): Guardada => ({ estado: "activa", ficha: { negociacionId }, auditoria: [] });
 
@@ -134,30 +142,39 @@ describe("una persona escribe en el chat del bot", () => {
     expect(llamadas).toEqual(["imopenlines.bot.session.transfer 57", "pasar 903 57"]);
   });
 
-  it("si la negociación no es del agente o es de otro embudo, no la toca", async () => {
+  it("si la negociación no es del agente o es de otro embudo, no la toca, pero la conversación queda terminada", async () => {
     for (const opciones of [{ responsable: 20 }, { esDelEmbudo: false }]) {
-      const { llamadas, escribe } = conPersona(opciones);
+      const guardada = activa();
+      const { llamadas, escribe } = conPersona({ ...opciones, guardada });
       await escribe(20);
       expect(llamadas).toEqual(["imopenlines.bot.session.transfer 20"]);
+      expect(guardada.estado).toBe("derivada");
     }
   });
 
-  it("si falla el pase de la negociación, igual el bot no retoma el chat", async () => {
+  it("si no se puede leer la negociación, la conversación ya quedó terminada y el bot no retoma el chat", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const guardada = activa();
-    const { instancia, llamadas, escribe } = conPersona({ guardada, fallaElPase: true });
+    const { instancia, llamadas, escribe } = conPersona({ guardada, fallaLaAsignacion: true });
     await expect(escribe(20)).resolves.toContain("el agente se retira");
     expect(guardada.estado).toBe("derivada");
-    expect(llamadas).not.toContain("nexo 55 903");
+    expect(llamadas).toEqual(["imopenlines.bot.session.transfer 20", "anotar 903"]);
+    // Que el cambio pase por yaTerminado y no por "ya no es del agente": el responsable sigue siendo el agente.
     await instancia.atenderCambioDeNegociacion("903");
     expect(llamadas).not.toContain("tomar 55");
   });
 
-  it("con conversación activa, el cambio que dispara el propio pase no le saca el chat", async () => {
-    const { instancia, llamadas, escribe } = conPersona({ guardada: activa() });
+  it("sin conversación guardada, si no se puede leer la negociación, queda anotado para pasarla a mano", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { llamadas, escribe } = conPersona({ fallaLaAsignacion: true });
     await escribe(20);
-    await instancia.atenderCambioDeNegociacion("903");
-    expect(llamadas).not.toContain("tomar 55");
+    expect(llamadas).toEqual(["imopenlines.bot.session.transfer 20", "anotar 903"]);
+  });
+
+  it("la conversación queda terminada antes de ceder el chat", async () => {
+    const { escribe, estadoAlCeder } = conPersona({ guardada: activa() });
+    await escribe(20);
+    expect(estadoAlCeder).toEqual(["derivada"]);
   });
 
   it("en un número de la lista blanca con negociación propia, la negociación real no se toca", async () => {
