@@ -99,7 +99,9 @@ export class BotDeBitrix {
       // Escribió una persona de Red Unisol en el chat (no el socio, que entra por un conector): el agente se lo deja y se va.
       const persona = Number(hoja(parametros, "FROM_USER_ID")) || undefined;
       const negociacionId = vinculoDelChat(hoja(parametros, "CHAT_ENTITY_DATA_1")).negociacionId;
-      const conElCaso = this.opciones.modo === "asignacion" && persona !== undefined && persona !== this.opciones.usuarioAgente && negociacionId;
+      // Un número de la lista blanca con negociación propia viene atado a una negociación real que no se toca.
+      const deListaBlanca = this.negociacionDeListaBlanca(origenDelChat(hoja(parametros, "CHAT_ENTITY_ID")).telefono) !== undefined;
+      const conElCaso = this.opciones.modo === "asignacion" && persona !== undefined && persona !== this.opciones.usuarioAgente && !deListaBlanca && negociacionId;
       if (conElCaso) this.negociacionesDelBot.delete(negociacionId);
       await this.cederChat(chatId, persona);
       if (conElCaso) await this.dejarleElCaso(chatId, negociacionId, persona);
@@ -239,21 +241,30 @@ export class BotDeBitrix {
     await this.colaboradores.cliente.llamar("imopenlines.bot.session.operator", { CHAT_ID: Number(chatId) });
   }
 
-  // Modo asignación: además del chat, la persona se queda con el caso. Sólo si la negociación es del embudo y está a
-  // nombre del agente (no se escribe en negociaciones ajenas). Pasa a su nombre, así que ningún cambio posterior se la
-  // devuelve al bot aunque no haya conversación guardada; la conversación, si la hay, queda terminada; y Nexo se
-  // entera, salvo que sea un receptor de la cola: a ese Nexo no lo respeta y le pasaría el chat a un vendedor.
+  // Modo asignación: además del chat, la persona se queda con el caso.
+  // 1. Primero, la conversación guardada (si es de esa negociación y estaba activa) queda terminada: así yaTerminado
+  //    impide que un cambio de la negociación le devuelva el chat al bot aunque lo que sigue falle o llegue tarde.
+  // 2. Si la negociación es del embudo y está a nombre del agente (no se escribe en negociaciones ajenas), pasa a
+  //    nombre de la persona: así tampoco la retoma sin conversación guardada.
+  // 3. Nexo se entera, salvo que sea un receptor de la cola: a ese Nexo no lo respeta y le pasaría el chat a un vendedor.
+  // Una conversación de prueba apunta a una copia: la negociación real no se toca.
   private async dejarleElCaso(chatId: string, negociacionId: string, persona: number): Promise<void> {
-    const { responsableId, esDelEmbudo } = await this.colaboradores.crm.asignacion(negociacionId);
-    if (!esDelEmbudo || responsableId !== this.opciones.usuarioAgente) return;
-    await this.colaboradores.crm.pasarNegociacion(negociacionId, persona);
     const conversaciones = this.colaboradores.dependencias.conversaciones;
     const guardada = await conversaciones.obtener(chatId);
+    if (guardada && esDePrueba(guardada)) return;
     if (guardada && guardada.ficha.negociacionId === negociacionId && guardada.estado === "activa") {
       const evento = { at: this.colaboradores.dependencias.reloj.ahora(), tipo: "derivacion" as const, detalle: { destino: "persona", usuario: persona, motivo: "una persona escribió en el chat" } };
       await conversaciones.guardar({ ...conEvento(guardada, evento), estado: "derivada" });
     }
-    if (!this.opciones.receptoresDeNexo?.includes(persona)) await this.colaboradores.crm.avisarQueLaTomoUnaPersona(chatId, negociacionId);
+    try {
+      const { responsableId, esDelEmbudo } = await this.colaboradores.crm.asignacion(negociacionId);
+      if (!esDelEmbudo || responsableId !== this.opciones.usuarioAgente) return;
+      await this.colaboradores.crm.pasarNegociacion(negociacionId, persona);
+      if (!this.opciones.receptoresDeNexo?.includes(persona)) await this.colaboradores.crm.avisarQueLaTomoUnaPersona(chatId, negociacionId);
+    } catch (error) {
+      // El chat ya es de la persona y la conversación quedó terminada: sólo queda en el log.
+      console.error(`No se pudo dejar la negociación ${negociacionId} (chat ${chatId}) a nombre de ${persona}: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   private async yaTerminado(chatId: string, negociacionId: string): Promise<boolean> {

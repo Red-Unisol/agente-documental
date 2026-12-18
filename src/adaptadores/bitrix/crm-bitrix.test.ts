@@ -123,6 +123,19 @@ describe("en VENTAS, una persona tomó el chat del bot", () => {
     expect(metodos()).toEqual(["crm.deal.update"]);
   });
 
+  it("si Bitrix no deja pasarla, queda un comentario para hacerlo a mano", async () => {
+    const { crm, metodos } = crmDeVentas();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const cliente = (crm as unknown as { cliente: { llamar: (metodo: string) => Promise<unknown> } }).cliente;
+    const original = cliente.llamar.bind(cliente);
+    cliente.llamar = async (metodo: string, ...resto: unknown[]) => {
+      if (metodo === "crm.deal.update") throw new Error("Bitrix respondió 503");
+      return (original as (...a: unknown[]) => Promise<unknown>)(metodo, ...resto);
+    };
+    await expect(crm.pasarNegociacion("903", 20)).resolves.toBeUndefined();
+    expect(metodos()).toEqual(["crm.timeline.comment.add"]);
+  });
+
   it("a Nexo se le avisa como derivada, sin mandar el chat a la cola", async () => {
     const { crm, devueltas, metodos } = crmDeVentas();
     await crm.avisarQueLaTomoUnaPersona("55", "903");

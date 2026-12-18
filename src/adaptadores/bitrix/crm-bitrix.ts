@@ -174,8 +174,15 @@ export class CrmBitrix implements ClienteCrm {
 
   // Una persona del equipo tomó el chat: la negociación pasa a su nombre. Con eso deja de ser del agente y ningún
   // cambio posterior le devuelve el chat al bot. Sólo se llama para negociaciones del embudo a nombre del agente.
+  // Si Bitrix falla, queda un comentario para pasarla a mano; el aviso a Nexo que sigue igual puede arreglarlo.
   async pasarNegociacion(negociacionId: string, usuario: number): Promise<void> {
-    await this.cliente.llamar("crm.deal.update", { id: negociacionId, fields: { ASSIGNED_BY_ID: usuario } });
+    try {
+      await this.cliente.llamar("crm.deal.update", { id: negociacionId, fields: { ASSIGNED_BY_ID: usuario } });
+    } catch (error) {
+      const motivo = error instanceof Error ? error.message : String(error);
+      console.error(`Pase de la negociación ${negociacionId} al usuario ${usuario}: ${motivo}`);
+      await this.comentar(negociacionId, `Agente documental: una persona tomó el chat, pero no se pudo pasar la negociación a su nombre (${motivo}). Pasala a mano.`);
+    }
   }
 
   // Y se le avisa a Nexo, para que la gestión deje de figurar como del agente: Nexo ve que el chat ya es de esa
@@ -184,7 +191,8 @@ export class CrmBitrix implements ClienteCrm {
   async avisarQueLaTomoUnaPersona(chatId: string, negociacionId: string): Promise<void> {
     if (!this.nexo) return;
     try {
-      await this.nexo.devolver(negociacionId, "derivada");
+      const respuesta = await this.nexo.devolver(negociacionId, "derivada");
+      if (respuesta === "no_corresponde") console.info(`Nexo: la negociación ${negociacionId} (chat ${chatId}) no figuraba como del agente; no hizo nada.`);
     } catch (error) {
       const motivo = `Nexo no respondió: ${error instanceof Error ? error.message : String(error)}`;
       console.error(`Aviso a Nexo de la negociación ${negociacionId} (chat ${chatId}, tomado por una persona): ${motivo}`);

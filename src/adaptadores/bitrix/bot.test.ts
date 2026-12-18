@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { ListaBlanca } from "./politica-de-atencion.js";
 import { BotDeBitrix, sigueVigente } from "./bot.js";
 
 // Cambios de negociación en modo asignación: en VENTAS cambian muchas, así que las ajenas se descartan sin
@@ -71,8 +72,8 @@ describe("conversación guardada de un chat", () => {
 // también el caso: la negociación pasa a su nombre y Nexo se entera. El bot no lo retoma.
 describe("una persona escribe en el chat del bot", () => {
   type Guardada = { estado: string; ficha: { negociacionId: string }; auditoria: unknown[] };
-  function conPersona({ modo = "asignacion", guardada, responsable = 127363, esDelEmbudo = true, receptores }:
-    { modo?: "asignacion" | "canal"; guardada?: Guardada; responsable?: number; esDelEmbudo?: boolean; receptores?: number[] } = {}) {
+  function conPersona({ modo = "asignacion", guardada, responsable = 127363, esDelEmbudo = true, receptores, listaBlanca, fallaElPase = false }:
+    { modo?: "asignacion" | "canal"; guardada?: Guardada; responsable?: number; esDelEmbudo?: boolean; receptores?: number[]; listaBlanca?: ListaBlanca; fallaElPase?: boolean } = {}) {
     const llamadas: string[] = [];
     const guardadas: Guardada[] = [];
     const colaboradores = {
@@ -86,7 +87,11 @@ describe("una persona escribe en el chat del bot", () => {
       },
       crm: {
         asignacion: async () => ({ responsableId: responsable, esDelEmbudo }),
-        pasarNegociacion: async (negociacionId: string, usuario: number) => { llamadas.push(`pasar ${negociacionId} ${usuario}`); responsable = usuario; },
+        pasarNegociacion: async (negociacionId: string, usuario: number) => {
+          llamadas.push(`pasar ${negociacionId} ${usuario}`);
+          if (fallaElPase) throw new Error("Bitrix respondió 503");
+          responsable = usuario;
+        },
         avisarQueLaTomoUnaPersona: async (chatId: string, negociacionId: string) => { llamadas.push(`nexo ${chatId} ${negociacionId}`); },
       },
       sesiones: {
@@ -95,11 +100,11 @@ describe("una persona escribe en el chat del bot", () => {
         soltarChat: async () => undefined,
       },
     };
-    const instancia = new BotDeBitrix({ botId: 1, negociacionDePrueba: undefined, modo, usuarioAgente: 127363, receptoresDeNexo: receptores }, colaboradores as never);
+    const instancia = new BotDeBitrix({ botId: 1, negociacionDePrueba: undefined, modo, usuarioAgente: 127363, receptoresDeNexo: receptores, listaBlanca }, colaboradores as never);
     const escribe = (usuario: number) => instancia.atenderEvento({
       event: "ONIMBOTMESSAGEADD",
       data: {
-        PARAMS: { CHAT_ID: "55", DIALOG_ID: "chat55", FROM_USER_ID: String(usuario), CHAT_ENTITY_DATA_1: "Y|DEAL|903|N|N|7001", MESSAGE: "hola" },
+        PARAMS: { CHAT_ID: "55", DIALOG_ID: "chat55", FROM_USER_ID: String(usuario), CHAT_ENTITY_ID: "wz_whatsapp|7|5493510000000|55", CHAT_ENTITY_DATA_1: "Y|DEAL|903|N|N|7001", MESSAGE: "hola" },
         USER: { IS_CONNECTOR: "N", IS_BOT: "N" },
       },
     });
@@ -129,13 +134,44 @@ describe("una persona escribe en el chat del bot", () => {
     expect(llamadas).toEqual(["imopenlines.bot.session.transfer 57", "pasar 903 57"]);
   });
 
-  it("si la negociación no es del agente o es de otro embudo, sólo cede el chat", async () => {
+  it("si la negociación no es del agente o es de otro embudo, no la toca", async () => {
     for (const opciones of [{ responsable: 20 }, { esDelEmbudo: false }]) {
-      const { llamadas, guardadas, escribe } = conPersona({ ...opciones, guardada: activa() });
+      const { llamadas, escribe } = conPersona(opciones);
       await escribe(20);
       expect(llamadas).toEqual(["imopenlines.bot.session.transfer 20"]);
-      expect(guardadas).toEqual([]);
     }
+  });
+
+  it("si falla el pase de la negociación, igual el bot no retoma el chat", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const guardada = activa();
+    const { instancia, llamadas, escribe } = conPersona({ guardada, fallaElPase: true });
+    await expect(escribe(20)).resolves.toContain("el agente se retira");
+    expect(guardada.estado).toBe("derivada");
+    expect(llamadas).not.toContain("nexo 55 903");
+    await instancia.atenderCambioDeNegociacion("903");
+    expect(llamadas).not.toContain("tomar 55");
+  });
+
+  it("con conversación activa, el cambio que dispara el propio pase no le saca el chat", async () => {
+    const { instancia, llamadas, escribe } = conPersona({ guardada: activa() });
+    await escribe(20);
+    await instancia.atenderCambioDeNegociacion("903");
+    expect(llamadas).not.toContain("tomar 55");
+  });
+
+  it("en un número de la lista blanca con negociación propia, la negociación real no se toca", async () => {
+    const { llamadas, escribe } = conPersona({ listaBlanca: { telefonos: new Map([["3510000000", "9001"]]), lineas: new Set() } });
+    await escribe(20);
+    expect(llamadas).toEqual(["imopenlines.bot.session.transfer 20"]);
+  });
+
+  it("en una conversación de prueba (sobre una copia), la negociación real no se toca", async () => {
+    const dePrueba = { ...activa("9001"), auditoria: [{ tipo: "modo_de_prueba" }] };
+    const { llamadas, guardadas, escribe } = conPersona({ guardada: dePrueba });
+    await escribe(20);
+    expect(llamadas).toEqual(["imopenlines.bot.session.transfer 20"]);
+    expect(guardadas).toEqual([]);
   });
 
   it("no toca una conversación guardada de otra negociación", async () => {
