@@ -172,6 +172,22 @@ export class CrmBitrix implements ClienteCrm {
     await this.comentar(negociacionId, `Agente documental: no se pudo devolver la negociación a Nexo (${motivo}); el chat quedó en la cola del canal.`);
   }
 
+  // Una persona del equipo escribió en el chat y el agente se lo cedió. Nexo, al ver que el chat ya es de esa
+  // persona, le pasa la negociación y el prospecto (atencion_humana): así ningún cambio posterior se lo devuelve al
+  // bot y una reapertura vuelve a ella. Si Nexo no la tenía como del agente, no hay nada que avisar. Si falla, el
+  // chat sigue con la persona (no va a la cola) y queda anotado para que pase la negociación a su nombre.
+  async cedidaAUnaPersona(chatId: string, negociacionId: string | undefined): Promise<void> {
+    this.transferenciasPendientes.delete(chatId);
+    if (!this.nexo || !negociacionId) return;
+    try {
+      await this.nexo.devolver(negociacionId, "derivada");
+    } catch (error) {
+      const motivo = `Nexo no respondió: ${error instanceof Error ? error.message : String(error)}`;
+      console.error(`Aviso a Nexo de la negociación ${negociacionId} (chat ${chatId}, tomado por una persona): ${motivo}`);
+      await this.comentar(negociacionId, `Agente documental: una persona tomó el chat, pero no se pudo avisar a Nexo (${motivo}). Pasá la negociación a tu nombre.`);
+    }
+  }
+
   private async aLaCola(chatId: string): Promise<void> {
     await this.cliente.llamar("imopenlines.bot.session.operator", { CHAT_ID: Number(chatId) });
   }

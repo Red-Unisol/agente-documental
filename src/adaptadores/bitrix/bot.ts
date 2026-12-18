@@ -94,7 +94,11 @@ export class BotDeBitrix {
 
     if (hoja(usuario, "IS_CONNECTOR") === "N" && hoja(usuario, "IS_BOT") !== "Y") {
       // Escribió una persona de Red Unisol en el chat (no el socio, que entra por un conector): el agente se lo deja y se va.
-      await this.cederChat(chatId, Number(hoja(parametros, "FROM_USER_ID")) || undefined);
+      const persona = Number(hoja(parametros, "FROM_USER_ID")) || undefined;
+      await this.cederChat(chatId, persona);
+      if (this.opciones.modo === "asignacion" && persona && persona !== this.opciones.usuarioAgente) {
+        await this.dejarloConLaPersona(chatId, vinculoDelChat(hoja(parametros, "CHAT_ENTITY_DATA_1")).negociacionId);
+      }
       return "una persona escribió en el chat: el agente se retira";
     }
     const vinculo = vinculoDelChat(hoja(parametros, "CHAT_ENTITY_DATA_1"));
@@ -229,6 +233,19 @@ export class BotDeBitrix {
       return;
     }
     await this.colaboradores.cliente.llamar("imopenlines.bot.session.operator", { CHAT_ID: Number(chatId) });
+  }
+
+  // Modo asignación: la negociación sigue a nombre del agente hasta que Nexo la pase. La conversación queda
+  // terminada (derivada) para que un cambio de la negociación no le saque el chat a la persona, aunque Nexo falle.
+  private async dejarloConLaPersona(chatId: string, negociacionId: string | undefined): Promise<void> {
+    if (negociacionId) {
+      this.negociacionesDelBot.delete(negociacionId);
+      const guardada = await this.colaboradores.dependencias.conversaciones.obtener(chatId);
+      if (guardada && guardada.ficha.negociacionId === negociacionId && guardada.estado === "activa") {
+        await this.colaboradores.dependencias.conversaciones.guardar({ ...guardada, estado: "derivada" });
+      }
+    }
+    await this.colaboradores.crm.cedidaAUnaPersona(chatId, negociacionId);
   }
 
   private async yaTerminado(chatId: string, negociacionId: string): Promise<boolean> {

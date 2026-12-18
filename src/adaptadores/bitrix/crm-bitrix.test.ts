@@ -116,6 +116,42 @@ describe("en VENTAS, la gestión vuelve a Nexo", () => {
   });
 });
 
+describe("en VENTAS, una persona tomó el chat del bot", () => {
+  it("avisa a Nexo como derivada y no manda el chat a la cola", async () => {
+    const { crm, devueltas, metodos } = crmDeVentas();
+    await crm.cedidaAUnaPersona("55", "903");
+    expect(devueltas).toEqual([["903", "derivada"]]);
+    expect(metodos()).toEqual([]);
+  });
+
+  it("descarta un pase que el agente tenía pendiente para ese chat", async () => {
+    const { crm, devueltas } = crmDeVentas();
+    await crm.pasarParaLaOferta("55");
+    await crm.cedidaAUnaPersona("55", "903");
+    await crm.completarTransferencia("55");
+    expect(devueltas).toEqual([["903", "derivada"]]);
+  });
+
+  it("si Nexo no se la había dado al agente, no hace nada más", async () => {
+    const { crm, metodos } = crmDeVentas("no_corresponde");
+    await crm.cedidaAUnaPersona("55", "903");
+    expect(metodos()).toEqual([]);
+  });
+
+  it("si Nexo falla, el chat sigue con la persona y queda anotado que pase la negociación a su nombre", async () => {
+    const { crm, metodos } = crmDeVentas(new Error("Nexo respondió 503"));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(crm.cedidaAUnaPersona("55", "903")).resolves.toBeUndefined();
+    expect(metodos()).toEqual(["crm.timeline.comment.add"]);
+  });
+
+  it("sin negociación no llama a Nexo", async () => {
+    const { crm, devueltas } = crmDeVentas();
+    await crm.cedidaAUnaPersona("55", undefined);
+    expect(devueltas).toEqual([]);
+  });
+});
+
 describe("en el embudo de prueba", () => {
   it("con el recibo cargado el chat sigue con el agente, y una derivación va al usuario de prueba", async () => {
     const llamadas: { metodo: string; parametros: Record<string, unknown> }[] = [];

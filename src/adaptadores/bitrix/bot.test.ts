@@ -66,3 +66,79 @@ describe("conversación guardada de un chat", () => {
     expect(sigueVigente(guardada("9001", [{ tipo: "modo_de_prueba" }]), "903")).toBe(true);
   });
 });
+
+// Una persona de Red Unisol escribe en un chat que atiende el bot: el chat pasa a ella y, en modo asignación,
+// también el caso (Nexo le pasa la negociación). El bot no lo retoma aunque la negociación siga a su nombre.
+describe("una persona escribe en el chat del bot", () => {
+  function conPersona(modo: "asignacion" | "canal" = "asignacion", guardada?: { estado: string; ficha: { negociacionId: string } }) {
+    const llamadas: string[] = [];
+    const guardadas: unknown[] = [];
+    const colaboradores = {
+      cliente: { llamar: async (metodo: string, parametros: { USER_ID?: number }) => { llamadas.push(`${metodo} ${parametros.USER_ID ?? ""}`.trim()); } },
+      dependencias: { conversaciones: {
+        obtener: async () => guardada,
+        guardar: async (conversacion: unknown) => { guardadas.push(conversacion); },
+      } },
+      crm: {
+        asignacion: async () => ({ responsableId: 127363, esDelEmbudo: true }),
+        cedidaAUnaPersona: async (chatId: string, negociacionId?: string) => { llamadas.push(`nexo ${chatId} ${negociacionId}`); },
+      },
+      sesiones: {
+        chatsDeNegociacion: async () => ["55"],
+        tomarChat: async (chatId: string) => { llamadas.push(`tomar ${chatId}`); return "tomado" as const; },
+        soltarChat: async () => undefined,
+      },
+    };
+    const instancia = new BotDeBitrix({ botId: 1, negociacionDePrueba: undefined, modo, usuarioAgente: 127363 }, colaboradores as never);
+    const escribe = (usuario: number) => instancia.atenderEvento({
+      event: "ONIMBOTMESSAGEADD",
+      data: {
+        PARAMS: { CHAT_ID: "55", DIALOG_ID: "chat55", FROM_USER_ID: String(usuario), CHAT_ENTITY_DATA_1: "Y|DEAL|903|N|N|7001", MESSAGE: "hola" },
+        USER: { IS_CONNECTOR: "N", IS_BOT: "N" },
+      },
+    });
+    return { instancia, llamadas, guardadas, escribe };
+  }
+
+  it("le cede el chat, avisa a Nexo para que le pase la negociación y marca la conversación como terminada", async () => {
+    const { llamadas, guardadas, escribe } = conPersona("asignacion", { estado: "activa", ficha: { negociacionId: "903" } });
+    expect(await escribe(20)).toContain("el agente se retira");
+    expect(llamadas).toEqual(["imopenlines.bot.session.transfer 20", "nexo 55 903"]);
+    expect(guardadas).toEqual([{ estado: "derivada", ficha: { negociacionId: "903" } }]);
+  });
+
+  it("después, un cambio de la negociación que sigue a nombre del agente no le saca el chat", async () => {
+    const guardada = { estado: "activa", ficha: { negociacionId: "903" } };
+    const { instancia, llamadas, guardadas, escribe } = conPersona("asignacion", guardada);
+    await escribe(20);
+    Object.assign(guardada, guardadas[0]);
+    expect(await instancia.atenderCambioDeNegociacion("903")).toContain("no retoma");
+    expect(llamadas).not.toContain("tomar 55");
+  });
+
+  it("sin conversación guardada igual avisa a Nexo, que es quien le pasa la negociación", async () => {
+    const { llamadas, guardadas, escribe } = conPersona("asignacion");
+    await escribe(20);
+    expect(llamadas).toEqual(["imopenlines.bot.session.transfer 20", "nexo 55 903"]);
+    expect(guardadas).toEqual([]);
+  });
+
+  it("no toca una conversación guardada de otra negociación", async () => {
+    const { guardadas, escribe } = conPersona("asignacion", { estado: "activa", ficha: { negociacionId: "800" } });
+    await escribe(20);
+    expect(guardadas).toEqual([]);
+  });
+
+  it("un mensaje del propio usuario del agente no avisa a Nexo", async () => {
+    const { llamadas, escribe } = conPersona("asignacion");
+    await escribe(127363);
+    expect(llamadas).toEqual(["imopenlines.bot.session.transfer 127363"]);
+  });
+
+  it("en modo canal (embudo de prueba) sólo cede el chat, como antes", async () => {
+    const { llamadas, guardadas, escribe } = conPersona("canal", { estado: "activa", ficha: { negociacionId: "903" } });
+    await escribe(20);
+    expect(llamadas).toEqual(["imopenlines.bot.session.transfer 20"]);
+    expect(guardadas).toEqual([]);
+  });
+});

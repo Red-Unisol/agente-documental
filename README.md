@@ -166,7 +166,7 @@ decide **en cada mensaje** si atiende o se corre, sin escribirle nada al socio
 | `AGENTE_VOLCAR_EVENTOS` | Archivo donde anexa cada evento crudo (sin tokens), para diagnóstico. |
 
 En cualquier modo, si la negociación del chat no pertenece al embudo configurado, el agente se corre: nunca
-escribe sobre otro embudo. Si una persona de Red Unisol escribe en el chat mientras el bot está, el bot se lo deja y se retira.
+escribe sobre otro embudo. Si una persona de Red Unisol escribe en el chat mientras el bot está, el bot se lo deja y se retira. En modo asignación además le avisa a Nexo, que le pasa la negociación y el prospecto a esa persona, y da la conversación por terminada: un cambio posterior de la negociación no le saca el chat. Si Nexo no responde, el chat sigue con la persona y queda un comentario en la negociación para que la pase a su nombre.
 Para la línea real, dejar `WELCOME_BOT_TIME` en unos segundos: si el agente está caído, Bitrix pasa el
 chat a la cola solo.
 
