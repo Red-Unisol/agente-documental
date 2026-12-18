@@ -42,12 +42,13 @@ describe("mover de etapa", () => {
   });
 });
 
-function crmDeVentas(respuestaDeNexo: "recibida" | "no_corresponde" | Error = "recibida") {
+function crmDeVentas(respuestaDeNexo: "recibida" | "no_corresponde" | Error = "recibida", { falla }: { falla?: string } = {}) {
   const llamadas: { metodo: string; parametros: Record<string, unknown> }[] = [];
   const devueltas: [string, ResultadoDeDevolucion][] = [];
   const cliente = {
     async llamar(metodo: string, parametros: Record<string, unknown> = {}) {
       llamadas.push({ metodo, parametros });
+      if (metodo === falla) throw new Error("Bitrix respondió 503");
       return 1;
     },
   } as unknown as ClienteBitrix;
@@ -113,6 +114,59 @@ describe("en VENTAS, la gestión vuelve a Nexo", () => {
       etapas: { DOCUMENTACION: "C1:UC_53P7WJ", REVISION_DOCUMENTAL: "C1:UC_O6EE6U", DOCU_RECIBIDA: "C1:UC_TJIFLR", FALTA_DOCUMENTACION: "C1:UC_D4N3Y4" },
     });
     expect(mapeoDeVentas().usuariosDeDerivacion).toBeUndefined();
+  });
+});
+
+describe("en VENTAS, una persona tomó el chat del bot", () => {
+  it("la negociación pasa a su nombre", async () => {
+    const { crm, metodos } = crmDeVentas();
+    await crm.pasarNegociacion("903", 20);
+    expect(metodos()).toEqual(["crm.deal.update"]);
+  });
+
+  it("si Bitrix no deja pasarla, queda un comentario para hacerlo a mano", async () => {
+    const { crm, metodos } = crmDeVentas("recibida", { falla: "crm.deal.update" });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(crm.pasarNegociacion("903", 20)).resolves.toBeUndefined();
+    expect(metodos()).toEqual(["crm.deal.update", "crm.timeline.comment.add"]);
+  });
+
+  it("si no se pudo leer la negociación, el comentario pide revisarla antes de pasarla", async () => {
+    const { crm, metodos } = crmDeVentas();
+    await crm.anotarQueNoSePudoRevisar("903", "Bitrix respondió 503");
+    expect(metodos()).toEqual(["crm.timeline.comment.add"]);
+  });
+
+  it("si tampoco se puede comentar, no lanza", async () => {
+    const { crm } = crmDeVentas("recibida", { falla: "crm.timeline.comment.add" });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(crm.anotarQueNoSePudoRevisar("903", "Bitrix respondió 503")).resolves.toBeUndefined();
+  });
+
+  it("a Nexo se le avisa como derivada, sin mandar el chat a la cola", async () => {
+    const { crm, devueltas, metodos } = crmDeVentas();
+    await crm.avisarQueLaTomoUnaPersona("55", "903");
+    expect(devueltas).toEqual([["903", "derivada"]]);
+    expect(metodos()).toEqual([]);
+  });
+
+  it("si Nexo no se la había dado al agente, no hace nada más", async () => {
+    const { crm, metodos } = crmDeVentas("no_corresponde");
+    await crm.avisarQueLaTomoUnaPersona("55", "903");
+    expect(metodos()).toEqual([]);
+  });
+
+  it("si Nexo falla, sólo queda anotado: el chat y la negociación ya son de la persona", async () => {
+    const { crm, metodos } = crmDeVentas(new Error("Nexo respondió 503"));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(crm.avisarQueLaTomoUnaPersona("55", "903")).resolves.toBeUndefined();
+    expect(metodos()).toEqual(["crm.timeline.comment.add"]);
+  });
+
+  it("si Nexo falla y tampoco se puede comentar, no lanza", async () => {
+    const { crm } = crmDeVentas(new Error("Nexo respondió 503"), { falla: "crm.timeline.comment.add" });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(crm.avisarQueLaTomoUnaPersona("55", "903")).resolves.toBeUndefined();
   });
 });
 

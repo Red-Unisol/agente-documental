@@ -195,6 +195,10 @@ etapas y qué campos lee. Hay dos y se elige con `AGENTE_EMBUDO`:
 de prueba van al embudo 19. La ruta de Nexo sólo está en su red interna: el agente tiene que correr donde la
 alcance. Los campos de la negociación son los mismos en los dos embudos.
 
+`NEXO_RECEPTORES` (opcional) repite los usuarios de `NEXO_BITRIX_RECEPTORES` de Nexo (en producción `57,132191`).
+Si uno de ellos escribe en el chat del bot, el agente le pasa la negociación pero no le avisa a Nexo: Nexo no
+respeta a los receptores como dueños del chat y lo repartiría a un vendedor.
+
 Nexo deja en DOCUMENTACION las negociaciones que le asigna al agente (`NEXO_AGENTE_VENDEDOR_ETAPA`). El agente
 nunca escribe en una negociación de otro embudo que el de su mapeo, y sólo mueve la etapa cuando la negociación
 está en una de sus cuatro etapas de documentación.
