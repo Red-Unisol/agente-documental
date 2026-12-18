@@ -23,6 +23,9 @@ export interface OpcionesDelBot {
   // Con esta clave, quien prueba puede pedir en el chat que el agente copie una negociación real al
   // embudo de prueba y siga la charla ahí. Sin clave, el modo está apagado.
   claveDePruebas?: string | undefined;
+  // Receptores de la cola de VENTAS en Nexo (NEXO_BITRIX_RECEPTORES). Si uno de ellos toma el chat, no se le avisa a
+  // Nexo: Nexo no los trata como dueños y repartiría el chat a un vendedor.
+  receptoresDeNexo?: number[] | undefined;
 }
 
 interface Colaboradores {
@@ -95,10 +98,11 @@ export class BotDeBitrix {
     if (hoja(usuario, "IS_CONNECTOR") === "N" && hoja(usuario, "IS_BOT") !== "Y") {
       // Escribió una persona de Red Unisol en el chat (no el socio, que entra por un conector): el agente se lo deja y se va.
       const persona = Number(hoja(parametros, "FROM_USER_ID")) || undefined;
+      const negociacionId = vinculoDelChat(hoja(parametros, "CHAT_ENTITY_DATA_1")).negociacionId;
+      const conElCaso = this.opciones.modo === "asignacion" && persona !== undefined && persona !== this.opciones.usuarioAgente && negociacionId;
+      if (conElCaso) this.negociacionesDelBot.delete(negociacionId);
       await this.cederChat(chatId, persona);
-      if (this.opciones.modo === "asignacion" && persona && persona !== this.opciones.usuarioAgente) {
-        await this.dejarloConLaPersona(chatId, vinculoDelChat(hoja(parametros, "CHAT_ENTITY_DATA_1")).negociacionId);
-      }
+      if (conElCaso) await this.dejarleElCaso(chatId, negociacionId, persona);
       return "una persona escribió en el chat: el agente se retira";
     }
     const vinculo = vinculoDelChat(hoja(parametros, "CHAT_ENTITY_DATA_1"));
@@ -235,17 +239,21 @@ export class BotDeBitrix {
     await this.colaboradores.cliente.llamar("imopenlines.bot.session.operator", { CHAT_ID: Number(chatId) });
   }
 
-  // Modo asignación: la negociación sigue a nombre del agente hasta que Nexo la pase. La conversación queda
-  // terminada (derivada) para que un cambio de la negociación no le saque el chat a la persona, aunque Nexo falle.
-  private async dejarloConLaPersona(chatId: string, negociacionId: string | undefined): Promise<void> {
-    if (negociacionId) {
-      this.negociacionesDelBot.delete(negociacionId);
-      const guardada = await this.colaboradores.dependencias.conversaciones.obtener(chatId);
-      if (guardada && guardada.ficha.negociacionId === negociacionId && guardada.estado === "activa") {
-        await this.colaboradores.dependencias.conversaciones.guardar({ ...guardada, estado: "derivada" });
-      }
+  // Modo asignación: además del chat, la persona se queda con el caso. Sólo si la negociación es del embudo y está a
+  // nombre del agente (no se escribe en negociaciones ajenas). Pasa a su nombre, así que ningún cambio posterior se la
+  // devuelve al bot aunque no haya conversación guardada; la conversación, si la hay, queda terminada; y Nexo se
+  // entera, salvo que sea un receptor de la cola: a ese Nexo no lo respeta y le pasaría el chat a un vendedor.
+  private async dejarleElCaso(chatId: string, negociacionId: string, persona: number): Promise<void> {
+    const { responsableId, esDelEmbudo } = await this.colaboradores.crm.asignacion(negociacionId);
+    if (!esDelEmbudo || responsableId !== this.opciones.usuarioAgente) return;
+    await this.colaboradores.crm.pasarNegociacion(negociacionId, persona);
+    const conversaciones = this.colaboradores.dependencias.conversaciones;
+    const guardada = await conversaciones.obtener(chatId);
+    if (guardada && guardada.ficha.negociacionId === negociacionId && guardada.estado === "activa") {
+      const evento = { at: this.colaboradores.dependencias.reloj.ahora(), tipo: "derivacion" as const, detalle: { destino: "persona", usuario: persona, motivo: "una persona escribió en el chat" } };
+      await conversaciones.guardar({ ...conEvento(guardada, evento), estado: "derivada" });
     }
-    await this.colaboradores.crm.cedidaAUnaPersona(chatId, negociacionId);
+    if (!this.opciones.receptoresDeNexo?.includes(persona)) await this.colaboradores.crm.avisarQueLaTomoUnaPersona(chatId, negociacionId);
   }
 
   private async yaTerminado(chatId: string, negociacionId: string): Promise<boolean> {

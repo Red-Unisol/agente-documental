@@ -117,38 +117,30 @@ describe("en VENTAS, la gestión vuelve a Nexo", () => {
 });
 
 describe("en VENTAS, una persona tomó el chat del bot", () => {
-  it("avisa a Nexo como derivada y no manda el chat a la cola", async () => {
-    const { crm, devueltas, metodos } = crmDeVentas();
-    await crm.cedidaAUnaPersona("55", "903");
-    expect(devueltas).toEqual([["903", "derivada"]]);
-    expect(metodos()).toEqual([]);
+  it("la negociación pasa a su nombre", async () => {
+    const { crm, metodos } = crmDeVentas();
+    await crm.pasarNegociacion("903", 20);
+    expect(metodos()).toEqual(["crm.deal.update"]);
   });
 
-  it("descarta un pase que el agente tenía pendiente para ese chat", async () => {
-    const { crm, devueltas } = crmDeVentas();
-    await crm.pasarParaLaOferta("55");
-    await crm.cedidaAUnaPersona("55", "903");
-    await crm.completarTransferencia("55");
+  it("a Nexo se le avisa como derivada, sin mandar el chat a la cola", async () => {
+    const { crm, devueltas, metodos } = crmDeVentas();
+    await crm.avisarQueLaTomoUnaPersona("55", "903");
     expect(devueltas).toEqual([["903", "derivada"]]);
+    expect(metodos()).toEqual([]);
   });
 
   it("si Nexo no se la había dado al agente, no hace nada más", async () => {
     const { crm, metodos } = crmDeVentas("no_corresponde");
-    await crm.cedidaAUnaPersona("55", "903");
+    await crm.avisarQueLaTomoUnaPersona("55", "903");
     expect(metodos()).toEqual([]);
   });
 
-  it("si Nexo falla, el chat sigue con la persona y queda anotado que pase la negociación a su nombre", async () => {
+  it("si Nexo falla, sólo queda anotado: el chat y la negociación ya son de la persona", async () => {
     const { crm, metodos } = crmDeVentas(new Error("Nexo respondió 503"));
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    await expect(crm.cedidaAUnaPersona("55", "903")).resolves.toBeUndefined();
+    await expect(crm.avisarQueLaTomoUnaPersona("55", "903")).resolves.toBeUndefined();
     expect(metodos()).toEqual(["crm.timeline.comment.add"]);
-  });
-
-  it("sin negociación no llama a Nexo", async () => {
-    const { crm, devueltas } = crmDeVentas();
-    await crm.cedidaAUnaPersona("55", undefined);
-    expect(devueltas).toEqual([]);
   });
 });
 

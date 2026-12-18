@@ -172,19 +172,23 @@ export class CrmBitrix implements ClienteCrm {
     await this.comentar(negociacionId, `Agente documental: no se pudo devolver la negociación a Nexo (${motivo}); el chat quedó en la cola del canal.`);
   }
 
-  // Una persona del equipo escribió en el chat y el agente se lo cedió. Nexo, al ver que el chat ya es de esa
-  // persona, le pasa la negociación y el prospecto (atencion_humana): así ningún cambio posterior se lo devuelve al
-  // bot y una reapertura vuelve a ella. Si Nexo no la tenía como del agente, no hay nada que avisar. Si falla, el
-  // chat sigue con la persona (no va a la cola) y queda anotado para que pase la negociación a su nombre.
-  async cedidaAUnaPersona(chatId: string, negociacionId: string | undefined): Promise<void> {
-    this.transferenciasPendientes.delete(chatId);
-    if (!this.nexo || !negociacionId) return;
+  // Una persona del equipo tomó el chat: la negociación pasa a su nombre. Con eso deja de ser del agente y ningún
+  // cambio posterior le devuelve el chat al bot. Sólo se llama para negociaciones del embudo a nombre del agente.
+  async pasarNegociacion(negociacionId: string, usuario: number): Promise<void> {
+    await this.cliente.llamar("crm.deal.update", { id: negociacionId, fields: { ASSIGNED_BY_ID: usuario } });
+  }
+
+  // Y se le avisa a Nexo, para que la gestión deje de figurar como del agente: Nexo ve que el chat ya es de esa
+  // persona y la registra a su nombre (atencion_humana), así una reapertura vuelve a ella. Si Nexo falla, la
+  // negociación ya está a nombre de la persona: sólo queda anotado.
+  async avisarQueLaTomoUnaPersona(chatId: string, negociacionId: string): Promise<void> {
+    if (!this.nexo) return;
     try {
       await this.nexo.devolver(negociacionId, "derivada");
     } catch (error) {
       const motivo = `Nexo no respondió: ${error instanceof Error ? error.message : String(error)}`;
       console.error(`Aviso a Nexo de la negociación ${negociacionId} (chat ${chatId}, tomado por una persona): ${motivo}`);
-      await this.comentar(negociacionId, `Agente documental: una persona tomó el chat, pero no se pudo avisar a Nexo (${motivo}). Pasá la negociación a tu nombre.`);
+      await this.comentar(negociacionId, `Agente documental: una persona tomó el chat y la negociación pasó a su nombre, pero no se pudo avisar a Nexo (${motivo}). Si el socio vuelve a escribir, Nexo puede mandarle el chat al agente.`);
     }
   }
 

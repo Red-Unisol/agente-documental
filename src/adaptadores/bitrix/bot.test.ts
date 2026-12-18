@@ -68,20 +68,26 @@ describe("conversación guardada de un chat", () => {
 });
 
 // Una persona de Red Unisol escribe en un chat que atiende el bot: el chat pasa a ella y, en modo asignación,
-// también el caso (Nexo le pasa la negociación). El bot no lo retoma aunque la negociación siga a su nombre.
+// también el caso: la negociación pasa a su nombre y Nexo se entera. El bot no lo retoma.
 describe("una persona escribe en el chat del bot", () => {
-  function conPersona(modo: "asignacion" | "canal" = "asignacion", guardada?: { estado: string; ficha: { negociacionId: string } }) {
+  type Guardada = { estado: string; ficha: { negociacionId: string }; auditoria: unknown[] };
+  function conPersona({ modo = "asignacion", guardada, responsable = 127363, esDelEmbudo = true, receptores }:
+    { modo?: "asignacion" | "canal"; guardada?: Guardada; responsable?: number; esDelEmbudo?: boolean; receptores?: number[] } = {}) {
     const llamadas: string[] = [];
-    const guardadas: unknown[] = [];
+    const guardadas: Guardada[] = [];
     const colaboradores = {
       cliente: { llamar: async (metodo: string, parametros: { USER_ID?: number }) => { llamadas.push(`${metodo} ${parametros.USER_ID ?? ""}`.trim()); } },
-      dependencias: { conversaciones: {
-        obtener: async () => guardada,
-        guardar: async (conversacion: unknown) => { guardadas.push(conversacion); },
-      } },
+      dependencias: {
+        reloj: { ahora: () => new Date("2026-12-18T12:00:00Z") },
+        conversaciones: {
+          obtener: async () => guardada,
+          guardar: async (conversacion: Guardada) => { guardadas.push(conversacion); if (guardada) Object.assign(guardada, conversacion); },
+        },
+      },
       crm: {
-        asignacion: async () => ({ responsableId: 127363, esDelEmbudo: true }),
-        cedidaAUnaPersona: async (chatId: string, negociacionId?: string) => { llamadas.push(`nexo ${chatId} ${negociacionId}`); },
+        asignacion: async () => ({ responsableId: responsable, esDelEmbudo }),
+        pasarNegociacion: async (negociacionId: string, usuario: number) => { llamadas.push(`pasar ${negociacionId} ${usuario}`); responsable = usuario; },
+        avisarQueLaTomoUnaPersona: async (chatId: string, negociacionId: string) => { llamadas.push(`nexo ${chatId} ${negociacionId}`); },
       },
       sesiones: {
         chatsDeNegociacion: async () => ["55"],
@@ -89,7 +95,7 @@ describe("una persona escribe en el chat del bot", () => {
         soltarChat: async () => undefined,
       },
     };
-    const instancia = new BotDeBitrix({ botId: 1, negociacionDePrueba: undefined, modo, usuarioAgente: 127363 }, colaboradores as never);
+    const instancia = new BotDeBitrix({ botId: 1, negociacionDePrueba: undefined, modo, usuarioAgente: 127363, receptoresDeNexo: receptores }, colaboradores as never);
     const escribe = (usuario: number) => instancia.atenderEvento({
       event: "ONIMBOTMESSAGEADD",
       data: {
@@ -99,44 +105,53 @@ describe("una persona escribe en el chat del bot", () => {
     });
     return { instancia, llamadas, guardadas, escribe };
   }
+  const activa = (negociacionId = "903"): Guardada => ({ estado: "activa", ficha: { negociacionId }, auditoria: [] });
 
-  it("le cede el chat, avisa a Nexo para que le pase la negociación y marca la conversación como terminada", async () => {
-    const { llamadas, guardadas, escribe } = conPersona("asignacion", { estado: "activa", ficha: { negociacionId: "903" } });
+  it("le cede el chat, le pasa la negociación, termina la conversación y avisa a Nexo", async () => {
+    const { llamadas, guardadas, escribe } = conPersona({ guardada: activa() });
     expect(await escribe(20)).toContain("el agente se retira");
-    expect(llamadas).toEqual(["imopenlines.bot.session.transfer 20", "nexo 55 903"]);
-    expect(guardadas).toEqual([{ estado: "derivada", ficha: { negociacionId: "903" } }]);
+    expect(llamadas).toEqual(["imopenlines.bot.session.transfer 20", "pasar 903 20", "nexo 55 903"]);
+    expect(guardadas).toHaveLength(1);
+    expect(guardadas[0]!.estado).toBe("derivada");
+    expect(guardadas[0]!.auditoria).toEqual([expect.objectContaining({ tipo: "derivacion", detalle: expect.objectContaining({ destino: "persona", usuario: 20 }) })]);
   });
 
-  it("después, un cambio de la negociación que sigue a nombre del agente no le saca el chat", async () => {
-    const guardada = { estado: "activa", ficha: { negociacionId: "903" } };
-    const { instancia, llamadas, guardadas, escribe } = conPersona("asignacion", guardada);
+  it("sin conversación guardada, un cambio posterior de la negociación no le saca el chat", async () => {
+    const { instancia, llamadas, escribe } = conPersona();
     await escribe(20);
-    Object.assign(guardada, guardadas[0]);
-    expect(await instancia.atenderCambioDeNegociacion("903")).toContain("no retoma");
+    expect(await instancia.atenderCambioDeNegociacion("903")).toBe("");
     expect(llamadas).not.toContain("tomar 55");
   });
 
-  it("sin conversación guardada igual avisa a Nexo, que es quien le pasa la negociación", async () => {
-    const { llamadas, guardadas, escribe } = conPersona("asignacion");
-    await escribe(20);
-    expect(llamadas).toEqual(["imopenlines.bot.session.transfer 20", "nexo 55 903"]);
-    expect(guardadas).toEqual([]);
+  it("a un receptor de la cola le pasa la negociación pero no avisa a Nexo, que le repartiría el chat", async () => {
+    const { llamadas, escribe } = conPersona({ receptores: [57, 132191] });
+    await escribe(57);
+    expect(llamadas).toEqual(["imopenlines.bot.session.transfer 57", "pasar 903 57"]);
+  });
+
+  it("si la negociación no es del agente o es de otro embudo, sólo cede el chat", async () => {
+    for (const opciones of [{ responsable: 20 }, { esDelEmbudo: false }]) {
+      const { llamadas, guardadas, escribe } = conPersona({ ...opciones, guardada: activa() });
+      await escribe(20);
+      expect(llamadas).toEqual(["imopenlines.bot.session.transfer 20"]);
+      expect(guardadas).toEqual([]);
+    }
   });
 
   it("no toca una conversación guardada de otra negociación", async () => {
-    const { guardadas, escribe } = conPersona("asignacion", { estado: "activa", ficha: { negociacionId: "800" } });
+    const { guardadas, escribe } = conPersona({ guardada: activa("800") });
     await escribe(20);
     expect(guardadas).toEqual([]);
   });
 
-  it("un mensaje del propio usuario del agente no avisa a Nexo", async () => {
-    const { llamadas, escribe } = conPersona("asignacion");
+  it("un mensaje del propio usuario del agente sólo cede el chat", async () => {
+    const { llamadas, escribe } = conPersona();
     await escribe(127363);
     expect(llamadas).toEqual(["imopenlines.bot.session.transfer 127363"]);
   });
 
   it("en modo canal (embudo de prueba) sólo cede el chat, como antes", async () => {
-    const { llamadas, guardadas, escribe } = conPersona("canal", { estado: "activa", ficha: { negociacionId: "903" } });
+    const { llamadas, guardadas, escribe } = conPersona({ modo: "canal", guardada: activa() });
     await escribe(20);
     expect(llamadas).toEqual(["imopenlines.bot.session.transfer 20"]);
     expect(guardadas).toEqual([]);

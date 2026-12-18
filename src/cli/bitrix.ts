@@ -152,6 +152,7 @@ const comandos: Record<string, () => Promise<void>> = {
         usuarioAgente: entornoBitrix.BITRIX24_USUARIO_AGENTE,
         listaBlanca,
         claveDePruebas: entornoBitrix.AGENTE_CLAVE_DE_PRUEBAS,
+        receptoresDeNexo: entornoBitrix.NEXO_RECEPTORES?.split(",").map(Number),
       },
       { cliente, crm, fichas: new FichasDesdeBitrix(cliente, mapeo), sesiones: new SesionesDeBitrix(cliente, botId), copias, dependencias: armarDependencias(crm) },
     );
