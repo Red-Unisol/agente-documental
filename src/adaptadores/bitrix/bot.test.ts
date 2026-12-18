@@ -72,8 +72,8 @@ describe("conversación guardada de un chat", () => {
 // también el caso: la negociación pasa a su nombre y Nexo se entera. El bot no lo retoma.
 describe("una persona escribe en el chat del bot", () => {
   type Guardada = { estado: string; ficha: { negociacionId: string }; auditoria: unknown[] };
-  function conPersona({ modo = "asignacion", guardada, responsable = 127363, esDelEmbudo = true, receptores, listaBlanca, fallaLaAsignacion = false }:
-    { modo?: "asignacion" | "canal"; guardada?: Guardada; responsable?: number; esDelEmbudo?: boolean; receptores?: number[]; listaBlanca?: ListaBlanca; fallaLaAsignacion?: boolean } = {}) {
+  function conPersona({ modo = "asignacion", guardada, responsable = 127363, esDelEmbudo = true, receptores, listaBlanca, fallaLaAsignacion = false, fallaElDisco = false }:
+    { modo?: "asignacion" | "canal"; guardada?: Guardada; responsable?: number; esDelEmbudo?: boolean; receptores?: number[]; listaBlanca?: ListaBlanca; fallaLaAsignacion?: boolean; fallaElDisco?: boolean } = {}) {
     const llamadas: string[] = [];
     const guardadas: Guardada[] = [];
     const estadoAlCeder: (string | undefined)[] = [];
@@ -87,7 +87,7 @@ describe("una persona escribe en el chat del bot", () => {
       dependencias: {
         reloj: { ahora: () => new Date("2026-12-18T12:00:00Z") },
         conversaciones: {
-          obtener: async () => guardada,
+          obtener: async () => { if (fallaElDisco) throw new Error("JSON corrupto"); return guardada; },
           guardar: async (conversacion: Guardada) => { guardadas.push(conversacion); if (guardada) Object.assign(guardada, conversacion); },
         },
       },
@@ -99,7 +99,7 @@ describe("una persona escribe en el chat del bot", () => {
         },
         // Como el real: si Bitrix falla, comenta y no lanza (ver crm-bitrix.test.ts).
         pasarNegociacion: async (negociacionId: string, usuario: number) => { llamadas.push(`pasar ${negociacionId} ${usuario}`); responsable = usuario; },
-        anotarQueNoSePudoPasar: async (negociacionId: string) => { llamadas.push(`anotar ${negociacionId}`); },
+        anotarQueNoSePudoRevisar: async (negociacionId: string) => { llamadas.push(`anotar ${negociacionId}`); },
         avisarQueLaTomoUnaPersona: async (chatId: string, negociacionId: string) => { llamadas.push(`nexo ${chatId} ${negociacionId}`); },
       },
       sesiones: {
@@ -169,6 +169,13 @@ describe("una persona escribe en el chat del bot", () => {
     const { llamadas, escribe } = conPersona({ fallaLaAsignacion: true });
     await escribe(20);
     expect(llamadas).toEqual(["imopenlines.bot.session.transfer 20", "anotar 903"]);
+  });
+
+  it("si falla el disco, igual cede el chat y no toca la negociación", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { llamadas, escribe } = conPersona({ fallaElDisco: true });
+    await expect(escribe(20)).resolves.toContain("el agente se retira");
+    expect(llamadas).toEqual(["imopenlines.bot.session.transfer 20"]);
   });
 
   it("la conversación queda terminada antes de ceder el chat", async () => {

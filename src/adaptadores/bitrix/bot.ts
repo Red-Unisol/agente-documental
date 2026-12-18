@@ -104,10 +104,14 @@ export class BotDeBitrix {
       const conElCaso = this.opciones.modo === "asignacion" && persona !== undefined && persona !== this.opciones.usuarioAgente && !deListaBlanca && negociacionId;
       // La conversación se termina antes de ceder el chat: así ningún cambio de la negociación que llegue en el medio
       // (esos eventos se encolan por negociación, no por chat) se lo devuelve al bot.
-      const tocarElCaso = conElCaso ? await this.terminarConversacion(chatId, negociacionId, persona) : false;
-      if (conElCaso) this.negociacionesDelBot.delete(negociacionId);
+      if (!conElCaso) {
+        await this.cederChat(chatId, persona);
+        return "una persona escribió en el chat: el agente se retira";
+      }
+      const tocarElCaso = await this.terminarConversacion(chatId, negociacionId, persona);
+      this.negociacionesDelBot.delete(negociacionId);
       await this.cederChat(chatId, persona);
-      if (conElCaso && tocarElCaso) await this.dejarleElCaso(chatId, negociacionId, persona);
+      if (tocarElCaso) await this.dejarleElCaso(chatId, negociacionId, persona);
       return "una persona escribió en el chat: el agente se retira";
     }
     const vinculo = vinculoDelChat(hoja(parametros, "CHAT_ENTITY_DATA_1"));
@@ -249,15 +253,21 @@ export class BotDeBitrix {
   // falle o llegue tarde. Se termina aunque la negociación no sea del agente: la persona tomó el chat y el bot se fue;
   // si después la negociación vuelve al agente, ese chat no se retoma. Devuelve false en una conversación de prueba,
   // que apunta a una copia: la negociación real no se toca.
+  // Si falla el disco, el chat se cede igual y no se toca la negociación: sin la conversación no se sabe si es de prueba.
   private async terminarConversacion(chatId: string, negociacionId: string, persona: number): Promise<boolean> {
     const conversaciones = this.colaboradores.dependencias.conversaciones;
-    const guardada = await conversaciones.obtener(chatId);
-    if (guardada && esDePrueba(guardada)) return false;
-    if (guardada && guardada.ficha.negociacionId === negociacionId && guardada.estado === "activa") {
-      const evento = { at: this.colaboradores.dependencias.reloj.ahora(), tipo: "derivacion" as const, detalle: { destino: "persona", usuario: persona, motivo: "una persona escribió en el chat" } };
-      await conversaciones.guardar({ ...conEvento(guardada, evento), estado: "derivada" });
+    try {
+      const guardada = await conversaciones.obtener(chatId);
+      if (guardada && esDePrueba(guardada)) return false;
+      if (guardada && guardada.ficha.negociacionId === negociacionId && guardada.estado === "activa") {
+        const evento = { at: this.colaboradores.dependencias.reloj.ahora(), tipo: "derivacion" as const, detalle: { destino: "persona", usuario: persona, motivo: "una persona escribió en el chat" } };
+        await conversaciones.guardar({ ...conEvento(guardada, evento), estado: "derivada" });
+      }
+      return true;
+    } catch (error) {
+      console.error(`No se pudo terminar la conversación del chat ${chatId}: ${error instanceof Error ? error.message : String(error)}`);
+      return false;
     }
-    return true;
   }
 
   // Después de ceder el chat, la persona se queda con el caso. Si la negociación es del embudo y está a nombre del
@@ -271,11 +281,12 @@ export class BotDeBitrix {
       await this.colaboradores.crm.pasarNegociacion(negociacionId, persona);
       if (!this.opciones.receptoresDeNexo?.includes(persona)) await this.colaboradores.crm.avisarQueLaTomoUnaPersona(chatId, negociacionId);
     } catch (error) {
-      // El chat ya es de la persona y la conversación, si la había, quedó terminada. Sin conversación guardada, la
-      // negociación sigue a nombre del agente y un cambio posterior podría retomar el chat: que alguien la pase a mano.
+      // Sólo puede fallar la lectura (el pase y el aviso a Nexo ya se cuidan solos): no se sabe si la negociación es
+      // del agente. El chat ya es de la persona y la conversación, si la había, quedó terminada; sin conversación, un
+      // cambio posterior podría retomar el chat, así que queda anotado para revisarla.
       const motivo = error instanceof Error ? error.message : String(error);
       console.error(`No se pudo dejar la negociación ${negociacionId} (chat ${chatId}) a nombre de ${persona}: ${motivo}`);
-      await this.colaboradores.crm.anotarQueNoSePudoPasar(negociacionId, motivo);
+      await this.colaboradores.crm.anotarQueNoSePudoRevisar(negociacionId, motivo);
     }
   }
 

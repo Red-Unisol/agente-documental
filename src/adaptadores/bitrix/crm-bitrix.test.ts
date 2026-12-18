@@ -131,6 +131,18 @@ describe("en VENTAS, una persona tomó el chat del bot", () => {
     expect(metodos()).toEqual(["crm.deal.update", "crm.timeline.comment.add"]);
   });
 
+  it("si no se pudo leer la negociación, el comentario pide revisarla antes de pasarla", async () => {
+    const { crm, metodos } = crmDeVentas();
+    await crm.anotarQueNoSePudoRevisar("903", "Bitrix respondió 503");
+    expect(metodos()).toEqual(["crm.timeline.comment.add"]);
+  });
+
+  it("si tampoco se puede comentar, no lanza", async () => {
+    const { crm } = crmDeVentas("recibida", { falla: "crm.timeline.comment.add" });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(crm.anotarQueNoSePudoRevisar("903", "Bitrix respondió 503")).resolves.toBeUndefined();
+  });
+
   it("a Nexo se le avisa como derivada, sin mandar el chat a la cola", async () => {
     const { crm, devueltas, metodos } = crmDeVentas();
     await crm.avisarQueLaTomoUnaPersona("55", "903");

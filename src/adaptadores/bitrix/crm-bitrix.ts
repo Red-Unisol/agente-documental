@@ -185,10 +185,19 @@ export class CrmBitrix implements ClienteCrm {
     }
   }
 
-  // Best effort: si tampoco se puede comentar, queda sólo el log.
   async anotarQueNoSePudoPasar(negociacionId: string, motivo: string): Promise<void> {
+    await this.anotar(negociacionId, `Agente documental: una persona tomó el chat, pero no se pudo pasar la negociación a su nombre (${motivo}). Pasala a mano.`);
+  }
+
+  // Si no se pudo leer la negociación, no se sabe si era del agente: que la revisen antes de reasignarla.
+  async anotarQueNoSePudoRevisar(negociacionId: string, motivo: string): Promise<void> {
+    await this.anotar(negociacionId, `Agente documental: una persona tomó el chat, pero no se pudo revisar la negociación (${motivo}). Si está a nombre del agente, pasala a mano a quien tomó el chat.`);
+  }
+
+  // Best effort: si tampoco se puede comentar, queda sólo el log.
+  private async anotar(negociacionId: string, texto: string): Promise<void> {
     try {
-      await this.comentar(negociacionId, `Agente documental: una persona tomó el chat, pero no se pudo pasar la negociación a su nombre (${motivo}). Pasala a mano.`);
+      await this.comentar(negociacionId, texto);
     } catch (error) {
       console.error(`Comentario en la negociación ${negociacionId}: ${error instanceof Error ? error.message : String(error)}`);
     }
