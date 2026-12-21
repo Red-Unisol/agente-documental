@@ -195,6 +195,11 @@ etapas y qué campos lee. Hay dos y se elige con `AGENTE_EMBUDO`:
 de prueba van al embudo 19. La ruta de Nexo sólo está en su red interna: el agente tiene que correr donde la
 alcance. Los campos de la negociación son los mismos en los dos embudos.
 
+`SOLICITUDES_WEB_URL` y `SOLICITUDES_WEB_TOKEN` (opcionales) hacen que el agente, cuando acepta un recibo y ya pasó el
+chat al vendedor, cree la solicitud en Solicitudes Web con el titular, la línea de la negociación y ese mismo recibo,
+sea cual sea la línea. Hoy apunta sólo a dev. Queda a nombre del vendedor vinculado allá a `BITRIX24_USUARIO_AGENTE`.
+Si falla, reintenta dos veces y lo anota en el log; no cambia el pase del chat ni escribe en Bitrix.
+
 `NEXO_RECEPTORES` (opcional) repite los usuarios de `NEXO_BITRIX_RECEPTORES` de Nexo (en producción `57,132191`).
 Si uno de ellos escribe en el chat del bot, el agente le pasa la negociación pero no le avisa a Nexo: Nexo no
 respeta a los receptores como dueños del chat y lo repartiría a un vendedor.
