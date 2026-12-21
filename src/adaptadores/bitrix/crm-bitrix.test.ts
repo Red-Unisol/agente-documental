@@ -64,6 +64,77 @@ function crmDeVentas(respuestaDeNexo: "recibida" | "no_corresponde" | Error = "r
   return { crm, devueltas, metodos: () => llamadas.map((llamada) => llamada.metodo) };
 }
 
+describe("la solicitud del recibo aceptado", () => {
+  const recibo = { id: "a1", nombre: "recibo.pdf", tipoMime: "application/pdf", bytes: new TextEncoder().encode("%PDF-") };
+
+  function crmConSolicitudes({ contacto = { NAME: "Mariana", LAST_NAME: "Prueba", BIRTHDATE: "1980-05-04T03:00:00+03:00" }, falla = false }: { contacto?: Record<string, string>; falla?: boolean } = {}) {
+    const pasos: string[] = [];
+    const cliente = {
+      async llamar(metodo: string) {
+        if (metodo === "crm.deal.get") return { CONTACT_ID: "20", UF_CRM_659EBB0445E8E: "Haberes Premium", UF_CRM_64FF4F9B5C195: "20123456786.00" };
+        return metodo === "crm.contact.get" ? contacto : 1;
+      },
+    } as unknown as ClienteBitrix;
+    const nexo = { async devolver(_: string, resultado: string) { pasos.push(resultado); return "recibida"; } } as unknown as DevolucionANexo;
+    const crear = vi.fn(async (_pedido: unknown) => {
+      pasos.push("solicitud");
+      if (falla) throw new Error("no respondió");
+      return "s-1";
+    });
+    const crm = new CrmBitrix(cliente, mapeoDeVentas(), nexo, { web: { crear }, usuario: 127363 });
+    crm.vincularChat("55", "903");
+    return { crm, crear, pasos };
+  }
+
+  it("se crea después de pasar el chat, con el mismo recibo y cualquier línea, una sola vez", async () => {
+    const { crm, crear, pasos } = crmConSolicitudes();
+    await crm.cargarRecibo("903", recibo);
+    await crm.pasarParaLaOferta("55");
+    expect(crear).not.toHaveBeenCalled();
+    await crm.completarTransferencia("55");
+    await vi.waitFor(() => expect(crear).toHaveBeenCalledTimes(1));
+    expect(pasos).toEqual(["documentacion_ok", "solicitud"]);
+    expect(crear.mock.calls[0]![0]).toEqual({
+      negociacionId: "903", vendedorBitrixId: "127363", lineaNexo: "Haberes Premium",
+      titular: { nombre: "Mariana", apellido: "Prueba", cuit: "20123456786", fechaNacimiento: "1980-05-04" },
+      recibo: { nombre: "recibo.pdf", contenidoBase64: "JVBERi0=" },
+    });
+    await crm.completarTransferencia("55");
+    await new Promise((listo) => setTimeout(listo, 5));
+    expect(crear).toHaveBeenCalledTimes(1);
+  });
+
+  it("si falla, el chat pasa igual al vendedor", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { crm, pasos } = crmConSolicitudes({ falla: true });
+    await crm.cargarRecibo("903", recibo);
+    await crm.pasarParaLaOferta("55");
+    await crm.completarTransferencia("55");
+    await vi.waitFor(() => expect(error).toHaveBeenCalledWith("No se creó la solicitud de la negociación 903: no respondió"));
+    expect(pasos).toEqual(["documentacion_ok", "solicitud"]);
+    error.mockRestore();
+  });
+
+  it("sin apellido en el contacto se crea igual, para verificar", async () => {
+    const { crm, crear } = crmConSolicitudes({ contacto: { NAME: "Mariana" } });
+    await crm.cargarRecibo("903", recibo);
+    await crm.completarTransferencia("55");
+    await vi.waitFor(() => expect(crear).toHaveBeenCalledWith(expect.objectContaining({ titular: { nombre: "Mariana", apellido: "VERIFICAR", cuit: "20123456786" } })));
+  });
+
+  it("una derivada sin recibo aceptado o una conversación de prueba no la crean", async () => {
+    const { crm, crear, pasos } = crmConSolicitudes();
+    await crm.transferirConversacion("55", "analista", "CUIL ajeno");
+    await crm.completarTransferencia("55");
+    await crm.cargarRecibo("903", recibo);
+    crm.descartarTransferencia("55");
+    await crm.completarTransferencia("55");
+    await new Promise((listo) => setTimeout(listo, 5));
+    expect(pasos).toEqual(["derivada"]);
+    expect(crear).not.toHaveBeenCalled();
+  });
+});
+
 describe("en VENTAS, la gestión vuelve a Nexo", () => {
   it("con el recibo cargado, Nexo la reparte para la oferta después de la última respuesta", async () => {
     const { crm, devueltas, metodos } = crmDeVentas();

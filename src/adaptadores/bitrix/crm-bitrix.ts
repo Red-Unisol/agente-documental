@@ -2,6 +2,8 @@ import type { Archivo, Etapa, Mensaje } from "../../dominio/conversacion/convers
 import type { EstadoDeNegociacion } from "../../dominio/tipos.js";
 import type { ClienteCrm, DestinoDeDerivacion } from "../../puertos/cliente-crm.js";
 import type { DevolucionANexo } from "../nexo/devolucion-nexo.js";
+import type { SolicitudesWeb } from "../solicitudes/solicitudes-web.js";
+import { normalizarCuil } from "../../dominio/verificacion/identidad.js";
 import type { ClienteBitrix } from "./cliente-rest.js";
 import { type DefinicionesDeCampos, type EtapaDelEmbudo, estadoDeNegociacion } from "./datos-de-negociacion.js";
 import type { MapeoDeBitrix } from "./mapeo.js";
@@ -22,6 +24,8 @@ type Pase = DestinoDeDerivacion | "oferta";
 export class CrmBitrix implements ClienteCrm {
   private readonly negociacionPorChat = new Map<string, string>();
   private readonly transferenciasPendientes = new Map<string, Pase>();
+  // El recibo que el agente aceptó, por negociación, hasta crear la solicitud.
+  private readonly recibosAceptados = new Map<string, Archivo>();
   private readonly comentarioDeConversacion = new Map<string, number>();
   // Las definiciones de campos y las etapas del embudo no cambian mientras el proceso corre.
   private definiciones: Promise<DefinicionesDeCampos> | undefined;
@@ -32,6 +36,8 @@ export class CrmBitrix implements ClienteCrm {
     private readonly mapeo: MapeoDeBitrix,
     // En VENTAS el chat no va a un usuario fijo: el agente le devuelve la gestión a Nexo y Nexo la reparte.
     private readonly nexo?: DevolucionANexo,
+    // Con el recibo aceptado, el agente además crea la solicitud, a nombre de este usuario de Bitrix.
+    private readonly solicitudes?: { web: Pick<SolicitudesWeb, "crear">; usuario: number },
   ) {}
 
   // El chat de Canales Abiertos y la negociación se conocen al abrir la conversación;
@@ -70,6 +76,7 @@ export class CrmBitrix implements ClienteCrm {
       id: negociacionId,
       fields: { [this.mapeo.campos.recibo]: { fileData: [archivo.nombre, Buffer.from(archivo.bytes).toString("base64")] } },
     });
+    if (this.solicitudes) this.recibosAceptados.set(negociacionId, archivo);
   }
 
   // El agente mueve la negociación sólo entre sus etapas de documentación. Si está en cualquier otra
@@ -136,9 +143,50 @@ export class CrmBitrix implements ClienteCrm {
   // prueba sigue con el agente para poder arrancar otra prueba en el mismo chat.
   descartarTransferencia(chatId: string): void {
     this.transferenciasPendientes.delete(chatId);
+    this.recibosAceptados.delete(this.negociacionPorChat.get(chatId) ?? "");
   }
 
+  // Primero el chat pasa al vendedor, como siempre. La solicitud se crea después y sin esperarla: si tarda o
+  // falla, ni el socio ni el vendedor lo notan.
   async completarTransferencia(chatId: string): Promise<void> {
+    try {
+      await this.pasarElChat(chatId);
+    } finally {
+      void this.crearSolicitud(this.negociacionPorChat.get(chatId) ?? "");
+    }
+  }
+
+  // Nunca falla hacia afuera: queda en el log, sin datos de la persona.
+  private async crearSolicitud(negociacionId: string): Promise<void> {
+    const recibo = this.recibosAceptados.get(negociacionId);
+    if (!recibo || !this.solicitudes) return;
+    this.recibosAceptados.delete(negociacionId);
+    try {
+      const negociacion = await this.cliente.llamar<Record<string, unknown>>("crm.deal.get", { id: negociacionId });
+      const contacto = Number(negociacion.CONTACT_ID)
+        ? await this.cliente.llamar<Record<string, unknown>>("crm.contact.get", { id: negociacion.CONTACT_ID })
+        : {};
+      const nacimiento = /^(19|20)\d\d-\d\d-\d\d/.exec(texto(contacto.BIRTHDATE))?.[0];
+      const solicitudId = await this.solicitudes.web.crear({
+        negociacionId,
+        vendedorBitrixId: String(this.solicitudes.usuario),
+        lineaNexo: texto(negociacion[this.mapeo.campos.linea]),
+        titular: {
+          nombre: texto(contacto.NAME) || SIN_DATO,
+          apellido: texto(contacto.LAST_NAME) || SIN_DATO,
+          // El CUIL puede venir como número con decimales ("20123456786.00").
+          cuit: normalizarCuil(texto(negociacion[this.mapeo.campos.cuil]).split(/[.,]/)[0] ?? ""),
+          ...(nacimiento && { fechaNacimiento: nacimiento }),
+        },
+        recibo: { nombre: recibo.nombre, contenidoBase64: Buffer.from(recibo.bytes).toString("base64") },
+      });
+      console.info(`Solicitud ${solicitudId} creada para la negociación ${negociacionId}.`);
+    } catch (error) {
+      console.error(`No se creó la solicitud de la negociación ${negociacionId}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  private async pasarElChat(chatId: string): Promise<void> {
     const pase = this.transferenciasPendientes.get(chatId);
     if (!pase) return;
     this.transferenciasPendientes.delete(chatId);
@@ -222,6 +270,11 @@ export class CrmBitrix implements ClienteCrm {
     await this.cliente.llamar("imopenlines.bot.session.operator", { CHAT_ID: Number(chatId) });
   }
 }
+
+// Solicitudes Web pide nombre y apellido; si el contacto no los tiene, el vendedor los corrige.
+const SIN_DATO = "VERIFICAR";
+
+const texto = (valor: unknown): string => (valor === null || valor === undefined ? "" : String(valor).trim());
 
 const HORA = new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/Argentina/Cordoba" });
 const FECHA = new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Cordoba" });

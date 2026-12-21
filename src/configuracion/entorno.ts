@@ -62,6 +62,9 @@ const esquemaBitrix = z.object({
   // Los mismos receptores de la cola que NEXO_BITRIX_RECEPTORES de Nexo, "57,132191": si uno toma un chat del bot,
   // no se le avisa a Nexo (ver BotDeBitrix.dejarleElCaso).
   NEXO_RECEPTORES: vacioEsAusente(z.string().regex(/^\d+(,\d+)*$/, "Usuarios separados por coma").optional()),
+  // Solicitudes Web, para crear la solicitud cuando el agente acepta el recibo. Sin una de las dos, apagado.
+  SOLICITUDES_WEB_URL: vacioEsAusente(z.string().url().optional()),
+  SOLICITUDES_WEB_TOKEN: vacioEsAusente(z.string().min(16).optional()),
 }).superRefine((entorno, contexto) => {
   const falta = (variable: string, mensaje: string) => contexto.addIssue({ code: "custom", path: [variable], message: mensaje });
   if (Boolean(entorno.NEXO_URL_DEVOLUCIONES) !== Boolean(entorno.NEXO_AGENTE_VENDEDOR_TOKEN)) falta("NEXO_AGENTE_VENDEDOR_TOKEN", "Van juntas con NEXO_URL_DEVOLUCIONES");

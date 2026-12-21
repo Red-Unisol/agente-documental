@@ -19,6 +19,7 @@ import { SesionesDeBitrix } from "../adaptadores/bitrix/sesiones-bitrix.js";
 import { crearServidorDeEventos } from "../adaptadores/bitrix/servidor-eventos.js";
 import { TokensEnArchivo } from "../adaptadores/bitrix/tokens.js";
 import { DevolucionANexo } from "../adaptadores/nexo/devolucion-nexo.js";
+import { SolicitudesWeb } from "../adaptadores/solicitudes/solicitudes-web.js";
 import { ConversacionesEnArchivos } from "../adaptadores/archivos/conversaciones-en-archivos.js";
 import { ConfiguracionEnMemoria, RelojDelSistema } from "../adaptadores/memoria/repositorios.js";
 import { configuracionInicial } from "../aplicacion/configuracion-inicial.js";
@@ -39,6 +40,10 @@ const mapeoDePrueba = mapeoDelEmbudoDePrueba(entornoBitrix.BITRIX24_USUARIO_PRUE
 const mapeo = entornoBitrix.AGENTE_EMBUDO === "ventas" ? mapeoDeVentas() : mapeoDePrueba;
 const nexo = entornoBitrix.NEXO_URL_DEVOLUCIONES && entornoBitrix.NEXO_AGENTE_VENDEDOR_TOKEN
   ? new DevolucionANexo(entornoBitrix.NEXO_URL_DEVOLUCIONES, entornoBitrix.NEXO_AGENTE_VENDEDOR_TOKEN)
+  : undefined;
+// Sólo en VENTAS: las negociaciones del embudo de prueba no son solicitudes.
+const solicitudes = nexo && entornoBitrix.SOLICITUDES_WEB_URL && entornoBitrix.SOLICITUDES_WEB_TOKEN && entornoBitrix.BITRIX24_USUARIO_AGENTE
+  ? { web: new SolicitudesWeb(entornoBitrix.SOLICITUDES_WEB_URL, entornoBitrix.SOLICITUDES_WEB_TOKEN), usuario: entornoBitrix.BITRIX24_USUARIO_AGENTE }
   : undefined;
 const urlDeEventos = new URL(RUTA_DE_EVENTOS, entornoBitrix.BITRIX24_URL_PUBLICA).toString();
 
@@ -143,6 +148,7 @@ const comandos: Record<string, () => Promise<void>> = {
     const listaBlanca = leerListaBlanca(entornoBitrix.AGENTE_LISTA_BLANCA);
     console.log(`Modo ${entornoBitrix.AGENTE_MODO}${entornoBitrix.BITRIX24_USUARIO_AGENTE ? ` · usuario del agente ${entornoBitrix.BITRIX24_USUARIO_AGENTE}` : ""}${listaBlanca ? ` · lista blanca de ${listaBlanca.telefonos.size} teléfono(s)` : " · sin lista blanca"}`);
     console.log(`Embudo ${mapeo.embudo} (${entornoBitrix.AGENTE_EMBUDO})${nexo ? " · devuelve la gestión a Nexo al terminar" : " · deriva a usuarios fijos"}`);
+    console.log(`Crea la solicitud al aceptar el recibo: ${solicitudes ? entornoBitrix.SOLICITUDES_WEB_URL : "apagado"}`);
     console.log(`Modo de prueba con negociaciones reales: ${entornoBitrix.AGENTE_CLAVE_DE_PRUEBAS ? "encendido" : "apagado"} (AGENTE_CLAVE_DE_PRUEBAS)`);
     const bot = new BotDeBitrix(
       {
@@ -160,7 +166,7 @@ const comandos: Record<string, () => Promise<void>> = {
   },
 };
 
-const crm = new CrmBitrix(cliente, mapeo, nexo);
+const crm = new CrmBitrix(cliente, mapeo, nexo, solicitudes);
 // La copia queda a nombre del usuario del agente (o del de prueba), nunca del vendedor de la negociación original.
 const copias = new CopiaDeNegociacion(cliente, mapeoDePrueba, entornoBitrix.BITRIX24_USUARIO_AGENTE ?? entornoBitrix.BITRIX24_USUARIO_PRUEBA);
 
