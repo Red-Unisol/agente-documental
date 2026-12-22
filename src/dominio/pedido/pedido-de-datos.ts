@@ -1,5 +1,6 @@
 import type { Archivo, EventoDeAuditoria, Mensaje } from "../conversacion/conversacion.js";
 import type { BANCOS, ORGANISMOS, PROVINCIAS, SITUACIONES_DECLARABLES, SITUACIONES_LABORALES } from "./catalogos.js";
+import type { LoLeido } from "./lo-leido.js";
 
 // El chat de alguien que escribió sin completar el formulario: todavía no hay negociación.
 export type CampoDelPedido = "situacionLaboral" | "organismo" | "provincia" | "banco" | "cuil";
@@ -20,6 +21,8 @@ export interface PedidoDeDatos {
   nombre?: string;
   estado: EstadoDelPedido;
   datos: DatosDelPedido;
+  // Leído de una foto o un PDF, o dictado en un audio, a la espera de que la persona lo confirme.
+  leido?: LoLeido;
   mensajes: Mensaje[];
   // Lo que mande antes de calificar (por ejemplo el recibo) se guarda para el paso siguiente.
   archivos: Archivo[];

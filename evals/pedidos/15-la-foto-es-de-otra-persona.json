@@ -1,0 +1,1 @@
+{"nombre": "El recibo es de un familiar: no se anota nada de ahí", "turnos": ["hola, quiero un préstamo", {"texto": "[Mandó una imagen]", "archivo": "evals/recibos/generados/recibo-correcto.png"}, "no, ese es de mi hermana, yo cobro otra cosa"], "esperado": {"estado": "pidiendo", "datos": {"situacionLaboral": null, "provincia": null, "cuil": null}}}

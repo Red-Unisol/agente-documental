@@ -10,7 +10,7 @@ import { leerEntorno } from "../configuracion/entorno.js";
 import { type Archivo, type Conversacion, nuevaConversacion } from "../dominio/conversacion/conversacion.js";
 import type { EstadoDeNegociacion, Ficha } from "../dominio/tipos.js";
 
-const TIPOS_MIME: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".pdf": "application/pdf" };
+const TIPOS_MIME: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".pdf": "application/pdf", ".ogg": "audio/ogg", ".wav": "audio/wav" };
 
 export interface Simulacion {
   conversacionId: string;

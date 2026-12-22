@@ -1,0 +1,1 @@
+{"nombre": "Manda un audio y Nexo solo avisa: dice que no lo puede escuchar y pide que lo escriba", "turnos": ["hola, quiero un préstamo", "[Mandó un audio]", "soy jubilada de anses"], "esperado": {"estado": "pidiendo", "datos": {"situacionLaboral": "Jubilado Nacional", "organismo": "anses"}, "respuestasContienen": ["escuchar"], "respuestasNoContienen": ["no (me )?llegó"]}}

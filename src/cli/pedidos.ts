@@ -7,11 +7,12 @@ import { crearServidorDePedidos } from "../adaptadores/nexo/servidor-de-pedidos.
 import { leerEntorno, leerEntornoDePedidos } from "../configuracion/entorno.js";
 
 const entorno = leerEntornoDePedidos();
-const { modelo } = crearModelos(leerEntorno());
+const { modelo, lectorDeDatos } = crearModelos(leerEntorno());
 
 crearServidorDePedidos(
   {
     modelo,
+    lectorDeDatos,
     precalificador: new PrecalificadorNexo(entorno.NEXO_URL_PEDIDOS, entorno.NEXO_AGENTE_TOKEN),
     // El pase lo hace Nexo. Si no lo recibió, el turno falla y Nexo se ocupa.
     crm: { transferirConversacion: async () => Promise.reject(new Error("Nexo no recibió el pase a una persona")) },
