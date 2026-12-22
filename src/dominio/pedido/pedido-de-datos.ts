@@ -23,6 +23,8 @@ export interface PedidoDeDatos {
   datos: DatosDelPedido;
   // Leído de una foto o un PDF, o dictado en un audio, a la espera de que la persona lo confirme.
   leido?: LoLeido;
+  // Lo leído que la persona no confirmó, en el turno en que se descartó: el modelo todavía lo tiene a la vista.
+  descartado?: { datos: DatosDelPedido; en: number };
   mensajes: Mensaje[];
   // Lo que mande antes de calificar (por ejemplo el recibo) se guarda para el paso siguiente.
   archivos: Archivo[];
