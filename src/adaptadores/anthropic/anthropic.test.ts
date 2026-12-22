@@ -86,7 +86,7 @@ describe("conversación con Claude", () => {
 });
 
 describe("lectura de recibos con Claude", () => {
-  const lectura = { legible: true, otrosDocumentos: ["dni", "dni"], liquidaciones: [{ periodo: { anio: 2026, mes: 10 }, empleador: "Ministerio", cuil: "20-12345678-6", dni: null, provincia: "Córdoba", sector: "publico", conHaberes: true, bruto: 1234567.89, apellido: "PEREZ", nombres: "JUAN" }] };
+  const lectura = { legible: true, otrosDocumentos: ["dni", "dni"], liquidaciones: [{ periodo: { anio: 2026, mes: 10 }, empleador: "Ministerio", cuil: "20-12345678-6", dni: null, provincia: "Córdoba", sector: "publico", conHaberes: true, bruto: 1234567.89, apellido: "PEREZ", nombres: "JUAN" }], cbu: null };
 
   it("manda el PDF como documento, pide el formato y lo pasa a la lectura del dominio", async () => {
     const { cliente, pedidos } = clienteFalso({ content: [{ type: "text", text: JSON.stringify(lectura) }] });

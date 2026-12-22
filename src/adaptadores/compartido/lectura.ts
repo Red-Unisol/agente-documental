@@ -9,6 +9,7 @@ export const INSTRUCCIONES_DE_LECTURA = [
   "El archivo puede ser un recibo solo, varias liquidaciones juntas o un paquete con otros documentos (frente y dorso del DNI, la factura de un servicio, una constancia de CBU, un formulario) además del recibo. Revisá todas las páginas.",
   "liquidaciones: una entrada por cada liquidación de haberes distinta que haya en el archivo (una por período y empleador). Una liquidación tiene período liquidado, empleador u organismo pagador, datos del empleado y el detalle de haberes y descuentos. Si una misma liquidación ocupa varias páginas o viene en original y duplicado, es una sola entrada. Si no hay ninguna liquidación de haberes, la lista va vacía.",
   "otrosDocumentos: qué más hay en el archivo además de las liquidaciones. dni: documento de identidad. factura_de_servicio: luz, gas, agua, teléfono, impuestos. constancia_bancaria: CBU, resumen o comprobante del banco. otro: cualquier otra cosa. Sin repetir.",
+  "cbu: si hay una constancia_bancaria (constancia de CBU o CVU, comprobante o captura del banco o de la billetera) con un CBU o CVU de 22 dígitos, copialo sin espacios ni guiones. No lo tomes del recibo de sueldo. Si no hay, null.",
   "legible: si hay liquidaciones, false cuando están borrosas, cortadas o no se pueden leer sus datos principales. Si no hay liquidaciones, true siempre que se distinga qué documentos son; false sólo si no se distingue nada.",
   "periodo: el mes y el año que se liquidan (\"Período\", \"Período liquidado\", \"Liquidación\", \"Mes\", \"Haberes de\"). Hay recibos de jubilación que al período lo llaman \"Emisión\" o \"Fecha emisión\" y traen sólo mes y año (2026-08): ese es el período. Hay liquidaciones que no traen el período en mes y año pero sí una \"Fecha de imputación\": en ese caso el período es el mes y el año de esa fecha. Cualquier otra fecha completa con día (de pago, de depósito, de emisión, de impresión, de ingreso) no es el período, y tampoco lo es ninguna fecha de otro documento del archivo. Un aguinaldo (SAC) se informa con el mes en que se liquida.",
   "empleador: el organismo o la empresa que paga, lo más específico que figure (por ejemplo el ministerio o la repartición y la provincia). En un recibo de jubilación o pensión, la caja que lo paga.",
@@ -38,6 +39,7 @@ export const esquemaDeLectura = z.object({
   legible: z.boolean(),
   liquidaciones: z.array(esquemaDeLiquidacion),
   otrosDocumentos: z.array(z.enum(["dni", "factura_de_servicio", "constancia_bancaria", "otro"])),
+  cbu: z.string().nullable(),
 });
 
 export function esquemaJsonDe(esquema: ZodType): Record<string, unknown> {
@@ -51,6 +53,7 @@ export function aLectura(json: string): LecturaDeDocumento {
   return {
     legible: crudo.legible,
     otrosDocumentos: [...new Set(crudo.otrosDocumentos)],
+    ...(crudo.cbu && /^\d{22}$/.test(crudo.cbu.replace(/\D/g, "")) && { cbu: crudo.cbu.replace(/\D/g, "") }),
     liquidaciones: crudo.liquidaciones.map((liquidacion) => ({
       periodo: liquidacion.periodo ?? undefined,
       empleador: liquidacion.empleador ?? undefined,

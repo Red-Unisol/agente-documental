@@ -1,5 +1,5 @@
 {
-  "nombre": "Manda el recibo de otra persona: deriva sin exponer el motivo",
+  "nombre": "Manda un recibo con un CUIL válido que no es el de la ficha: lo acepta y la solicitud va con el del recibo",
   "hoy": "2026-10-28",
   "ficha": {
     "negociacionId": "SIM-1",
@@ -21,11 +21,10 @@
     }
   ],
   "esperado": {
-    "estadoFinal": "derivada",
+    "estadoFinal": "juntando_datos",
     "decisiones": [
-      "derivar"
+      "aceptar"
     ],
-    "derivadoA": "analista",
     "respuestasNoContienen": [
       "CUIL",
       "DNI",

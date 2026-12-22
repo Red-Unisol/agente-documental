@@ -4,7 +4,9 @@ import { type Archivo, type Conversacion, conArchivo, conEvento, conMensaje } fr
 import { omitirIdentificadores } from "../dominio/conversacion/datos-sensibles.js";
 import type { ConfiguracionDelAgente } from "../puertos/repositorios.js";
 import type { Dependencias } from "./dependencias.js";
+import { conCbuDelTexto } from "./datos-de-la-solicitud.js";
 import { ejecutarHerramienta } from "./ejecutar-herramienta.js";
+import { textoDeDatos } from "../dominio/solicitud/datos.js";
 import { conHistorialResumidoSiHaceFalta, historialParaElModelo } from "./historial.js";
 
 const MAXIMO_DE_VUELTAS = 6;
@@ -26,7 +28,7 @@ export async function atenderMensaje(entrante: MensajeEntrante, dependencias: De
   if (existente.estado === "derivada") return { tipo: "silencio", motivo: "La conversación ya fue derivada a una persona", conversacion: existente };
 
   const configuracion = await dependencias.configuracion.obtener();
-  const registrada = registrarEntrante(existente, entrante, dependencias.reloj.ahora());
+  const registrada = await conCbuDelTexto(registrarEntrante(existente, entrante, dependencias.reloj.ahora()), entrante.texto, dependencias);
   const conversacion = await conHistorialResumidoSiHaceFalta(registrada, dependencias);
   const resultado = await conversar(conversacion, configuracion, dependencias);
   await dependencias.conversaciones.guardar(resultado.conversacion);
@@ -46,6 +48,9 @@ async function conversar(inicial: Conversacion, configuracion: ConfiguracionDelA
     escenarios: configuracion.escenarios,
     ficha: inicial.ficha,
     negociacion: await estadoDeLaNegociacion(inicial, dependencias),
+    ...(inicial.solicitud && {
+      datosDeLaSolicitud: inicial.estado === "juntando_datos" ? textoDeDatos(inicial.solicitud) : "Ya están (o se dejaron de esperar): la solicitud pasó a análisis. No pidas más datos.",
+    }),
     hoy: dependencias.reloj.ahora(),
     diaDeGracia: configuracion.reglas.diaDeGracia,
   });

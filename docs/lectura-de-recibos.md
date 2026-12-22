@@ -32,6 +32,7 @@ El lector (`src/adaptadores/openai/lector-de-recibo.ts`) devuelve siempre esta e
 |---|---|
 | `legible` | Si lo que hay se puede leer. |
 | `otrosDocumentos` | Qué más trae el archivo: `dni`, `factura_de_servicio`, `constancia_bancaria`, `otro`. |
+| `cbu` | El CBU o CVU de una constancia bancaria del archivo (22 dígitos), no del recibo. Lo usa la solicitud sólo si sus dígitos verificadores son correctos. |
 | `liquidaciones[]` | Una entrada por cada liquidación de haberes distinta. Lista vacía = no hay recibo. |
 | `liquidaciones[].periodo` | Mes y año liquidados (no la fecha de pago ni la de impresión). |
 | `liquidaciones[].empleador` | Organismo o empresa que paga. |

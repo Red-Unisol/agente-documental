@@ -24,18 +24,18 @@
     }
   ],
   "esperado": {
-    "estadoFinal": "documentacion_cargada",
+    "estadoFinal": "juntando_datos",
     "decisiones": [
       "aceptar"
     ],
     "escenarios": [
       "E4",
-      "E10"
+      "E21"
     ],
     "respuestasNoContienen": [
       "no (me )?lleg[oó]",
-      "mand[aá]me (tu|el|otra vez|de nuevo)",
-      "adjunt[aá]"
+      "mand[aá]me (tu|el) recibo",
+      "mand[aá]me (otra vez|de nuevo)"
     ]
   }
 }

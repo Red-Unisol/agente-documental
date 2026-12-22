@@ -6,6 +6,7 @@ import { seccionHtml } from "./plantilla.js";
 const ETIQUETA_DE_ESTADO: Record<CasoCorrido["estadoFinal"], Html> = {
   activa: chip("alerta", "Activa"),
   derivada: chip("violeta", "Derivada"),
+  juntando_datos: chip("alerta", "Pidiendo datos"),
   documentacion_cargada: chip("ok", "Cargada"),
 };
 
@@ -66,6 +67,8 @@ function paso(evento: EventoDeAuditoria, numero: number): Html {
       return bloque(n, `Cargó el escenario <span class="cod">${escapar(d.clave)}</span> · ${escapar(d.nombre)}`, "Elegido del índice. Sólo ese entró al contexto.");
     case "lectura_de_recibo":
       return bloque(n, "Leyó el archivo", resumenDeLectura(d));
+    case "lectura_de_constancia":
+      return bloque(n, "Leyó la constancia de CBU", `CBU ${escapar(d.cbu)}`);
     case "verificacion":
       return `<div class="paso"><span class="n">${n}</span><div><h4>Verificó · decide el sistema, no el modelo</h4><ul>${(d.chequeos as { ok: boolean; nombre: string; detalle: string }[]).map((c) => `<li class="${c.ok ? "" : "no"}"><b>${escapar(c.nombre)}</b> · ${escapar(c.detalle)}</li>`).join("")}</ul><p class="pie">Decisión: ${chipDeDecision(String(d.decision))}</p></div></div>`;
     case "accion_crm":

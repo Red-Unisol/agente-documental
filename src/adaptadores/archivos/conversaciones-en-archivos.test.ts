@@ -24,6 +24,20 @@ describe("ConversacionesEnArchivos", () => {
     expect(leida?.mensajes[0]?.at).toBeInstanceOf(Date);
   });
 
+  it("lista las guardadas con los datos para la solicitud, como tras un reinicio", async () => {
+    carpeta = await mkdtemp(join(tmpdir(), "conv-"));
+    const solicitud = { reciboArchivoId: "a1", recibo: { bruto: 1000 }, desde: "2026-12-22T15:00:00.000Z", domicilio: { calle: "San Martín", localidad: "Valle Viejo" } };
+    await new ConversacionesEnArchivos(carpeta).guardar({ ...nuevaConversacion("chat1", "chat1", ficha), estado: "juntando_datos", solicitud });
+    await new ConversacionesEnArchivos(carpeta).guardar(nuevaConversacion("chat2", "chat2", ficha));
+    const listadas = await new ConversacionesEnArchivos(carpeta).listar();
+    expect(listadas.map((c) => c.id).sort()).toEqual(["chat1", "chat2"]);
+    expect(listadas.find((c) => c.id === "chat1")?.solicitud).toEqual(solicitud);
+  });
+
+  it("sin carpeta todavía, no hay ninguna", async () => {
+    expect(await new ConversacionesEnArchivos(join(tmpdir(), "no-existe-conv-xyz")).listar()).toEqual([]);
+  });
+
   it("devuelve undefined si la conversación no existe", async () => {
     carpeta = await mkdtemp(join(tmpdir(), "conv-"));
     expect(await new ConversacionesEnArchivos(carpeta).obtener("nada")).toBeUndefined();

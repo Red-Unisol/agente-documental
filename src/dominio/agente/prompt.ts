@@ -18,6 +18,8 @@ interface Entrada {
   negociacion?: EstadoDeNegociacion | undefined;
   hoy: Date;
   diaDeGracia: number;
+  // Qué falta para la solicitud, después de aceptar el recibo.
+  datosDeLaSolicitud?: string | undefined;
 }
 
 export function armarPromptDelSistema(entrada: Entrada): string {
@@ -28,6 +30,7 @@ export function armarPromptDelSistema(entrada: Entrada): string {
     seccion("FORMA DE RESPONDER", entrada.bloques.respuesta),
     seccion("FICHA DEL SOCIO", textoDeFicha(entrada)),
     ...(entrada.negociacion?.datos.length ? [seccion("DATOS DE SU NEGOCIACIÓN (lo que figura hoy en el sistema; es lo único que sabés de su solicitud)", textoDeDatos(entrada.negociacion.datos))] : []),
+    ...(entrada.datosDeLaSolicitud ? [seccion("DATOS PARA LA SOLICITUD (después del recibo; lo único que se pide)", entrada.datosDeLaSolicitud)] : []),
     seccion("ESCENARIOS", textoDeIndice(entrada.escenarios)),
   ].join("\n\n");
 }
@@ -47,7 +50,7 @@ function textoDeFicha({ ficha, hoy, diaDeGracia, negociacion }: Entrada): string
     negociacion?.hayQuePedirElRecibo === false
       ? `Recibo: hoy NO hay que pedírselo (ya está cargado o su solicitud está en una etapa posterior a la documentación; esto es para vos, no se lo expliques). No lo pidas ni en el saludo ni al cerrar un mensaje, aunque un escenario lo indique: saludá y respondé lo que pregunta. Sólo si pregunta qué sigue, o si no pregunta nada, decile que su solicitud sigue con el equipo de Red Unisol. Si manda un recibo por su cuenta, revisalo igual; el que sirve es el de ${admitidos}.`
       : `Recibo que necesitamos: el de ${admitidos}`,
-    "El DNI y el CUIL los verifica el sistema, no vos: nunca los pidas ni los repitas.",
+    "El DNI y el CUIL los verifica el sistema, no vos: nunca los pidas ni los repitas. El CBU sólo se pide cuando DATOS PARA LA SOLICITUD lo marca como faltante, y nunca lo repetís.",
   ].join("\n");
 }
 

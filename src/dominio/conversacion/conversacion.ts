@@ -1,9 +1,11 @@
+import type { DatosParaLaSolicitud } from "../solicitud/datos.js";
 import type { Ficha } from "../tipos.js";
 import type { Verificacion } from "../verificacion/verificar.js";
 
 export type Etapa = "DOCUMENTACION" | "REVISION_DOCUMENTAL" | "DOCU_RECIBIDA" | "FALTA_DOCUMENTACION";
 
-export type EstadoDeConversacion = "activa" | "derivada" | "documentacion_cargada";
+// juntando_datos: el recibo ya se aceptó y el agente pide el CBU y el domicilio para la solicitud.
+export type EstadoDeConversacion = "activa" | "derivada" | "juntando_datos" | "documentacion_cargada";
 
 export interface Archivo {
   id: string;
@@ -24,6 +26,8 @@ export interface EventoDeAuditoria {
   tipo:
     | "escenario_cargado"
     | "lectura_de_recibo"
+    // Un archivo que mandó después del recibo, leído para sacar el CBU de la constancia.
+    | "lectura_de_constancia"
     | "verificacion"
     | "accion_crm"
     | "derivacion"
@@ -50,6 +54,7 @@ export interface Conversacion {
   mensajes: Mensaje[];
   archivos: Archivo[];
   ultimaVerificacion?: Verificacion;
+  solicitud?: DatosParaLaSolicitud;
   resumen?: ResumenDelHistorial;
   auditoria: EventoDeAuditoria[];
 }

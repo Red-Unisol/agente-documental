@@ -30,7 +30,7 @@
     }
   ],
   "esperado": {
-    "estadoFinal": "documentacion_cargada",
+    "estadoFinal": "juntando_datos",
     "decisiones": [
       "aceptar"
     ],

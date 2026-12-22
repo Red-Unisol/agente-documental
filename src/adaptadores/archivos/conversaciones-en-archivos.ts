@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Archivo, Conversacion, EventoDeAuditoria, Mensaje } from "../../dominio/conversacion/conversacion.js";
 import type { RepositorioDeConversaciones } from "../../puertos/repositorios.js";
@@ -27,6 +27,19 @@ export class ConversacionesEnArchivos implements RepositorioDeConversaciones {
     this.cache.set(conversacion.id, conversacion);
     await mkdir(this.carpeta, { recursive: true });
     await writeFile(this.ruta(conversacion.id), serializar(conversacion));
+  }
+
+  async listar(): Promise<Conversacion[]> {
+    let nombres: string[];
+    try {
+      nombres = (await readdir(this.carpeta)).filter((nombre) => nombre.endsWith(".json"));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+      throw error;
+    }
+    const leidas = await Promise.all(nombres.map(async (nombre) => deserializar(await readFile(join(this.carpeta, nombre), "utf8"))));
+    // La de la caché es la más nueva: un mensaje en curso la pudo cambiar antes de escribirla.
+    return leidas.map((leida) => this.cache.get(leida.id) ?? leida);
   }
 
   private ruta(id: string): string {
