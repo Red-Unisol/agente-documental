@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
+import { atenderMensaje } from "../../aplicacion/atender-mensaje.js";
 import type { ListaBlanca } from "./politica-de-atencion.js";
 import { BotDeBitrix, sigueVigente } from "./bot.js";
+
+// El agente (modelo y reglas) no es parte de estas pruebas: sólo cómo el bot entra y sale de Bitrix.
+vi.mock("../../aplicacion/atender-mensaje.js", () => ({ atenderMensaje: vi.fn() }));
 
 // Cambios de negociación en modo asignación: en VENTAS cambian muchas, así que las ajenas se descartan sin
 // consultar sus chats.
@@ -110,10 +114,12 @@ describe("al tomar el chat", () => {
     }
   });
 
-  it("no contesta fuera de la ventana de 24 horas de WhatsApp", async () => {
-    const { instancia, atender } = alTomar({ mensajes: [persona(10, 25 * 60)] });
-    await instancia.atenderCambioDeNegociacion("903");
-    expect(atender).not.toHaveBeenCalled();
+  it("no contesta fuera de la ventana de 24 horas de WhatsApp ni con una fecha que no entiende", async () => {
+    for (const mensaje of [persona(10, 25 * 60), { ...persona(10, 5), date: "ayer" }]) {
+      const { instancia, atender } = alTomar({ mensajes: [mensaje] });
+      await instancia.atenderCambioDeNegociacion("903");
+      expect(atender).not.toHaveBeenCalled();
+    }
   });
 
   it("no contesta si ya conversaba con esa negociación o si el bot ya estaba en el chat", async () => {
@@ -132,6 +138,91 @@ describe("al tomar el chat", () => {
     expect(error).toHaveBeenCalledWith("No se pudo contestar al tomar el chat 55: Bitrix respondió 503");
     expect(atender).not.toHaveBeenCalled();
     error.mockRestore();
+  });
+});
+
+// De punta a punta por el bot (sin el modelo): lo que arma al tomar el chat sirve para atender, y si la persona escribió
+// justo mientras el bot entraba, el evento de ese mismo mensaje no se contesta dos veces.
+describe("al tomar el chat, con la persona escribiendo en ese momento", () => {
+  function entrando({ alLeerElHistorial }: { alLeerElHistorial?: () => void } = {}) {
+    const guardadas = new Map<string, unknown>();
+    const enviados: string[] = [];
+    const historiales: unknown[] = [];
+    const atendidos: string[] = [];
+    vi.mocked(atenderMensaje).mockReset().mockImplementation(async (entrante) => {
+      atendidos.push(entrante.texto);
+      return { tipo: "respondio", texto: `Hola, respuesta a ${entrante.texto}`, conversacion: guardadas.get(entrante.conversacionId) } as never;
+    });
+    const mensajes = {
+      "10": { id: "10", senderid: "123391", date: "2026-12-22T12:31:00Z", text: "Sí, quiero asesoramiento" },
+      "11": { id: "11", senderid: "0", date: "2026-12-22T12:32:00Z", text: "La conversación fue transferida" },
+      "12": { id: "12", senderid: "123391", date: "2026-12-22T12:32:30Z", text: "hola?" },
+    };
+    const colaboradores = {
+      cliente: {
+        llamar: async (metodo: string, parametros: { MESSAGE?: string }) => {
+          if (metodo === "imopenlines.session.history.get") {
+            alLeerElHistorial?.();
+            return { message: mensajes, users: { "123391": { connector: true } } };
+          }
+          if (metodo === "imopenlines.dialog.get") return { dialog_id: "chat55", entity_id: "whatsappbyedna|1|5493510000009@2423|123391", entity_data_1: "Y|DEAL|903|N|N|7001" };
+          if (metodo === "imbot.message.add") { enviados.push(parametros.MESSAGE ?? ""); return 1; }
+          throw new Error(`no esperado: ${metodo}`);
+        },
+      },
+      dependencias: {
+        reloj: { ahora: () => new Date("2026-12-22T12:33:00Z") },
+        conversaciones: {
+          obtener: async (chatId: string) => guardadas.get(chatId),
+          guardar: async (conversacion: { chatId: string; mensajes: unknown[] }) => { guardadas.set(conversacion.chatId, conversacion); historiales.push(conversacion.mensajes); },
+        },
+      },
+      crm: {
+        asignacion: async () => ({ responsableId: 127363, esDelEmbudo: true }),
+        vincularChat: () => undefined,
+        completarTransferencia: async () => undefined,
+        descartarTransferencia: () => undefined,
+      },
+      fichas: { deNegociacion: async (negociacionId: string) => ({ negociacionId }) },
+      sesiones: { chatsDeNegociacion: async () => ["55"], tomarChat: async () => "tomado" as const, soltarChat: async () => undefined },
+    };
+    const instancia = new BotDeBitrix({ botId: 1, negociacionDePrueba: undefined, modo: "asignacion", usuarioAgente: 127363 }, colaboradores as never);
+    const escribe = (id: string, texto: string) => instancia.atenderEvento({
+      event: "ONIMBOTMESSAGEADD",
+      data: {
+        PARAMS: { CHAT_ID: "55", DIALOG_ID: "chat55", MESSAGE_ID: id, MESSAGE: texto, CHAT_ENTITY_ID: "whatsappbyedna|1|5493510000009@2423|123391", CHAT_ENTITY_DATA_1: "Y|DEAL|903|N|N|7001" },
+        USER: { IS_CONNECTOR: "Y", IS_BOT: "N" },
+      },
+    });
+    return { instancia, escribe, enviados, historiales, atendidos };
+  }
+
+  it("si el evento llega mientras lee el historial, contesta una sola vez, con lo anterior como historial", async () => {
+    let evento: Promise<string> | undefined;
+    const prueba = entrando({ alLeerElHistorial: () => { evento ??= prueba.escribe("12", "hola?"); } });
+    const { instancia, enviados, historiales, atendidos } = prueba;
+    expect(await instancia.atenderCambioDeNegociacion("903")).toContain("contesta lo que escribió antes: respondió");
+    expect(await evento).toBe("mensaje ya contestado al tomar el chat");
+    expect(atendidos).toEqual(["hola?"]);
+    expect(enviados).toEqual(["Hola, respuesta a hola?"]);
+    // El historial reconstruido trae lo anterior al mensaje contestado, sin los avisos de Bitrix ni el propio mensaje.
+    expect(historiales[0]).toEqual([expect.objectContaining({ direccion: "entrante", texto: "Sí, quiero asesoramiento" })]);
+  });
+
+  it("si el evento llega antes de que termine de entrar, lo atiende el evento y al tomar no lo repite", async () => {
+    const { instancia, escribe, enviados } = entrando();
+    const tomar = instancia.atenderCambioDeNegociacion("903");
+    const evento = escribe("12", "hola?");
+    expect(await evento).toContain("respondió");
+    expect(await tomar).toContain("ya tenía conversación");
+    expect(enviados).toEqual(["Hola, respuesta a hola?"]);
+  });
+
+  it("un mensaje posterior se atiende como siempre", async () => {
+    const { instancia, escribe, enviados } = entrando();
+    await instancia.atenderCambioDeNegociacion("903");
+    expect(await escribe("13", "te mando el recibo")).toContain("respondió");
+    expect(enviados).toEqual(["Hola, respuesta a hola?", "Hola, respuesta a te mando el recibo"]);
   });
 });
 
