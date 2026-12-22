@@ -160,6 +160,11 @@ export class CrmBitrix implements ClienteCrm {
     }
   }
 
+  // Cuando una persona tomó el chat antes de que el agente juntara todo: la solicitud sale igual, sin pasar el chat.
+  crearSolicitudPreparada(negociacionId: string): void {
+    void this.crearSolicitud(negociacionId);
+  }
+
   // Nunca falla hacia afuera: queda en el log, sin datos de la persona.
   private async crearSolicitud(negociacionId: string): Promise<void> {
     const aceptado = this.recibosAceptados.get(negociacionId);

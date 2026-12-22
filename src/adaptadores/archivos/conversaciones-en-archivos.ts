@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Archivo, Conversacion, EventoDeAuditoria, Mensaje } from "../../dominio/conversacion/conversacion.js";
 import type { RepositorioDeConversaciones } from "../../puertos/repositorios.js";
@@ -26,7 +26,10 @@ export class ConversacionesEnArchivos implements RepositorioDeConversaciones {
   async guardar(conversacion: Conversacion): Promise<void> {
     this.cache.set(conversacion.id, conversacion);
     await mkdir(this.carpeta, { recursive: true });
-    await writeFile(this.ruta(conversacion.id), serializar(conversacion));
+    // Primero a un temporal y después se renombra: quien lee nunca ve un archivo a medio escribir.
+    const ruta = this.ruta(conversacion.id);
+    await writeFile(`${ruta}.tmp`, serializar(conversacion));
+    await rename(`${ruta}.tmp`, ruta);
   }
 
   async listar(): Promise<Conversacion[]> {
@@ -37,9 +40,18 @@ export class ConversacionesEnArchivos implements RepositorioDeConversaciones {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
       throw error;
     }
-    const leidas = await Promise.all(nombres.map(async (nombre) => deserializar(await readFile(join(this.carpeta, nombre), "utf8"))));
-    // La de la caché es la más nueva: un mensaje en curso la pudo cambiar antes de escribirla.
-    return leidas.map((leida) => this.cache.get(leida.id) ?? leida);
+    // De a una, para no tener todas en memoria a la vez; un archivo que no se puede leer no frena a las demás.
+    const leidas: Conversacion[] = [];
+    for (const nombre of nombres) {
+      try {
+        const leida = deserializar(await readFile(join(this.carpeta, nombre), "utf8"));
+        // La de la caché es la más nueva: un mensaje en curso la pudo cambiar antes de escribirla.
+        leidas.push(this.cache.get(leida.id) ?? leida);
+      } catch (error) {
+        console.error(`No se pudo leer la conversación ${nombre}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    return leidas;
   }
 
   private ruta(id: string): string {

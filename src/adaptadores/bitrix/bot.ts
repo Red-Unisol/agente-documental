@@ -355,8 +355,10 @@ export class BotDeBitrix {
       const guardada = await conversaciones.obtener(chatId);
       if (guardada && esDePrueba(guardada)) return false;
       if (guardada && guardada.ficha.negociacionId === negociacionId && (guardada.estado === "activa" || guardada.estado === "juntando_datos")) {
+        // Si esperaba el CBU o el domicilio, la solicitud se crea igual con lo que haya: el recibo ya se aceptó.
+        const base = guardada.estado === "juntando_datos" ? await this.solicitudConLoQueHaya(guardada) : guardada;
         const evento = { at: this.colaboradores.dependencias.reloj.ahora(), tipo: "derivacion" as const, detalle: { destino: "persona", usuario: persona, motivo: "una persona escribió en el chat" } };
-        await conversaciones.guardar({ ...conEvento(guardada, evento), estado: "derivada" });
+        await conversaciones.guardar({ ...conEvento(base, evento), estado: "derivada" });
       }
       return true;
     } catch (error) {
@@ -382,6 +384,18 @@ export class BotDeBitrix {
       const motivo = error instanceof Error ? error.message : String(error);
       console.error(`No se pudo dejar la negociación ${negociacionId} (chat ${chatId}) a nombre de ${persona}: ${motivo}`);
       await this.colaboradores.crm.anotarQueNoSePudoRevisar(negociacionId, motivo);
+    }
+  }
+
+  // Nunca impide terminar la conversación: si falla, queda en el log.
+  private async solicitudConLoQueHaya(conversacion: Conversacion): Promise<Conversacion> {
+    try {
+      const completada = await completarDatos(conversacion, this.colaboradores.dependencias, "persona");
+      this.colaboradores.crm.crearSolicitudPreparada(conversacion.ficha.negociacionId);
+      return completada;
+    } catch (error) {
+      console.error(`No se preparó la solicitud del chat ${conversacion.chatId}: ${error instanceof Error ? error.message : String(error)}`);
+      return conversacion;
     }
   }
 

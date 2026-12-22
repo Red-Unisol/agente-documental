@@ -333,6 +333,10 @@ describe("datos para la solicitud, después del recibo", () => {
     expect(resultado.conversacion.solicitud?.cbu).toBe(CBU);
     expect(resultado.tipo === "respondio" && resultado.texto).not.toContain(CBU);
     expect(modelo.peticiones.at(-1)?.sistema).toContain("CBU: ya está (lo escribió)");
+    // En el historial guardado y en lo que vio el modelo queda la marca, no los números.
+    expect(JSON.stringify(resultado.conversacion.mensajes)).not.toMatch(/28505909/);
+    expect(JSON.stringify(modelo.peticiones.at(-1)?.mensajes)).not.toMatch(/28505909/);
+    expect(resultado.conversacion.mensajes.at(-2)?.texto).toBe("mi cbu es [CBU recibido]");
   });
 
   it("un CBU con el dígito verificador mal no se toma", async () => {
@@ -344,6 +348,7 @@ describe("datos para la solicitud, después del recibo", () => {
     await atenderMensaje({ conversacionId: "c1", texto: "", archivos: [archivo] }, dependencias);
     const resultado = await atenderMensaje({ conversacionId: "c1", texto: "2850590940090418135209" }, dependencias);
     expect(resultado.conversacion.solicitud?.cbu).toBeUndefined();
+    expect(resultado.conversacion.mensajes.at(-2)?.texto).toBe("[CBU con algún número mal]");
   });
 
   it("si con el recibo vino la constancia, el CBU ya queda tomado", async () => {

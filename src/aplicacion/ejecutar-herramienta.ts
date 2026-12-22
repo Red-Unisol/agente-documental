@@ -94,7 +94,7 @@ async function revisarRecibo({ conversacion, configuracion, dependencias }: Cont
   actualizada = aplicada.conversacion;
 
   const chequeos = verificacion.chequeos.map((c) => `${c.ok ? "OK" : "FALLA"} ${c.nombre}: ${c.detalle}`);
-  const resultado = { decision: verificacion.decision, chequeos, motivos: verificacion.motivos, ...(revisados.length > 1 && { archivosRevisados: revisados.length }), ...efectoDe(verificacion.decision, aplicada.etapaMovida) };
+  const resultado = { decision: verificacion.decision, chequeos, motivos: verificacion.motivos, ...(revisados.length > 1 && { archivosRevisados: revisados.length }), ...efectoDe(verificacion.decision, aplicada.etapaMovida, actualizada.solicitud) };
   return { conversacion: actualizada, resultado };
 }
 
@@ -123,11 +123,11 @@ function resumenParaAuditoria({ lectura, liquidacion, conSegundaLectura }: Revis
   };
 }
 
-function efectoDe(decision: Verificacion["decision"], etapaMovida: boolean): Record<string, string> {
+function efectoDe(decision: Verificacion["decision"], etapaMovida: boolean, solicitud?: DatosParaLaSolicitud): Record<string, string> {
   switch (decision) {
     case "aceptar":
       return {
-        efecto: `El recibo quedó cargado${etapaMovida ? "" : " (la solicitud no estaba en la etapa de documentación y sigue donde estaba)"}. Para completar la solicitud faltan el CBU y el domicilio: acusá recibo («¡Recibido!») y pedile ahora la constancia de CBU (si no la tiene a mano, que escriba los 22 números del CBU). Todavía no digas que pasó a análisis.`,
+        efecto: `El recibo quedó cargado${etapaMovida ? "" : " (la solicitud no estaba en la etapa de documentación y sigue donde estaba)"}. Acusá recibo («¡Recibido!») y pedí lo que falta para completar la solicitud. Todavía no digas que pasó a análisis.\n${solicitud ? textoDeDatos(solicitud) : ""}`,
       };
     case "derivar":
       return { efecto: "La conversación ya fue derivada a un analista. Mandá un solo mensaje de cierre sin explicar el motivo interno." };

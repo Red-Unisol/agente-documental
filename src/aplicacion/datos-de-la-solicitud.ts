@@ -1,5 +1,5 @@
 import { type Conversacion, conEvento } from "../dominio/conversacion/conversacion.js";
-import { cbuEnTexto, type DatosParaLaSolicitud, datosFaltantes, textoDeDatos } from "../dominio/solicitud/datos.js";
+import { cbuEnTexto, cbusEnTexto, type DatosParaLaSolicitud, datosFaltantes, ocultarCbus, textoDeDatos } from "../dominio/solicitud/datos.js";
 import type { Dependencias } from "./dependencias.js";
 import type { ResultadoDeHerramienta } from "./ejecutar-herramienta.js";
 
@@ -8,7 +8,8 @@ import type { ResultadoDeHerramienta } from "./ejecutar-herramienta.js";
 export const ESPERA_DE_DATOS_MS = 2 * 60 * 60 * 1000;
 
 // Con todo lo que juntó (o porque se venció la espera): deja lista la solicitud y el chat pasa al vendedor.
-export async function completarDatos(conversacion: Conversacion, dependencias: Dependencias, motivo: "completos" | "vencido"): Promise<Conversacion> {
+// Si el chat ya lo tomó una persona ("persona"), sólo deja lista la solicitud: el chat no se pasa a nadie.
+export async function completarDatos(conversacion: Conversacion, dependencias: Dependencias, motivo: "completos" | "vencido" | "persona"): Promise<Conversacion> {
   const datos = conversacion.solicitud;
   if (!datos || conversacion.estado !== "juntando_datos") return conversacion;
   const recibo = conversacion.archivos.find((a) => a.id === datos.reciboArchivoId);
@@ -22,7 +23,7 @@ export async function completarDatos(conversacion: Conversacion, dependencias: D
       ...(datos.domicilio && { domicilio: { ...datos.domicilio, provincia: conversacion.ficha.provincia } }),
     });
   }
-  await dependencias.crm.pasarParaLaOferta(conversacion.chatId);
+  if (motivo !== "persona") await dependencias.crm.pasarParaLaOferta(conversacion.chatId);
   const evento = { at: dependencias.reloj.ahora(), tipo: "accion_crm" as const, detalle: { accion: "datos_para_la_solicitud", motivo, faltan: datosFaltantes(datos) } };
   return { ...conEvento(conversacion, evento), estado: "documentacion_cargada" };
 }
@@ -38,13 +39,21 @@ export async function conDatos(conversacion: Conversacion, datos: DatosParaLaSol
 }
 
 // El CBU escrito en el chat lo toma el sistema, no el modelo: un dígito mal copiado manda la plata a otra cuenta.
+// En el mensaje guardado el CBU se reemplaza por una marca: no viaja al modelo en los mensajes siguientes.
 export async function conCbuDelTexto(conversacion: Conversacion, texto: string, dependencias: Dependencias): Promise<Conversacion> {
   const datos = conversacion.solicitud;
-  if (conversacion.estado !== "juntando_datos" || !datos || datos.cbu) return conversacion;
+  if (conversacion.estado !== "juntando_datos" || !datos || cbusEnTexto(texto).length === 0) return conversacion;
+  const oculta = conUltimoMensaje(conversacion, ocultarCbus(texto));
   const cbu = cbuEnTexto(texto);
-  if (!cbu) return conversacion;
+  if (!cbu || datos.cbu) return oculta;
   const evento = { at: dependencias.reloj.ahora(), tipo: "accion_crm" as const, detalle: { accion: "cbu_escrito" } };
-  return (await conDatos(conEvento(conversacion, evento), { ...datos, cbu }, dependencias, "")).conversacion;
+  return (await conDatos(conEvento(oculta, evento), { ...datos, cbu }, dependencias, "")).conversacion;
+}
+
+function conUltimoMensaje(conversacion: Conversacion, texto: string): Conversacion {
+  const ultimo = conversacion.mensajes.at(-1);
+  if (!ultimo) return conversacion;
+  return { ...conversacion, mensajes: [...conversacion.mensajes.slice(0, -1), { ...ultimo, texto }] };
 }
 
 // Las conversaciones que esperan datos desde hace más de la espera.
