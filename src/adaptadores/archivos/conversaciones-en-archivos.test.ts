@@ -1,7 +1,7 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { conArchivo, conEvento, conMensaje, nuevaConversacion } from "../../dominio/conversacion/conversacion.js";
 import { ConversacionesEnArchivos } from "./conversaciones-en-archivos.js";
 
@@ -32,6 +32,17 @@ describe("ConversacionesEnArchivos", () => {
     const listadas = await new ConversacionesEnArchivos(carpeta).listar();
     expect(listadas.map((c) => c.id).sort()).toEqual(["chat1", "chat2"]);
     expect(listadas.find((c) => c.id === "chat1")?.solicitud).toEqual(solicitud);
+  });
+
+  it("un archivo roto no frena la lista ni deja temporales", async () => {
+    carpeta = await mkdtemp(join(tmpdir(), "conv-"));
+    await new ConversacionesEnArchivos(carpeta).guardar(nuevaConversacion("chat1", "chat1", ficha));
+    await writeFile(join(carpeta, "roto.json"), "{\"id\": ");
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect((await new ConversacionesEnArchivos(carpeta).listar()).map((c) => c.id)).toEqual(["chat1"]);
+    expect(error).toHaveBeenCalledTimes(1);
+    error.mockRestore();
+    expect((await readdir(carpeta)).filter((n) => n.endsWith(".tmp"))).toEqual([]);
   });
 
   it("sin carpeta todavía, no hay ninguna", async () => {

@@ -47,13 +47,39 @@ export function cbuEsValido(cbu: string): boolean {
   return verificador(cbu.slice(0, 7), PESOS_BLOQUE_1) === Number(cbu[7]) && verificador(cbu.slice(8, 21), PESOS_BLOQUE_2) === Number(cbu[21]);
 }
 
+export interface CbuEnTexto {
+  texto: string;
+  cbu: string;
+  valido: boolean;
+}
+
+// 22 dígitos seguidos, con espacios, puntos o guiones entre ellos; no puede seguir otro dígito pegado.
+const CANDIDATO_CBU = /\d(?:[\s.-]?\d){21}(?!\d)/y;
+
+// Los números de 22 dígitos que aparecen en un texto (posibles CBU), válidos o no. Arranca en cada número,
+// así un CBU seguido de otro número ("… 12345678") se encuentra igual.
+export function cbusEnTexto(texto: string): CbuEnTexto[] {
+  const encontrados: CbuEnTexto[] = [];
+  for (let i = 0; i < texto.length; i++) {
+    if (!/\d/.test(texto[i]!) || (i > 0 && /\d/.test(texto[i - 1]!))) continue;
+    CANDIDATO_CBU.lastIndex = i;
+    const coincidencia = CANDIDATO_CBU.exec(texto);
+    if (!coincidencia) continue;
+    const cbu = coincidencia[0].replace(/\D/g, "");
+    encontrados.push({ texto: coincidencia[0], cbu, valido: cbuEsValido(cbu) });
+    i = CANDIDATO_CBU.lastIndex - 1;
+  }
+  return encontrados;
+}
+
 // El primer CBU válido que aparezca en un texto, aunque venga con espacios o guiones entre los números.
 export function cbuEnTexto(texto: string): string | undefined {
-  for (const candidato of texto.match(/\d[\d\s.-]{20,40}\d/g) ?? []) {
-    const digitos = candidato.replace(/\D/g, "");
-    if (digitos.length === 22 && cbuEsValido(digitos)) return digitos;
-  }
-  return undefined;
+  return cbusEnTexto(texto).find((c) => c.valido)?.cbu;
+}
+
+// El texto sin los CBU: así no queda en el historial que va al modelo en cada mensaje.
+export function ocultarCbus(texto: string): string {
+  return cbusEnTexto(texto).reduce((parcial, c) => parcial.replace(c.texto, c.valido ? "[CBU recibido]" : "[CBU con algún número mal]"), texto);
 }
 
 // Lo que se le muestra al modelo: qué falta pedir, sin repetir el CBU.
