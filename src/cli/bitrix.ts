@@ -148,7 +148,7 @@ const comandos: Record<string, () => Promise<void>> = {
     const listaBlanca = leerListaBlanca(entornoBitrix.AGENTE_LISTA_BLANCA);
     console.log(`Modo ${entornoBitrix.AGENTE_MODO}${entornoBitrix.BITRIX24_USUARIO_AGENTE ? ` · usuario del agente ${entornoBitrix.BITRIX24_USUARIO_AGENTE}` : ""}${listaBlanca ? ` · lista blanca de ${listaBlanca.telefonos.size} teléfono(s)` : " · sin lista blanca"}`);
     console.log(`Embudo ${mapeo.embudo} (${entornoBitrix.AGENTE_EMBUDO})${nexo ? " · devuelve la gestión a Nexo al terminar" : " · deriva a usuarios fijos"}`);
-    console.log(`Crea la solicitud al aceptar el recibo: ${solicitudes ? entornoBitrix.SOLICITUDES_WEB_URL : "apagado"}`);
+    console.log(`Crea la solicitud con los datos que junta (el agente es el vendedor): ${solicitudes ? entornoBitrix.SOLICITUDES_WEB_URL : "apagado"}`);
     console.log(`Modo de prueba con negociaciones reales: ${entornoBitrix.AGENTE_CLAVE_DE_PRUEBAS ? "encendido" : "apagado"} (AGENTE_CLAVE_DE_PRUEBAS)`);
     const bot = new BotDeBitrix(
       {
@@ -162,11 +162,11 @@ const comandos: Record<string, () => Promise<void>> = {
       },
       { cliente, crm, fichas: new FichasDesdeBitrix(cliente, mapeo), sesiones: new SesionesDeBitrix(cliente, botId), copias, dependencias: armarDependencias(crm) },
     );
-    // Cada 10 minutos, los chats que esperan el CBU o el domicilio desde hace más de 2 horas pasan igual al vendedor.
+    // Cada 10 minutos, los chats que esperan el CBU o el domicilio: recordatorio a las 4 horas y solicitud a las 24.
     setInterval(() => {
-      bot.vencerDatosPendientes().then(
-        (pasados) => pasados.length && console.info(`Espera de datos vencida: ${pasados.length} chat(s) pasados al vendedor.`),
-        (error) => console.error(`Espera de datos: ${error instanceof Error ? error.message : String(error)}`),
+      bot.seguirDatosPendientes().then(
+        ({ recordados, vencidos }) => (recordados.length || vencidos.length) && console.info(`Datos pendientes: ${recordados.length} recordatorio(s), ${vencidos.length} solicitud(es) creadas con lo que había.`),
+        (error) => console.error(`Datos pendientes: ${error instanceof Error ? error.message : String(error)}`),
       );
     }, 10 * 60 * 1000);
     crearServidorDeEventos(bot, { volcarEventosEn: entornoBitrix.AGENTE_VOLCAR_EVENTOS }).listen(entornoBitrix.BITRIX24_PUERTO_EVENTOS, () => console.log(`Agente escuchando eventos de Bitrix en :${entornoBitrix.BITRIX24_PUERTO_EVENTOS}${RUTA_DE_EVENTOS}`));

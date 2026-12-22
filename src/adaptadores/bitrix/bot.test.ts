@@ -266,7 +266,7 @@ describe("una persona escribe en el chat del bot", () => {
           guardar: async (conversacion: Guardada) => { guardadas.push(conversacion); if (guardada) Object.assign(guardada, conversacion); },
         },
         crm: {
-          prepararSolicitud: async (negociacionId: string) => { llamadas.push(`preparar ${negociacionId}`); },
+          crearSolicitud: async (negociacionId: string) => { llamadas.push(`crear ${negociacionId}`); },
           pasarParaLaOferta: async (chatId: string) => { llamadas.push(`oferta ${chatId}`); },
         },
       },
@@ -280,7 +280,6 @@ describe("una persona escribe en el chat del bot", () => {
         pasarNegociacion: async (negociacionId: string, usuario: number) => { llamadas.push(`pasar ${negociacionId} ${usuario}`); responsable = usuario; },
         anotarQueNoSePudoRevisar: async (negociacionId: string) => { llamadas.push(`anotar ${negociacionId}`); },
         avisarQueLaTomoUnaPersona: async (chatId: string, negociacionId: string) => { llamadas.push(`nexo ${chatId} ${negociacionId}`); },
-        crearSolicitudPreparada: (negociacionId: string) => { llamadas.push(`crear ${negociacionId}`); },
       },
       sesiones: {
         chatsDeNegociacion: async () => ["55"],
@@ -316,7 +315,7 @@ describe("una persona escribe en el chat del bot", () => {
     };
     const { llamadas, guardadas, escribe } = conPersona({ guardada });
     await escribe(20);
-    expect(llamadas).toEqual(expect.arrayContaining(["preparar 903", "crear 903"]));
+    expect(llamadas).toContain("crear 903");
     expect(llamadas).not.toContain("oferta 55");
     expect(guardadas.at(-1)!.estado).toBe("derivada");
   });
@@ -410,18 +409,19 @@ describe("una persona escribe en el chat del bot", () => {
   });
 });
 
-// Tope de espera: los chats que esperan el CBU o el domicilio desde hace más de 2 horas pasan igual al vendedor.
-describe("espera de datos vencida", () => {
-  const ahora = new Date("2026-12-22T18:00:00Z");
-  const esperando = (id: string, desde: string, prueba = false) => ({
+// Datos pendientes: a las 4 horas (en horario) se le recuerda lo que falta, una vez; a las 24 se crea la solicitud
+// con lo que haya. El agente es el vendedor: el chat no pasa a nadie.
+describe("datos pendientes", () => {
+  const esperando = (id: string, desde: string, cambios: Record<string, unknown> = {}) => ({
     id, chatId: id, estado: "juntando_datos", mensajes: [], archivos: [{ id: "a1", nombre: "recibo.png", tipoMime: "image/png", bytes: new Uint8Array() }],
-    ficha: { negociacionId: `N${id}`, provincia: "Catamarca" }, solicitud: { reciboArchivoId: "a1", recibo: {}, desde },
-    auditoria: prueba ? [{ at: ahora, tipo: "modo_de_prueba", detalle: {} }] : [],
+    ficha: { negociacionId: `N${id}`, nombre: "Mariana Pérez", provincia: "Catamarca" }, solicitud: { reciboArchivoId: "a1", recibo: {}, desde, ...cambios },
+    auditoria: [] as unknown[],
   });
-  function conGuardadas(guardadas: ReturnType<typeof esperando>[], fallaEn?: string) {
+  function conGuardadas(ahora: Date, guardadas: ReturnType<typeof esperando>[], fallaEn?: string) {
     const llamadas: string[] = [];
     const porId = new Map(guardadas.map((g) => [g.id, g as Record<string, unknown>]));
     const colaboradores = {
+      cliente: { llamar: async (metodo: string, p: { DIALOG_ID?: string; MESSAGE?: string }) => { llamadas.push(`${metodo} ${p.DIALOG_ID} ${p.MESSAGE}`); } },
       dependencias: {
         reloj: { ahora: () => ahora },
         conversaciones: {
@@ -430,39 +430,47 @@ describe("espera de datos vencida", () => {
           guardar: async (c: { id: string; estado: string }) => { llamadas.push(`guardar ${c.id} ${c.estado}`); porId.set(c.id, c); },
         },
         crm: {
-          prepararSolicitud: async (negociacionId: string) => { if (negociacionId === fallaEn) throw new Error("Bitrix 503"); llamadas.push(`preparar ${negociacionId}`); },
+          crearSolicitud: async (negociacionId: string) => { if (negociacionId === fallaEn) throw new Error("Bitrix 503"); llamadas.push(`crear ${negociacionId}`); },
           pasarParaLaOferta: async (chatId: string) => { llamadas.push(`oferta ${chatId}`); },
         },
       },
       crm: {
         vincularChat: (chatId: string, negociacionId: string) => { llamadas.push(`vincular ${chatId} ${negociacionId}`); },
         completarTransferencia: async (chatId: string) => { llamadas.push(`pasar ${chatId}`); },
-        descartarTransferencia: (chatId: string) => { llamadas.push(`descartar ${chatId}`); },
       },
     };
     const instancia = new BotDeBitrix({ botId: 1, negociacionDePrueba: undefined, modo: "asignacion", usuarioAgente: 127363 }, colaboradores as never);
-    return { instancia, llamadas };
+    return { instancia, llamadas, porId };
   }
+  const tarde = new Date("2026-12-22T18:00:00Z"); // 15:00 en Argentina
 
-  it("pasa sólo los vencidos: deja lista la solicitud y completa el pase", async () => {
-    const { instancia, llamadas } = conGuardadas([esperando("1", "2026-12-22T15:59:00Z"), esperando("2", "2026-12-22T17:00:00Z")]);
-    expect(await instancia.vencerDatosPendientes()).toEqual(["1"]);
-    expect(llamadas).toEqual(["vincular 1 N1", "preparar N1", "oferta 1", "guardar 1 documentacion_cargada", "pasar 1"]);
+  it("a las 24 horas crea la solicitud con lo que haya y no pasa el chat", async () => {
+    const { instancia, llamadas } = conGuardadas(tarde, [esperando("1", "2026-12-21T17:59:00Z"), esperando("2", "2026-12-22T17:00:00Z")]);
+    expect(await instancia.seguirDatosPendientes()).toEqual({ recordados: [], vencidos: ["1"] });
+    expect(llamadas).toEqual(["vincular 1 N1", "crear N1", "guardar 1 documentacion_cargada"]);
   });
 
-  it("en una conversación de prueba no pasa el chat", async () => {
-    const { instancia, llamadas } = conGuardadas([esperando("1", "2026-12-22T15:00:00Z", true)]);
-    await instancia.vencerDatosPendientes();
-    expect(llamadas).toContain("descartar 1");
-    expect(llamadas).not.toContain("pasar 1");
+  it("a las 4 horas le recuerda lo que falta, una sola vez", async () => {
+    const { instancia, llamadas, porId } = conGuardadas(tarde, [esperando("1", "2026-12-22T13:59:00Z", { cbu: "2850590940090418135201" })]);
+    expect(await instancia.seguirDatosPendientes()).toEqual({ recordados: ["1"], vencidos: [] });
+    expect(llamadas[0]).toBe("imbot.message.add chat1 Hola Mariana, tenés una solicitud en curso con Red Unisol. Para poder avanzar necesitamos tu domicilio: calle, número y localidad. Podés mandarlo por este chat.");
+    expect((porId.get("1") as { solicitud: { recordatorio?: string } }).solicitud.recordatorio).toBe(tarde.toISOString());
+    expect(await instancia.seguirDatosPendientes()).toEqual({ recordados: [], vencidos: [] });
+  });
+
+  it("de noche no escribe: espera al horario", async () => {
+    const noche = new Date("2026-12-23T02:00:00Z"); // 23:00 en Argentina
+    const { instancia, llamadas } = conGuardadas(noche, [esperando("1", "2026-12-22T20:00:00Z")]);
+    expect(await instancia.seguirDatosPendientes()).toEqual({ recordados: [], vencidos: [] });
+    expect(llamadas).toEqual([]);
   });
 
   it("un chat que falla no frena a los demás", async () => {
-    const { instancia, llamadas } = conGuardadas([esperando("1", "2026-12-22T15:00:00Z"), esperando("2", "2026-12-22T15:00:00Z")], "N1");
+    const { instancia, llamadas } = conGuardadas(tarde, [esperando("1", "2026-12-20T15:00:00Z"), esperando("2", "2026-12-20T15:00:00Z")], "N1");
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    expect(await instancia.vencerDatosPendientes()).toEqual(["2"]);
-    expect(error).toHaveBeenCalledWith(expect.stringContaining("No se pudo pasar el chat 1"));
+    expect((await instancia.seguirDatosPendientes()).vencidos).toEqual(["2"]);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("Seguimiento de datos del chat 1"));
     error.mockRestore();
-    expect(llamadas).toContain("pasar 2");
+    expect(llamadas).toContain("crear N2");
   });
 });

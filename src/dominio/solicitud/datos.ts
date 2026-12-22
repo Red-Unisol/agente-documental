@@ -23,8 +23,10 @@ export interface DatosParaLaSolicitud {
   // Sólo si el CBU salió de una constancia: va adjunta a la solicitud.
   constanciaArchivoId?: string;
   domicilio?: Domicilio;
-  // Desde cuándo se esperan los datos (ISO), para el tope de espera.
+  // Desde cuándo se esperan los datos (ISO), para el recordatorio y el tope de espera.
   desde: string;
+  // Cuándo se le recordó lo que faltaba (ISO); se recuerda una sola vez.
+  recordatorio?: string;
 }
 
 export type DatoFaltante = "cbu" | "domicilio";
@@ -90,4 +92,10 @@ export function textoDeDatos(datos: DatosParaLaSolicitud): string {
     `Domicilio: ${datos.domicilio ? "ya está" : "FALTA (calle, número y localidad)"}`,
     faltan.length ? `Pedí ahora: ${faltan[0] === "cbu" ? "la constancia de CBU (o, si no la tiene a mano, que escriba los 22 números del CBU)" : "el domicilio: calle, número y localidad"}. Una cosa por vez.` : "Ya están todos los datos.",
   ].join("\n");
+}
+
+// El mensaje que se le manda a las 4 horas si todavía falta algo.
+export function textoDeRecordatorio(nombre: string, datos: DatosParaLaSolicitud): string {
+  const faltan = datosFaltantes(datos).map((dato) => (dato === "cbu" ? "la constancia de tu CBU (o los 22 números del CBU)" : "tu domicilio: calle, número y localidad"));
+  return `Hola ${nombre.split(" ")[0] || ""}, tenés una solicitud en curso con Red Unisol. Para poder avanzar necesitamos ${faltan.join(" y ")}. Podés mandarlo por este chat.`.replace("Hola ,", "Hola,");
 }

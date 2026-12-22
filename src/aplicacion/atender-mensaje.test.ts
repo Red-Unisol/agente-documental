@@ -297,7 +297,7 @@ describe("datos para la solicitud, después del recibo", () => {
     { tipo: "texto", texto: "¡Recibido! Ahora mandame la constancia de CBU." },
   ];
 
-  it("lee el CBU de la constancia, guarda el domicilio y recién ahí deja lista la solicitud y pasa el chat", async () => {
+  it("lee el CBU de la constancia, guarda el domicilio y recién ahí crea la solicitud, sin pasar el chat", async () => {
     const { crm, dependencias } = await armar([
       ...conRecibo(),
       { tipo: "llamadas", llamadas: [{ id: "3", nombre: "cargar_escenario", argumentos: { clave: "E21" } }] },
@@ -317,9 +317,10 @@ describe("datos para la solicitud, después del recibo", () => {
     const final = await atenderMensaje({ conversacionId: "c1", texto: "San Martín 123, Valle Viejo" }, dependencias);
     expect(final.conversacion.estado).toBe("documentacion_cargada");
     expect(crm.acciones.slice(-2)).toEqual([
-      { tipo: "solicitud_preparada", negociacionId: "N-1", recibo: "recibo.png", cbu: true, constancia: true, domicilio: true },
-      { tipo: "para_la_oferta", chatId: "chat-1" },
+      { tipo: "etapa", negociacionId: "N-1", etapa: "DOCU_RECIBIDA" },
+      { tipo: "solicitud_creada", negociacionId: "N-1", recibo: "recibo.png", cbu: true, constancia: true, domicilio: true },
     ]);
+    expect(crm.acciones.some((a) => a.tipo === "para_la_oferta")).toBe(false);
   });
 
   it("el CBU escrito lo toma el sistema y no lo deja en lo que responde el agente", async () => {
@@ -368,7 +369,16 @@ describe("datos para la solicitud, después del recibo", () => {
     expect(resultado.conversacion.estado).toBe("activa");
   });
 
-  it("vencida la espera, completa con lo que haya y pasa el chat", async () => {
+  it("una conversación de prueba no crea la solicitud", async () => {
+    const { crm, dependencias } = await armar(conRecibo());
+    const prueba = await atenderMensaje({ conversacionId: "c1", texto: "", archivos: [archivo] }, dependencias);
+    const marcada = { ...prueba.conversacion, auditoria: [...prueba.conversacion.auditoria, { at: new Date(), tipo: "modo_de_prueba" as const, detalle: {} }] };
+    const completada = await completarDatos(marcada, dependencias, "vencido");
+    expect(completada.estado).toBe("documentacion_cargada");
+    expect(crm.acciones.some((a) => a.tipo === "solicitud_creada")).toBe(false);
+  });
+
+  it("vencida la espera, crea la solicitud con lo que haya", async () => {
     const { crm, dependencias } = await armar(conRecibo());
     const conRecibo1 = await atenderMensaje({ conversacionId: "c1", texto: "", archivos: [archivo] }, dependencias);
     const ahora = new Date(new Date(conRecibo1.conversacion.solicitud!.desde).getTime() + ESPERA_DE_DATOS_MS);
@@ -377,8 +387,8 @@ describe("datos para la solicitud, después del recibo", () => {
     const completada = await completarDatos(conRecibo1.conversacion, dependencias, "vencido");
     expect(completada.estado).toBe("documentacion_cargada");
     expect(crm.acciones.slice(-2)).toEqual([
-      { tipo: "solicitud_preparada", negociacionId: "N-1", recibo: "recibo.png", cbu: false, constancia: false, domicilio: false },
-      { tipo: "para_la_oferta", chatId: "chat-1" },
+      { tipo: "etapa", negociacionId: "N-1", etapa: "DOCU_RECIBIDA" },
+      { tipo: "solicitud_creada", negociacionId: "N-1", recibo: "recibo.png", cbu: false, constancia: false, domicilio: false },
     ]);
     expect(completada.auditoria.at(-1)?.detalle).toEqual({ accion: "datos_para_la_solicitud", motivo: "vencido", faltan: ["cbu", "domicilio"] });
   });

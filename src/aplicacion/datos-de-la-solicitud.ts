@@ -1,21 +1,23 @@
 import { type Conversacion, conEvento } from "../dominio/conversacion/conversacion.js";
+import { esDePrueba } from "../dominio/conversacion/nota-de-prueba.js";
 import { cbuEnTexto, cbusEnTexto, type DatosParaLaSolicitud, datosFaltantes, ocultarCbus, textoDeDatos } from "../dominio/solicitud/datos.js";
 import type { Dependencias } from "./dependencias.js";
 import type { ResultadoDeHerramienta } from "./ejecutar-herramienta.js";
 
-// Cuánto espera el agente el CBU y el domicilio antes de pasar el chat igual, con lo que tenga: el chat
-// nunca queda con el bot sin nadie que lo siga.
-export const ESPERA_DE_DATOS_MS = 2 * 60 * 60 * 1000;
+// El agente es el vendedor: no pasa el chat a nadie. Si faltan datos, a las 4 horas le recuerda lo que falta
+// (sólo en horario de 9 a 21) y, si a las 24 horas sigue faltando, crea la solicitud con lo que tenga.
+export const RECORDATORIO_DE_DATOS_MS = 4 * 60 * 60 * 1000;
+export const ESPERA_DE_DATOS_MS = 24 * 60 * 60 * 1000;
 
-// Con todo lo que juntó (o porque se venció la espera): deja lista la solicitud y el chat pasa al vendedor.
-// Si el chat ya lo tomó una persona ("persona"), sólo deja lista la solicitud: el chat no se pasa a nadie.
+// Con todo lo que juntó, porque se venció la espera o porque una persona tomó el chat: crea la solicitud.
+// Una conversación de prueba no crea solicitudes.
 export async function completarDatos(conversacion: Conversacion, dependencias: Dependencias, motivo: "completos" | "vencido" | "persona"): Promise<Conversacion> {
   const datos = conversacion.solicitud;
   if (!datos || conversacion.estado !== "juntando_datos") return conversacion;
   const recibo = conversacion.archivos.find((a) => a.id === datos.reciboArchivoId);
   const constancia = datos.constanciaArchivoId ? conversacion.archivos.find((a) => a.id === datos.constanciaArchivoId) : undefined;
-  if (recibo) {
-    await dependencias.crm.prepararSolicitud(conversacion.ficha.negociacionId, {
+  if (recibo && !esDePrueba(conversacion)) {
+    await dependencias.crm.crearSolicitud(conversacion.ficha.negociacionId, {
       recibo,
       datos: datos.recibo,
       ...(datos.cbu && { cbu: datos.cbu }),
@@ -23,7 +25,6 @@ export async function completarDatos(conversacion: Conversacion, dependencias: D
       ...(datos.domicilio && { domicilio: { ...datos.domicilio, provincia: conversacion.ficha.provincia } }),
     });
   }
-  if (motivo !== "persona") await dependencias.crm.pasarParaLaOferta(conversacion.chatId);
   const evento = { at: dependencias.reloj.ahora(), tipo: "accion_crm" as const, detalle: { accion: "datos_para_la_solicitud", motivo, faltan: datosFaltantes(datos) } };
   return { ...conEvento(conversacion, evento), estado: "documentacion_cargada" };
 }
@@ -34,7 +35,7 @@ export async function conDatos(conversacion: Conversacion, datos: DatosParaLaSol
   if (datosFaltantes(datos).length) return { conversacion: actualizada, resultado: { ok: true, nota, efecto: textoDeDatos(datos) } };
   return {
     conversacion: await completarDatos(actualizada, dependencias, "completos"),
-    resultado: { ok: true, nota, efecto: "Ya están todos los datos: la solicitud quedó cargada y pasa a análisis. Agradecele y avisale que lo va a contactar una persona de Red Unisol, sin prometer plazos." },
+    resultado: { ok: true, nota, efecto: "Ya están todos los datos: la solicitud quedó cargada y pasa a análisis. Agradecele y avisale que el equipo de Red Unisol la va a revisar y le va a avisar por este chat cómo sigue, sin prometer plazos." },
   };
 }
 
@@ -60,4 +61,18 @@ function conUltimoMensaje(conversacion: Conversacion, texto: string): Conversaci
 export function datosVencidos(conversacion: Conversacion, ahora: Date): boolean {
   if (conversacion.estado !== "juntando_datos" || !conversacion.solicitud) return false;
   return ahora.getTime() - new Date(conversacion.solicitud.desde).getTime() >= ESPERA_DE_DATOS_MS;
+}
+
+// Las que esperan datos desde hace 4 horas, sin recordatorio todavía, y es horario de escribirle (9 a 21, Argentina).
+export function tocaRecordatorio(conversacion: Conversacion, ahora: Date): boolean {
+  if (conversacion.estado !== "juntando_datos" || !conversacion.solicitud || conversacion.solicitud.recordatorio) return false;
+  const hora = (ahora.getUTCHours() + 21) % 24;
+  return ahora.getTime() - new Date(conversacion.solicitud.desde).getTime() >= RECORDATORIO_DE_DATOS_MS && hora >= 9 && hora < 21;
+}
+
+// El recordatorio queda en la conversación como un mensaje del agente.
+export function conRecordatorio(conversacion: Conversacion, texto: string, at: Date): Conversacion {
+  if (!conversacion.solicitud) return conversacion;
+  const conMensaje = { ...conversacion, mensajes: [...conversacion.mensajes, { direccion: "saliente" as const, texto, at }] };
+  return conEvento({ ...conMensaje, solicitud: { ...conversacion.solicitud, recordatorio: at.toISOString() } }, { at, tipo: "accion_crm", detalle: { accion: "recordatorio_de_datos", faltan: datosFaltantes(conversacion.solicitud) } });
 }

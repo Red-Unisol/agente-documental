@@ -25,8 +25,8 @@ export interface ClienteCrm {
   // El recibo quedó cargado: donde reparte Nexo (VENTAS), la gestión vuelve a un vendedor para la oferta.
   // Donde no (embudo de prueba), no hace nada: el chat sigue con el agente.
   pasarParaLaOferta(chatId: string): Promise<void>;
-  // Deja lista la solicitud con todo lo que juntó el agente; se crea cuando el chat pasa (al final del turno).
-  prepararSolicitud(negociacionId: string, pedido: PedidoDelAgente): Promise<void>;
+  // Crea la solicitud con todo lo que juntó el agente, sin esperarla: nunca falla hacia afuera.
+  crearSolicitud(negociacionId: string, pedido: PedidoDelAgente): Promise<void>;
   // Lo que la negociación tiene cargado hoy y el socio puede saber (etapa, línea, créditos activos, oferta...)
   // y si corresponde pedirle el recibo. Se lee en cada mensaje: si alguien cambia la negociación en el CRM,
   // el agente lo ve en el siguiente.

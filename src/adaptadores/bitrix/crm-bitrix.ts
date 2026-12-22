@@ -25,7 +25,6 @@ export class CrmBitrix implements ClienteCrm {
   private readonly negociacionPorChat = new Map<string, string>();
   private readonly transferenciasPendientes = new Map<string, Pase>();
   // El recibo que el agente aceptó, por negociación, hasta crear la solicitud.
-  private readonly recibosAceptados = new Map<string, PedidoDelAgente>();
   private readonly comentarioDeConversacion = new Map<string, number>();
   // Las definiciones de campos y las etapas del embudo no cambian mientras el proceso corre.
   private definiciones: Promise<DefinicionesDeCampos> | undefined;
@@ -78,9 +77,9 @@ export class CrmBitrix implements ClienteCrm {
     });
   }
 
-  // La solicitud se crea recién cuando el chat pasa (completarTransferencia), con todo lo que juntó el agente.
-  async prepararSolicitud(negociacionId: string, pedido: PedidoDelAgente): Promise<void> {
-    if (this.solicitudes) this.recibosAceptados.set(negociacionId, pedido);
+  // El agente es el vendedor: la solicitud se crea en cuanto tiene los datos, sin esperarla ni pasar el chat.
+  async crearSolicitud(negociacionId: string, pedido: PedidoDelAgente): Promise<void> {
+    if (this.solicitudes) void this.enviarSolicitud(negociacionId, pedido);
   }
 
   // El agente mueve la negociación sólo entre sus etapas de documentación. Si está en cualquier otra
@@ -147,30 +146,17 @@ export class CrmBitrix implements ClienteCrm {
   // prueba sigue con el agente para poder arrancar otra prueba en el mismo chat.
   descartarTransferencia(chatId: string): void {
     this.transferenciasPendientes.delete(chatId);
-    this.recibosAceptados.delete(this.negociacionPorChat.get(chatId) ?? "");
   }
 
-  // Primero el chat pasa al vendedor, como siempre. La solicitud se crea después y sin esperarla: si tarda o
-  // falla, ni el socio ni el vendedor lo notan.
+  // Al final del turno, si hubo una derivación, el chat pasa a quien corresponda.
   async completarTransferencia(chatId: string): Promise<void> {
-    try {
-      await this.pasarElChat(chatId);
-    } finally {
-      void this.crearSolicitud(this.negociacionPorChat.get(chatId) ?? "");
-    }
-  }
-
-  // Cuando una persona tomó el chat antes de que el agente juntara todo: la solicitud sale igual, sin pasar el chat.
-  crearSolicitudPreparada(negociacionId: string): void {
-    void this.crearSolicitud(negociacionId);
+    await this.pasarElChat(chatId);
   }
 
   // Nunca falla hacia afuera: queda en el log, sin datos de la persona.
-  private async crearSolicitud(negociacionId: string): Promise<void> {
-    const aceptado = this.recibosAceptados.get(negociacionId);
-    if (!aceptado || !this.solicitudes) return;
-    const { recibo, datos: { bruto, cuil, apellido, nombres }, cbu, constancia, domicilio } = aceptado;
-    this.recibosAceptados.delete(negociacionId);
+  private async enviarSolicitud(negociacionId: string, pedido: PedidoDelAgente): Promise<void> {
+    if (!this.solicitudes) return;
+    const { recibo, datos: { bruto, cuil, apellido, nombres }, cbu, constancia, domicilio } = pedido;
     try {
       const negociacion = await this.cliente.llamar<Record<string, unknown>>("crm.deal.get", { id: negociacionId });
       const contacto = Number(negociacion.CONTACT_ID)

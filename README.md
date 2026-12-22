@@ -29,8 +29,9 @@ No aprueba créditos, no negocia montos ni cuotas, no toca Kestra ni el sistema 
    algo, a FALTA DOCUMENTACION; si no puede decidir, deriva a un operador con el motivo. Sólo mueve
    la etapa cuando la negociación está en una de sus etapas de documentación: nunca la adelanta
    desde una anterior, ni la hace retroceder desde una posterior, ni reabre una cerrada.
-5. Con el recibo aceptado, pide la constancia de CBU (o que escriba el CBU) y el domicilio. Con todo,
-   o a las 2 horas con lo que haya, el chat pasa al vendedor y la solicitud se crea con esos datos.
+5. Con el recibo aceptado, pide la constancia de CBU (o que escriba el CBU) y el domicilio, y crea la
+   solicitud: el agente es el vendedor y no pasa el chat. Si falta algo, a las 4 horas le recuerda lo que
+   falta y a las 24 crea la solicitud con lo que haya.
 
 Lo que el agente dice y decide (bloques del prompt, 21 escenarios, reglas de verificación) vive en
 `src/aplicacion/configuracion-inicial.ts`, y cada escenario tiene conversaciones de prueba en

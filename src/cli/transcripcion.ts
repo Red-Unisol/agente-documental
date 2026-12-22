@@ -95,8 +95,8 @@ function lineaDeAccion(accion: AccionSimulada): string {
       return `- Chat transferido a ${accion.destino}: ${accion.motivo}`;
     case "para_la_oferta":
       return "- Chat para un vendedor, para la oferta (en VENTAS lo reparte Nexo)";
-    case "solicitud_preparada":
-      return `- Solicitud lista para la negociación ${accion.negociacionId} (CBU: ${accion.cbu ? "sí" : "no"}, constancia: ${accion.constancia ? "sí" : "no"}, domicilio: ${accion.domicilio ? "sí" : "no"})`;
+    case "solicitud_creada":
+      return `- Solicitud creada para la negociación ${accion.negociacionId} (CBU: ${accion.cbu ? "sí" : "no"}, constancia: ${accion.constancia ? "sí" : "no"}, domicilio: ${accion.domicilio ? "sí" : "no"})`;
   }
 }
 
