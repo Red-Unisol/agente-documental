@@ -55,3 +55,13 @@ export function documentosLeidos(liquidacion: { cuil: string | undefined; dni: s
     return [];
   });
 }
+
+// El CUIL del titular que trae la liquidación (en el campo del CUIL o en el del DNI), sólo si su
+// dígito verificador es correcto: un número mal leído no puede ir a la solicitud.
+export function cuilDeLiquidacion(liquidacion: { cuil: string | undefined; dni: string | undefined }): string | undefined {
+  for (const texto of [liquidacion.cuil, liquidacion.dni]) {
+    const digitos = soloDigitos(texto ?? "");
+    if (digitos.length >= 10 && digitos.length <= 11 && cuilEsValido(digitos)) return normalizarCuil(digitos);
+  }
+  return undefined;
+}

@@ -85,15 +85,16 @@ function chequearPertinencia(lectura: LecturaDeDocumento, liquidacion: Liquidaci
 }
 
 // El recibo es de la persona si alguno de los números que trae (el CUIL o el DNI impreso) es el de la
-// ficha. Si no coincide ninguno, hay que distinguir a otra persona de una mala lectura: un CUIL con
-// dígito verificador correcto es de otra persona; un número que no se puede validar y difiere en
-// uno o dos dígitos del de la ficha es una foto que no se lee bien, y se pide de nuevo.
+// ficha. Si no coincide ninguno, hay que distinguir otra persona de una mala lectura: un CUIL con
+// dígito verificador correcto vale, y la solicitud se hace con el del recibo (la ficha lo trae como lo
+// escribió la persona; la identidad se valida después, en la firma); un número que no se puede validar
+// y difiere en uno o dos dígitos del de la ficha es una foto que no se lee bien, y se pide de nuevo.
 function chequearIdentidad({ liquidacion, ficha }: Contexto): Chequeo {
   const chequeo = (ok: boolean, detalle: string, siFalla: Chequeo["siFalla"]): Chequeo => ({ nombre: "identidad", ok, detalle, siFalla });
   if (!ficha.dni) return chequeo(false, "La ficha no tiene DNI ni CUIL para comparar con el recibo", "derivar");
   const leidos = documentosLeidos(liquidacion);
   if (leidos.some((leido) => mismoDocumento(leido.numero, ficha.dni))) return chequeo(true, "El documento del recibo corresponde al de la ficha", "derivar");
-  if (leidos.some((leido) => leido.tipo === "cuil_valido")) return chequeo(false, "El CUIL del recibo no corresponde al documento de la ficha", "derivar");
+  if (leidos.some((leido) => leido.tipo === "cuil_valido")) return chequeo(true, "El CUIL del recibo no es el de la ficha: se usa el del recibo", "derivar");
   if (leidos.some((leido) => casiElMismoDocumento(leido.numero, ficha.dni))) return chequeo(false, "El número de documento del recibo no se lee bien", "pedir_de_nuevo");
   if (leidos.some((leido) => leido.tipo === "dni")) return chequeo(false, "El DNI del recibo no corresponde al de la ficha", "derivar");
   if (leidos.length > 0) return chequeo(false, "El CUIL del recibo no se leyó completo", "pedir_de_nuevo");

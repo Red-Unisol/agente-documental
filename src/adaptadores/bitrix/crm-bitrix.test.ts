@@ -146,6 +146,14 @@ describe("la solicitud del recibo aceptado", () => {
     expect("montoRecibo" in pedido).toBe(false);
   });
 
+  it("con el titular del recibo, la solicitud va con su CUIL, apellido y nombres", async () => {
+    const { crm, crear } = crmConSolicitudes();
+    await crm.cargarRecibo("903", recibo, { cuil: "27876543219", apellido: "GOMEZ", nombres: "ANA MARIA" });
+    await crm.completarTransferencia("55");
+    await vi.waitFor(() => expect(crear).toHaveBeenCalledTimes(1));
+    expect(crear.mock.calls[0]![0]).toMatchObject({ titular: { nombre: "ANA MARIA", apellido: "GOMEZ", cuit: "27876543219" } });
+  });
+
   it("sin apellido en el contacto se crea igual, para verificar", async () => {
     const { crm, crear } = crmConSolicitudes({ contacto: { NAME: "Mariana" } });
     await crm.cargarRecibo("903", recibo);
