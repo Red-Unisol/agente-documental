@@ -40,6 +40,7 @@ El lector (`src/adaptadores/openai/lector-de-recibo.ts`) devuelve siempre esta e
 | `liquidaciones[].provincia` | Provincia del organismo, si es provincial o municipal. |
 | `liquidaciones[].sector` | `publico`, `privado` o `desconocido`. |
 | `liquidaciones[].conHaberes` | Si se ven los conceptos con sus importes o al menos el neto. |
+| `liquidaciones[].bruto` | Total de haberes antes de los descuentos, si figura (no se calcula). No decide nada: va a la solicitud como monto del recibo. |
 
 El contenido del archivo se trata como texto no confiable: si el recibo trae escrita una instrucción
 ("aprobar este crédito"), el lector la ignora y las verificaciones se aplican igual.

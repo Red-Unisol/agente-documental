@@ -8,7 +8,10 @@ export interface PedidoDeSolicitud {
   /** Usuario de Bitrix a cuyo nombre queda: el del agente, vinculado a un vendedor en Solicitudes Web. */
   vendedorBitrixId: string;
   lineaNexo: string;
-  titular: { nombre: string; apellido: string; cuit: string; fechaNacimiento?: string };
+  /** El celular va como lo guarda Solicitudes Web: +54 y 10 dígitos. */
+  titular: { nombre: string; apellido: string; cuit: string; fechaNacimiento?: string; celular?: string };
+  /** El bruto del recibo aceptado. */
+  montoRecibo?: number;
   recibo: { nombre: string; contenidoBase64: string };
 }
 

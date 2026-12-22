@@ -66,7 +66,7 @@ async function revisarRecibo({ conversacion, configuracion, dependencias }: Cont
   }
 
   const ahora = dependencias.reloj.ahora();
-  const revisados: { archivo: Archivo; verificacion: Verificacion }[] = [];
+  const revisados: { archivo: Archivo; verificacion: Verificacion; bruto: number | undefined }[] = [];
   let actualizada = conversacion;
   for (const archivo of pendientes) {
     const revision = await revisarArchivo(archivo, { lector: dependencias.lector, lectorDeRespaldo: dependencias.lectorDeRespaldo, ficha: conversacion.ficha, reglas: configuracion.reglas, hoy: ahora });
@@ -74,14 +74,14 @@ async function revisarRecibo({ conversacion, configuracion, dependencias }: Cont
     for (const uso of revision.usos) actualizada = conEvento(actualizada, { at: ahora, tipo: "uso_de_modelo", detalle: { proposito: "lectura", ...uso } });
     actualizada = conEvento(actualizada, { at: ahora, tipo: "lectura_de_recibo", detalle: { archivo: archivo.nombre, ...resumenParaAuditoria(revision) } });
     actualizada = conEvento(actualizada, { at: ahora, tipo: "verificacion", detalle: { archivoId: archivo.id, decision: verificacion.decision, motivos: verificacion.motivos, chequeos: verificacion.chequeos } });
-    revisados.push({ archivo, verificacion });
+    revisados.push({ archivo, verificacion, bruto: revision.liquidacion?.bruto });
     if (verificacion.decision === "aceptar") break;
   }
 
   const decisivo = verificacionQueDecide(revisados);
   if (!decisivo) return { conversacion: actualizada, resultado: { error: "No se pudo revisar ningún archivo." } };
-  const { archivo, verificacion } = decisivo;
-  const aplicada = await aplicarDecision({ ...actualizada, ultimaVerificacion: verificacion }, archivo, dependencias);
+  const { archivo, verificacion, bruto } = decisivo;
+  const aplicada = await aplicarDecision({ ...actualizada, ultimaVerificacion: verificacion }, archivo, dependencias, bruto);
   actualizada = aplicada.conversacion;
 
   const chequeos = verificacion.chequeos.map((c) => `${c.ok ? "OK" : "FALLA"} ${c.nombre}: ${c.detalle}`);
@@ -109,6 +109,7 @@ function resumenParaAuditoria({ lectura, liquidacion, conSegundaLectura }: Revis
     conHaberes: liquidacion?.conHaberes ?? false,
     cuil: liquidacion?.cuil ? "leído" : "ausente",
     dni: liquidacion?.dni ? "leído" : "ausente",
+    bruto: liquidacion?.bruto !== undefined ? "leído" : "ausente",
   };
 }
 
@@ -125,14 +126,14 @@ function efectoDe(decision: Verificacion["decision"], etapaMovida: boolean): Rec
   }
 }
 
-async function aplicarDecision(conversacion: Conversacion, archivo: Archivo, dependencias: Dependencias): Promise<{ conversacion: Conversacion; etapaMovida: boolean }> {
+async function aplicarDecision(conversacion: Conversacion, archivo: Archivo, dependencias: Dependencias, bruto?: number): Promise<{ conversacion: Conversacion; etapaMovida: boolean }> {
   const verificacion = conversacion.ultimaVerificacion;
   if (!verificacion) return { conversacion, etapaMovida: false };
   const { negociacionId } = conversacion.ficha;
   const at = dependencias.reloj.ahora();
 
   if (verificacion.decision === "aceptar") {
-    await dependencias.crm.cargarRecibo(negociacionId, archivo);
+    await dependencias.crm.cargarRecibo(negociacionId, archivo, bruto !== undefined ? { bruto } : {});
     const etapaMovida = await dependencias.crm.moverEtapa(negociacionId, "DOCU_RECIBIDA", `Recibo verificado y guardado (${archivo.nombre}).`);
     // Aunque la etapa no se haya movido (la negociación estaba en otra), el recibo está: sigue un vendedor.
     await dependencias.crm.pasarParaLaOferta(conversacion.chatId);

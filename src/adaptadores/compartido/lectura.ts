@@ -16,6 +16,7 @@ export const INSTRUCCIONES_DE_LECTURA = [
   "dni: el número de documento del empleado si está impreso en la liquidación. No lo tomes de otro documento del archivo ni lo deduzcas del CUIL.",
   "sector: publico si paga un organismo estatal (gobierno, ministerio, municipalidad, policía, hospital público, universidad nacional, caja de jubilaciones, poder judicial); privado si es una empresa; desconocido si no se puede inferir.",
   "conHaberes: true si de esa liquidación se ven los conceptos de haberes y descuentos con sus importes, o al menos los totales y el neto a cobrar. false si el archivo está cortado y esa parte no aparece.",
+  "bruto: el total de haberes de esa liquidación antes de los descuentos («Total haberes», «Total bruto», «Total remuneraciones», «Total de haberes»), en pesos, como número con punto decimal y sin separador de miles (por ejemplo 1234567.89). No es el neto a cobrar ni el total de descuentos, y no lo calcules sumando conceptos: si no figura un total de haberes, null.",
   "provincia: la provincia argentina del organismo que paga, si es provincial o municipal y figura o se infiere con certeza. Para un organismo nacional o si hay duda, null.",
 ].join("\n");
 
@@ -27,6 +28,7 @@ const esquemaDeLiquidacion = z.object({
   provincia: z.string().nullable(),
   sector: z.enum(["publico", "privado", "desconocido"]),
   conHaberes: z.boolean(),
+  bruto: z.number().nonnegative().nullable(),
 });
 
 export const esquemaDeLectura = z.object({
@@ -54,6 +56,7 @@ export function aLectura(json: string): LecturaDeDocumento {
       provincia: liquidacion.provincia ?? undefined,
       sector: liquidacion.sector,
       conHaberes: liquidacion.conHaberes,
+      ...(liquidacion.bruto !== null && liquidacion.bruto > 0 && { bruto: liquidacion.bruto }),
     })),
   };
 }

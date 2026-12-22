@@ -212,13 +212,13 @@ describe("atenderMensaje", () => {
       { tipo: "texto", texto: "Quedó cargado." },
     ]);
     const leidos: string[] = [];
-    dependencias.lector = { leer: async (a) => { leidos.push(a.nombre); return { lectura: a.nombre === "dni.png" ? dniSuelto : reciboCorrecto, uso: usoVacio("guionado") }; } };
+    dependencias.lector = { leer: async (a) => { leidos.push(a.nombre); return { lectura: a.nombre === "dni.png" ? dniSuelto : recibo({ bruto: 850000 }), uso: usoVacio("guionado") }; } };
     const archivos = [{ ...archivo, id: "a1", nombre: "dni.png" }, { ...archivo, id: "a2", nombre: "recibo.pdf" }];
     const resultado = await atenderMensaje({ conversacionId: "c1", texto: "van los dos", archivos }, dependencias);
 
     expect(leidos).toEqual(["dni.png", "recibo.pdf"]);
     expect(resultado.conversacion.estado).toBe("documentacion_cargada");
-    expect(crm.acciones[0]).toEqual({ tipo: "recibo_cargado", negociacionId: "N-1", archivo: "recibo.pdf" });
+    expect(crm.acciones[0]).toEqual({ tipo: "recibo_cargado", negociacionId: "N-1", archivo: "recibo.pdf", bruto: 850000 });
   });
 
   it("si primero mandó el DNI y después el recibo, el segundo archivo se revisa solo", async () => {
