@@ -59,6 +59,9 @@ export class BotDeBitrix {
   // no es del agente se descarta sin consultar sus chats: en VENTAS cambian muchas. Tras un reinicio el conjunto
   // empieza vacío; si al agente le sacan una negociación antes del siguiente mensaje, ese mensaje cede el chat.
   private readonly negociacionesDelBot = new Set<string>();
+  // Por chat, el último mensaje de la persona que el agente contestó al tomar el chat (contestarSiEspera). Si la
+  // persona escribió justo mientras el bot entraba, el evento de ese mensaje llega después y se descarta: ya se contestó.
+  private readonly contestadoAlTomar = new Map<string, number>();
 
   constructor(
     private readonly opciones: OpcionesDelBot,
@@ -74,7 +77,10 @@ export class BotDeBitrix {
         return "tokens de instalación guardados";
       case "ONIMBOTMESSAGEADD": {
         const parametros = rama(evento, "data", "PARAMS");
-        return this.enOrden(hoja(parametros, "CHAT_ID"), () => this.atenderMensajeDelChat(parametros, rama(evento, "data", "USER"), credencialDelEvento(rama(evento, "auth"))));
+        const usuario = rama(evento, "data", "USER");
+        return this.enOrden(hoja(parametros, "CHAT_ID"), async () => this.yaContestado(parametros, usuario)
+          ? "mensaje ya contestado al tomar el chat"
+          : this.atenderMensajeDelChat(parametros, usuario, credencialDelEvento(rama(evento, "auth"))));
       }
       case "ONCRMDEALUPDATE": {
         const negociacionId = hoja(rama(evento, "data", "FIELDS"), "ID");
@@ -83,6 +89,16 @@ export class BotDeBitrix {
       default:
         return "";
     }
+  }
+
+  // Un mensaje de la persona con id menor o igual al que se contestó al tomar el chat ya está respondido.
+  private yaContestado(parametros: Anidado, usuario: Anidado): boolean {
+    const chatId = hoja(parametros, "CHAT_ID");
+    const hasta = this.contestadoAlTomar.get(chatId);
+    const id = Number(hoja(parametros, "MESSAGE_ID"));
+    if (hasta === undefined || hoja(usuario, "IS_CONNECTOR") !== "Y" || !id) return false;
+    if (id > hasta) this.contestadoAlTomar.delete(chatId);
+    return id <= hasta;
   }
 
   private enOrden<T>(chatId: string, tarea: () => Promise<T>): Promise<T> {
@@ -253,6 +269,7 @@ export class BotDeBitrix {
         MESSAGE: pendiente.texto,
         MESSAGE_ID: pendiente.id,
       };
+      this.contestadoAlTomar.set(chatId, Number(pendiente.id));
       return `contesta lo que escribió antes: ${await this.atenderMensajeDelChat(parametros, { IS_CONNECTOR: "Y" })}`;
     } catch (error) {
       console.error(`No se pudo contestar al tomar el chat ${chatId}: ${error instanceof Error ? error.message : String(error)}`);
@@ -272,7 +289,9 @@ export class BotDeBitrix {
       .sort((a, b) => Number(a.id) - Number(b.id))
       .at(-1);
     if (!ultimo || historial.users?.[String(ultimo.senderid)]?.connector !== true) return undefined;
-    if (this.colaboradores.dependencias.reloj.ahora().getTime() - new Date(ultimo.date).getTime() > VENTANA_PARA_CONTESTAR_MS) return undefined;
+    // Con una fecha que no se entiende, la edad da NaN y no entra: ante la duda, espera.
+    const edad = this.colaboradores.dependencias.reloj.ahora().getTime() - Date.parse(ultimo.date);
+    if (!(edad <= VENTANA_PARA_CONTESTAR_MS)) return undefined;
     const conArchivo = Boolean((ultimo.params?.FILE_ID ?? ultimo.params?.fileId)?.length);
     const texto = ultimo.text?.trim() || (conArchivo ? "(mandó un archivo antes de que el agente entrara al chat; si hace falta, pedilo de nuevo)" : "");
     return texto ? { id: String(ultimo.id), texto } : undefined;
