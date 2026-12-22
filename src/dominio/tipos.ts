@@ -47,6 +47,9 @@ export interface Liquidacion {
   conHaberes: boolean;
   // Total de haberes antes de los descuentos, en pesos. Va a la solicitud como monto del recibo; no decide nada.
   bruto?: number | undefined;
+  // El titular como figura en la liquidación. Van a la solicitud; no deciden nada.
+  apellido?: string | undefined;
+  nombres?: string | undefined;
 }
 
 export type OtroDocumento = "dni" | "factura_de_servicio" | "constancia_bancaria" | "otro";

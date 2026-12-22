@@ -5,6 +5,9 @@ import { type Verificacion, verificacionQueDecide } from "../dominio/verificacio
 import type { LlamadaAHerramienta } from "../puertos/modelo-conversacional.js";
 import type { ConfiguracionDelAgente } from "../puertos/repositorios.js";
 import type { Dependencias } from "./dependencias.js";
+import type { Liquidacion } from "../dominio/tipos.js";
+import { cuilCorrespondeADni, cuilDeLiquidacion } from "../dominio/verificacion/identidad.js";
+import type { DatosDelRecibo } from "../puertos/cliente-crm.js";
 import { type RevisionDeArchivo, revisarArchivo } from "./revisar-archivo.js";
 
 interface Contexto {
@@ -66,7 +69,7 @@ async function revisarRecibo({ conversacion, configuracion, dependencias }: Cont
   }
 
   const ahora = dependencias.reloj.ahora();
-  const revisados: { archivo: Archivo; verificacion: Verificacion; bruto: number | undefined }[] = [];
+  const revisados: { archivo: Archivo; verificacion: Verificacion; liquidacion: Liquidacion | undefined }[] = [];
   let actualizada = conversacion;
   for (const archivo of pendientes) {
     const revision = await revisarArchivo(archivo, { lector: dependencias.lector, lectorDeRespaldo: dependencias.lectorDeRespaldo, ficha: conversacion.ficha, reglas: configuracion.reglas, hoy: ahora });
@@ -74,14 +77,14 @@ async function revisarRecibo({ conversacion, configuracion, dependencias }: Cont
     for (const uso of revision.usos) actualizada = conEvento(actualizada, { at: ahora, tipo: "uso_de_modelo", detalle: { proposito: "lectura", ...uso } });
     actualizada = conEvento(actualizada, { at: ahora, tipo: "lectura_de_recibo", detalle: { archivo: archivo.nombre, ...resumenParaAuditoria(revision) } });
     actualizada = conEvento(actualizada, { at: ahora, tipo: "verificacion", detalle: { archivoId: archivo.id, decision: verificacion.decision, motivos: verificacion.motivos, chequeos: verificacion.chequeos } });
-    revisados.push({ archivo, verificacion, bruto: revision.liquidacion?.bruto });
+    revisados.push({ archivo, verificacion, liquidacion: revision.liquidacion });
     if (verificacion.decision === "aceptar") break;
   }
 
   const decisivo = verificacionQueDecide(revisados);
   if (!decisivo) return { conversacion: actualizada, resultado: { error: "No se pudo revisar ningún archivo." } };
-  const { archivo, verificacion, bruto } = decisivo;
-  const aplicada = await aplicarDecision({ ...actualizada, ultimaVerificacion: verificacion }, archivo, dependencias, bruto);
+  const { archivo, verificacion, liquidacion } = decisivo;
+  const aplicada = await aplicarDecision({ ...actualizada, ultimaVerificacion: verificacion }, archivo, dependencias, liquidacion);
   actualizada = aplicada.conversacion;
 
   const chequeos = verificacion.chequeos.map((c) => `${c.ok ? "OK" : "FALLA"} ${c.nombre}: ${c.detalle}`);
@@ -110,6 +113,7 @@ function resumenParaAuditoria({ lectura, liquidacion, conSegundaLectura }: Revis
     cuil: liquidacion?.cuil ? "leído" : "ausente",
     dni: liquidacion?.dni ? "leído" : "ausente",
     bruto: liquidacion?.bruto !== undefined ? "leído" : "ausente",
+    titular: liquidacion?.apellido ? "leído" : "ausente",
   };
 }
 
@@ -126,15 +130,28 @@ function efectoDe(decision: Verificacion["decision"], etapaMovida: boolean): Rec
   }
 }
 
-async function aplicarDecision(conversacion: Conversacion, archivo: Archivo, dependencias: Dependencias, bruto?: number): Promise<{ conversacion: Conversacion; etapaMovida: boolean }> {
+// Lo del recibo aceptado que va a la solicitud: el bruto y el titular (CUIL, apellido y nombres).
+function datosDelRecibo(liquidacion: Liquidacion | undefined): DatosDelRecibo {
+  if (!liquidacion) return {};
+  const cuil = cuilDeLiquidacion(liquidacion);
+  return {
+    ...(liquidacion.bruto !== undefined && { bruto: liquidacion.bruto }),
+    ...(cuil && { cuil }),
+    ...(liquidacion.apellido && liquidacion.nombres && { apellido: liquidacion.apellido, nombres: liquidacion.nombres }),
+  };
+}
+
+async function aplicarDecision(conversacion: Conversacion, archivo: Archivo, dependencias: Dependencias, liquidacion?: Liquidacion): Promise<{ conversacion: Conversacion; etapaMovida: boolean }> {
   const verificacion = conversacion.ultimaVerificacion;
   if (!verificacion) return { conversacion, etapaMovida: false };
   const { negociacionId } = conversacion.ficha;
   const at = dependencias.reloj.ahora();
 
   if (verificacion.decision === "aceptar") {
-    await dependencias.crm.cargarRecibo(negociacionId, archivo, bruto !== undefined ? { bruto } : {});
-    const etapaMovida = await dependencias.crm.moverEtapa(negociacionId, "DOCU_RECIBIDA", `Recibo verificado y guardado (${archivo.nombre}).`);
+    const datos = datosDelRecibo(liquidacion);
+    await dependencias.crm.cargarRecibo(negociacionId, archivo, datos);
+    const otroCuil = datos.cuil && !cuilCorrespondeADni(datos.cuil, conversacion.ficha.dni) ? " El CUIL del recibo no es el de la ficha: la solicitud va con el del recibo." : "";
+    const etapaMovida = await dependencias.crm.moverEtapa(negociacionId, "DOCU_RECIBIDA", `Recibo verificado y guardado (${archivo.nombre}).${otroCuil}`);
     // Aunque la etapa no se haya movido (la negociación estaba en otra), el recibo está: sigue un vendedor.
     await dependencias.crm.pasarParaLaOferta(conversacion.chatId);
     const evento = { at, tipo: "accion_crm" as const, detalle: { accion: "cargar_recibo", ...(etapaMovida && { etapa: "DOCU_RECIBIDA" }), archivo: archivo.nombre } };

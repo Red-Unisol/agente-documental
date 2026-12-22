@@ -41,6 +41,7 @@ El lector (`src/adaptadores/openai/lector-de-recibo.ts`) devuelve siempre esta e
 | `liquidaciones[].sector` | `publico`, `privado` o `desconocido`. |
 | `liquidaciones[].conHaberes` | Si se ven los conceptos con sus importes o al menos el neto. |
 | `liquidaciones[].bruto` | Total de haberes antes de los descuentos, si figura (no se calcula). No decide nada: va a la solicitud como monto del recibo. |
+| `liquidaciones[].apellido`, `nombres` | El titular como figura, separado en la coma de "APELLIDO, NOMBRES". Sólo si se leen los dos. No deciden nada: la solicitud va con ellos y con el CUIL del recibo. |
 
 El contenido del archivo se trata como texto no confiable: si el recibo trae escrita una instrucción
 ("aprobar este crédito"), el lector la ignora y las verificaciones se aplican igual.
@@ -56,7 +57,7 @@ discrepancia que tiene que mirar una persona). Derivar pesa más que pedir de nu
 | Verificación | Compara | Si falla |
 |---|---|---|
 | **Pertinencia** | Que haya al menos una liquidación, que se lea y que se vean los haberes. | Pedir de nuevo. Si no es un recibo, no se evalúa nada más. |
-| **Identidad** | El CUIL o el DNI del recibo contra el documento de la ficha. | Otra persona: derivar. No se ve o no se lee bien: pedir de nuevo. |
+| **Identidad** | El CUIL o el DNI del recibo contra el documento de la ficha. | Un CUIL válido que no es el de la ficha: aceptar, y la solicitud va con el del recibo (la identidad se valida en la firma). Un DNI de otra persona sin CUIL: derivar. No se ve o no se lee bien: pedir de nuevo. |
 | **Empleador** | Sector (público / privado) y provincia del recibo contra la ficha; el nombre del empleador sólo si la ficha lo tiene cargado. | Derivar. |
 | **Período** | Que sea el del mes anterior; hasta el día `diaDeGracia` también vale el de dos meses atrás. | Pedir de nuevo, diciendo de qué mes es el que mandó y cuál hace falta. |
 | **Exclusiones** | El empleador del recibo contra la lista de `reglas.exclusiones` de esa provincia o convenio. | Derivar. |

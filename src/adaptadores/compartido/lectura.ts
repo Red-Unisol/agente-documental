@@ -17,6 +17,7 @@ export const INSTRUCCIONES_DE_LECTURA = [
   "sector: publico si paga un organismo estatal (gobierno, ministerio, municipalidad, policía, hospital público, universidad nacional, caja de jubilaciones, poder judicial); privado si es una empresa; desconocido si no se puede inferir.",
   "conHaberes: true si de esa liquidación se ven los conceptos de haberes y descuentos con sus importes, o al menos los totales y el neto a cobrar. false si el archivo está cortado y esa parte no aparece.",
   "bruto: el total de haberes de esa liquidación antes de los descuentos («Total haberes», «Total bruto», «Total remuneraciones», «Total de haberes»), en pesos, como número con punto decimal y sin separador de miles (por ejemplo 1234567.89). No es el neto a cobrar ni el total de descuentos, y no lo calcules sumando conceptos: si no figura un total de haberes, null.",
+  "apellido y nombres: los del empleado, copiados como figuran (\"Apellido y Nombre\", \"Agente\", \"Beneficiario\"). Si vienen juntos como \"APELLIDO, NOMBRES\", separalos en la coma. Si no hay coma, separalos sólo si el recibo indica cuál es el apellido; si no se puede saber, los dos en null. No los tomes de otro documento del archivo.",
   "provincia: la provincia argentina del organismo que paga, si es provincial o municipal y figura o se infiere con certeza. Para un organismo nacional o si hay duda, null.",
 ].join("\n");
 
@@ -29,6 +30,8 @@ const esquemaDeLiquidacion = z.object({
   sector: z.enum(["publico", "privado", "desconocido"]),
   conHaberes: z.boolean(),
   bruto: z.number().nonnegative().nullable(),
+  apellido: z.string().nullable(),
+  nombres: z.string().nullable(),
 });
 
 export const esquemaDeLectura = z.object({
@@ -57,6 +60,7 @@ export function aLectura(json: string): LecturaDeDocumento {
       sector: liquidacion.sector,
       conHaberes: liquidacion.conHaberes,
       ...(liquidacion.bruto !== null && liquidacion.bruto > 0 && { bruto: liquidacion.bruto }),
+      ...(liquidacion.apellido?.trim() && liquidacion.nombres?.trim() && { apellido: liquidacion.apellido.trim(), nombres: liquidacion.nombres.trim() }),
     })),
   };
 }

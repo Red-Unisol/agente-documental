@@ -6,6 +6,10 @@ export type DestinoDeDerivacion = "vendedor" | "analista";
 // Lo leído del recibo aceptado que sirve para la solicitud.
 export interface DatosDelRecibo {
   bruto?: number;
+  // El titular según el recibo: la solicitud se hace con estos datos antes que con los de la ficha.
+  cuil?: string;
+  apellido?: string;
+  nombres?: string;
 }
 
 export interface ClienteCrm {

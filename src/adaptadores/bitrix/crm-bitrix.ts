@@ -160,7 +160,7 @@ export class CrmBitrix implements ClienteCrm {
   private async crearSolicitud(negociacionId: string): Promise<void> {
     const aceptado = this.recibosAceptados.get(negociacionId);
     if (!aceptado || !this.solicitudes) return;
-    const { archivo: recibo, bruto } = aceptado;
+    const { archivo: recibo, bruto, cuil, apellido, nombres } = aceptado;
     this.recibosAceptados.delete(negociacionId);
     try {
       const negociacion = await this.cliente.llamar<Record<string, unknown>>("crm.deal.get", { id: negociacionId });
@@ -174,10 +174,11 @@ export class CrmBitrix implements ClienteCrm {
         vendedorBitrixId: String(this.solicitudes.usuario),
         lineaNexo: texto(negociacion[this.mapeo.campos.linea]),
         titular: {
-          nombre: texto(contacto.NAME) || SIN_DATO,
-          apellido: texto(contacto.LAST_NAME) || SIN_DATO,
+          // El titular del recibo aceptado; si el recibo no lo trae separado, el del contacto.
+          nombre: nombres ?? (texto(contacto.NAME) || SIN_DATO),
+          apellido: apellido ?? (texto(contacto.LAST_NAME) || SIN_DATO),
           // El CUIL puede venir como número con decimales ("20123456786.00").
-          cuit: normalizarCuil(texto(negociacion[this.mapeo.campos.cuil]).split(/[.,]/)[0] ?? ""),
+          cuit: cuil ?? normalizarCuil(texto(negociacion[this.mapeo.campos.cuil]).split(/[.,]/)[0] ?? ""),
           ...(nacimiento && { fechaNacimiento: nacimiento }),
           ...(celular && { celular }),
         },

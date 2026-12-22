@@ -86,12 +86,12 @@ describe("conversación con Claude", () => {
 });
 
 describe("lectura de recibos con Claude", () => {
-  const lectura = { legible: true, otrosDocumentos: ["dni", "dni"], liquidaciones: [{ periodo: { anio: 2026, mes: 10 }, empleador: "Ministerio", cuil: "20-12345678-6", dni: null, provincia: "Córdoba", sector: "publico", conHaberes: true, bruto: 1234567.89 }] };
+  const lectura = { legible: true, otrosDocumentos: ["dni", "dni"], liquidaciones: [{ periodo: { anio: 2026, mes: 10 }, empleador: "Ministerio", cuil: "20-12345678-6", dni: null, provincia: "Córdoba", sector: "publico", conHaberes: true, bruto: 1234567.89, apellido: "PEREZ", nombres: "JUAN" }] };
 
   it("manda el PDF como documento, pide el formato y lo pasa a la lectura del dominio", async () => {
     const { cliente, pedidos } = clienteFalso({ content: [{ type: "text", text: JSON.stringify(lectura) }] });
     const resultado = await new LectorDeReciboAnthropic(cliente, "claude-opus-5-5").leer({ id: "a", nombre: "recibo.pdf", tipoMime: "application/pdf", bytes: new Uint8Array([1, 2]) } as never);
-    expect(resultado.lectura).toMatchObject({ legible: true, otrosDocumentos: ["dni"], liquidaciones: [{ empleador: "Ministerio", dni: undefined, sector: "publico", bruto: 1234567.89 }] });
+    expect(resultado.lectura).toMatchObject({ legible: true, otrosDocumentos: ["dni"], liquidaciones: [{ empleador: "Ministerio", dni: undefined, sector: "publico", bruto: 1234567.89, apellido: "PEREZ", nombres: "JUAN" }] });
     const pedido = pedidos[0] as { messages: { content: { type: string }[] }[]; output_config: { effort: string; format: { type: string } } };
     expect(pedido.messages[0]?.content[0]?.type).toBe("document");
     expect(pedido.output_config).toMatchObject({ effort: "medium", format: { type: "json_schema" } });

@@ -1,3 +1,4 @@
+import { cuilDeLiquidacion } from "./identidad.js";
 import { describe, expect, it } from "vitest";
 import type { Ficha, LecturaDeDocumento, Liquidacion, Reglas } from "../tipos.js";
 import { verificacionQueDecide, verificarRecibo } from "./verificar.js";
@@ -62,9 +63,10 @@ describe("verificarRecibo", () => {
     expect(resultado.decision).toBe("aceptar");
   });
 
-  it("deriva cuando el CUIL es de otra persona", () => {
+  it("con un CUIL válido que no es el de la ficha, acepta: la solicitud va con el del recibo", () => {
     const resultado = verificar({ cuil: "27-87654321-9" });
-    expect(resultado.decision).toBe("derivar");
+    expect(resultado.decision).toBe("aceptar");
+    expect(resultado.chequeos.find((c) => c.nombre === "identidad")?.detalle).toContain("se usa el del recibo");
   });
 
   it("pide de nuevo cuando el CUIL se leyó mal: no cierra el verificador y no es el de la ficha", () => {
@@ -188,7 +190,7 @@ describe("verificacionQueDecide", () => {
   const revisado = (lectura: LecturaDeDocumento) => ({ verificacion: verificarRecibo({ lectura, ficha, reglas, hoy }) });
   const dniSuelto = revisado(documento([], { otrosDocumentos: ["dni"] }));
   const reciboViejo = revisado(documento([{ ...reciboCorrecto, periodo: { anio: 2026, mes: 6 } }]));
-  const reciboAjeno = revisado(documento([{ ...reciboCorrecto, cuil: "27-87654321-9" }]));
+  const reciboAjeno = revisado(documento([{ ...reciboCorrecto, provincia: "Tucumán" }]));
   const reciboBueno = revisado(documento([reciboCorrecto]));
 
   it("vale el archivo que sirve aunque los otros no sean recibos", () => {
@@ -201,5 +203,13 @@ describe("verificacionQueDecide", () => {
 
   it("una discrepancia pesa más que un archivo que no sirve", () => {
     expect(verificacionQueDecide([dniSuelto, reciboAjeno, reciboViejo])?.verificacion.decision).toBe("derivar");
+  });
+});
+
+describe("cuilDeLiquidacion", () => {
+  it("sólo un CUIL con verificador correcto, venga en el campo que venga", () => {
+    expect(cuilDeLiquidacion({ cuil: "20-12345678-6", dni: undefined })).toBe("20123456786");
+    expect(cuilDeLiquidacion({ cuil: undefined, dni: "20123456786" })).toBe("20123456786");
+    expect(cuilDeLiquidacion({ cuil: "20-12345670-5", dni: "12.345.678" })).toBeUndefined();
   });
 });

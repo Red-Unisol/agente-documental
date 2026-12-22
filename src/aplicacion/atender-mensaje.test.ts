@@ -129,7 +129,7 @@ describe("recibo que llega con la negociación fuera de documentación", () => {
 
     expect(resultado.conversacion.estado).toBe("documentacion_cargada");
     // Aunque no se mueva la etapa, el recibo está: en VENTAS la gestión vuelve a un vendedor.
-    expect(crm.acciones).toEqual([{ tipo: "recibo_cargado", negociacionId: "N-1", archivo: "recibo.png" }, { tipo: "para_la_oferta", chatId: "chat-1" }]);
+    expect(crm.acciones).toEqual([{ tipo: "recibo_cargado", negociacionId: "N-1", archivo: "recibo.png", cuil: "27123456780" }, { tipo: "para_la_oferta", chatId: "chat-1" }]);
     const loQueVioElModelo = JSON.stringify(modelo.peticiones.at(-1)?.mensajes);
     expect(loQueVioElModelo).toContain("No digas que pasó a análisis");
     const cargado = resultado.conversacion.auditoria.find((e) => e.tipo === "accion_crm");
@@ -162,20 +162,33 @@ describe("atenderMensaje", () => {
 
     expect(resultado.conversacion.estado).toBe("documentacion_cargada");
     expect(crm.acciones).toEqual([
-      { tipo: "recibo_cargado", negociacionId: "N-1", archivo: "recibo.png" },
+      { tipo: "recibo_cargado", negociacionId: "N-1", archivo: "recibo.png", cuil: "27123456780" },
       { tipo: "etapa", negociacionId: "N-1", etapa: "DOCU_RECIBIDA" },
       { tipo: "para_la_oferta", chatId: "chat-1" },
     ]);
   });
 
-  it("con un CUIL ajeno deriva al analista y después se calla", async () => {
+  it("con un CUIL válido que no es el de la ficha, lo carga con el titular del recibo", async () => {
+    const { crm, dependencias } = await armar(
+      [
+        { tipo: "llamadas", llamadas: [{ id: "1", nombre: "cargar_escenario", argumentos: { clave: "E4" } }] },
+        { tipo: "llamadas", llamadas: [{ id: "2", nombre: "revisar_recibo", argumentos: {} }] },
+        { tipo: "texto", texto: "Recibido." },
+      ],
+      recibo({ cuil: "20-87654321-5", apellido: "PEREZ", nombres: "JUAN CARLOS" }),
+    );
+    await atenderMensaje({ conversacionId: "c1", texto: "aca va", archivos: [archivo] }, dependencias);
+    expect(crm.acciones[0]).toEqual({ tipo: "recibo_cargado", negociacionId: "N-1", archivo: "recibo.png", cuil: "20876543215", apellido: "PEREZ", nombres: "JUAN CARLOS" });
+  });
+
+  it("con un recibo de otra provincia deriva al analista y después se calla", async () => {
     const { crm, dependencias } = await armar(
       [
         { tipo: "llamadas", llamadas: [{ id: "1", nombre: "cargar_escenario", argumentos: { clave: "E4" } }] },
         { tipo: "llamadas", llamadas: [{ id: "2", nombre: "revisar_recibo", argumentos: {} }] },
         { tipo: "texto", texto: "Te va a contactar una persona." },
       ],
-      recibo({ cuil: "20-87654321-5" }),
+      recibo({ provincia: "Tucumán" }),
     );
     const primero = await atenderMensaje({ conversacionId: "c1", texto: "aca va", archivos: [archivo] }, dependencias);
     const segundo = await atenderMensaje({ conversacionId: "c1", texto: "por qué?" }, dependencias);
@@ -218,7 +231,7 @@ describe("atenderMensaje", () => {
 
     expect(leidos).toEqual(["dni.png", "recibo.pdf"]);
     expect(resultado.conversacion.estado).toBe("documentacion_cargada");
-    expect(crm.acciones[0]).toEqual({ tipo: "recibo_cargado", negociacionId: "N-1", archivo: "recibo.pdf", bruto: 850000 });
+    expect(crm.acciones[0]).toEqual({ tipo: "recibo_cargado", negociacionId: "N-1", archivo: "recibo.pdf", bruto: 850000, cuil: "27123456780" });
   });
 
   it("si primero mandó el DNI y después el recibo, el segundo archivo se revisa solo", async () => {
