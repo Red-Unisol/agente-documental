@@ -45,6 +45,8 @@ const AVISO_DEL_RECIBO: Record<ReciboDeLaCopia["estado"], string> = {
 
 const TIPOS_MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", pdf: "application/pdf" };
 const REINTENTOS_DE_ENVIO = 4;
+// WhatsApp deja contestar dentro de las 24 horas del último mensaje de la persona.
+const VENTANA_PARA_CONTESTAR_MS = 24 * 60 * 60 * 1000;
 const ESPERA_ENTRE_REINTENTOS_MS = 1500;
 
 // Recibe los eventos de la aplicación local y los traduce a la conversación del agente.
@@ -224,8 +226,56 @@ export class BotDeBitrix {
     for (const chatId of chats) if (!(await this.yaTerminado(chatId, negociacionId))) pendientes.push(chatId);
     if (!pendientes.length) return `negociación ${negociacionId} asignada al agente: ya la terminó, no retoma sus chats`;
     this.negociacionesDelBot.add(negociacionId);
-    const hechos = await Promise.all(pendientes.map((chatId) => this.colaboradores.sesiones.tomarChat(chatId, agente).then((h) => `${chatId} ${h}`)));
+    const hechos = await Promise.all(pendientes.map(async (chatId) => {
+      const hecho = await this.colaboradores.sesiones.tomarChat(chatId, agente);
+      if (hecho !== "tomado") return `${chatId} ${hecho}`;
+      return `${chatId} ${hecho}, ${await this.enOrden(chatId, () => this.contestarSiEspera(chatId, negociacionId))}`;
+    }));
     return `negociación ${negociacionId} asignada al agente: ${hechos.join(", ")}`;
+  }
+
+  // Recién tomado el chat: si la persona ya escribió y nadie le contestó, el agente le contesta como si acabara de
+  // escribir. Pasa cuando Nexo reparte con el chat ya abierto: la persona tocó el botón del recordatorio, o escribió,
+  // antes de que el chat pasara al agente, y ese mensaje no le llegó al bot. Si no escribió, espera como siempre.
+  // Nunca falla hacia afuera: el chat ya quedó tomado.
+  private async contestarSiEspera(chatId: string, negociacionId: string): Promise<string> {
+    try {
+      const guardada = await this.colaboradores.dependencias.conversaciones.obtener(chatId);
+      if (guardada && sigueVigente(guardada, negociacionId)) return "ya tenía conversación";
+      const pendiente = await this.mensajePendiente(chatId);
+      if (!pendiente) return "espera que la persona escriba";
+      const dialogo = await this.colaboradores.cliente.llamar<{ dialog_id?: string; entity_id?: string; entity_data_1?: string }>("imopenlines.dialog.get", { CHAT_ID: Number(chatId) });
+      const parametros = {
+        CHAT_ID: chatId,
+        DIALOG_ID: dialogo.dialog_id || `chat${chatId}`,
+        CHAT_ENTITY_ID: dialogo.entity_id ?? "",
+        CHAT_ENTITY_DATA_1: dialogo.entity_data_1 ?? "",
+        MESSAGE: pendiente.texto,
+        MESSAGE_ID: pendiente.id,
+      };
+      return `contesta lo que escribió antes: ${await this.atenderMensajeDelChat(parametros, { IS_CONNECTOR: "Y" })}`;
+    } catch (error) {
+      console.error(`No se pudo contestar al tomar el chat ${chatId}: ${error instanceof Error ? error.message : String(error)}`);
+      return "no se pudo contestar al tomarlo";
+    }
+  }
+
+  // El último mensaje del chat que no es de Bitrix, si lo mandó la persona (entra por un conector) dentro de la
+  // ventana de WhatsApp. Si lo último es del bot o de alguien de Red Unisol, no hay nada que contestar.
+  private async mensajePendiente(chatId: string): Promise<{ id: string; texto: string } | undefined> {
+    const historial = await this.colaboradores.cliente.llamar<{
+      message?: Record<string, { id: string | number; senderid: string | number; date: string; text?: string; params?: { FILE_ID?: unknown[]; fileId?: unknown[] } }>;
+      users?: Record<string, { connector?: boolean; bot?: boolean }>;
+    }>("imopenlines.session.history.get", { CHAT_ID: Number(chatId) });
+    const ultimo = Object.values(historial.message ?? {})
+      .filter((m) => String(m.senderid) !== "0")
+      .sort((a, b) => Number(a.id) - Number(b.id))
+      .at(-1);
+    if (!ultimo || historial.users?.[String(ultimo.senderid)]?.connector !== true) return undefined;
+    if (this.colaboradores.dependencias.reloj.ahora().getTime() - new Date(ultimo.date).getTime() > VENTANA_PARA_CONTESTAR_MS) return undefined;
+    const conArchivo = Boolean((ultimo.params?.FILE_ID ?? ultimo.params?.fileId)?.length);
+    const texto = ultimo.text?.trim() || (conArchivo ? "(mandó un archivo antes de que el agente entrara al chat; si hace falta, pedilo de nuevo)" : "");
+    return texto ? { id: String(ultimo.id), texto } : undefined;
   }
 
   private negociacionDeListaBlanca(telefono: string | undefined): string | undefined {
