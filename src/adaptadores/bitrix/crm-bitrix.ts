@@ -1,6 +1,6 @@
 import type { Archivo, Etapa, Mensaje } from "../../dominio/conversacion/conversacion.js";
 import type { EstadoDeNegociacion } from "../../dominio/tipos.js";
-import type { ClienteCrm, DatosDelRecibo, DestinoDeDerivacion } from "../../puertos/cliente-crm.js";
+import type { ClienteCrm, DestinoDeDerivacion, PedidoDelAgente } from "../../puertos/cliente-crm.js";
 import type { DevolucionANexo } from "../nexo/devolucion-nexo.js";
 import type { SolicitudesWeb } from "../solicitudes/solicitudes-web.js";
 import { normalizarCuil } from "../../dominio/verificacion/identidad.js";
@@ -25,7 +25,7 @@ export class CrmBitrix implements ClienteCrm {
   private readonly negociacionPorChat = new Map<string, string>();
   private readonly transferenciasPendientes = new Map<string, Pase>();
   // El recibo que el agente aceptó, por negociación, hasta crear la solicitud.
-  private readonly recibosAceptados = new Map<string, { archivo: Archivo } & DatosDelRecibo>();
+  private readonly recibosAceptados = new Map<string, PedidoDelAgente>();
   private readonly comentarioDeConversacion = new Map<string, number>();
   // Las definiciones de campos y las etapas del embudo no cambian mientras el proceso corre.
   private definiciones: Promise<DefinicionesDeCampos> | undefined;
@@ -71,12 +71,16 @@ export class CrmBitrix implements ClienteCrm {
     return this.etapas;
   }
 
-  async cargarRecibo(negociacionId: string, archivo: Archivo, datos: DatosDelRecibo = {}): Promise<void> {
+  async cargarRecibo(negociacionId: string, archivo: Archivo): Promise<void> {
     await this.cliente.llamar("crm.deal.update", {
       id: negociacionId,
       fields: { [this.mapeo.campos.recibo]: { fileData: [archivo.nombre, Buffer.from(archivo.bytes).toString("base64")] } },
     });
-    if (this.solicitudes) this.recibosAceptados.set(negociacionId, { archivo, ...datos });
+  }
+
+  // La solicitud se crea recién cuando el chat pasa (completarTransferencia), con todo lo que juntó el agente.
+  async prepararSolicitud(negociacionId: string, pedido: PedidoDelAgente): Promise<void> {
+    if (this.solicitudes) this.recibosAceptados.set(negociacionId, pedido);
   }
 
   // El agente mueve la negociación sólo entre sus etapas de documentación. Si está en cualquier otra
@@ -160,7 +164,7 @@ export class CrmBitrix implements ClienteCrm {
   private async crearSolicitud(negociacionId: string): Promise<void> {
     const aceptado = this.recibosAceptados.get(negociacionId);
     if (!aceptado || !this.solicitudes) return;
-    const { archivo: recibo, bruto, cuil, apellido, nombres } = aceptado;
+    const { recibo, datos: { bruto, cuil, apellido, nombres }, cbu, constancia, domicilio } = aceptado;
     this.recibosAceptados.delete(negociacionId);
     try {
       const negociacion = await this.cliente.llamar<Record<string, unknown>>("crm.deal.get", { id: negociacionId });
@@ -181,9 +185,12 @@ export class CrmBitrix implements ClienteCrm {
           cuit: cuil ?? normalizarCuil(texto(negociacion[this.mapeo.campos.cuil]).split(/[.,]/)[0] ?? ""),
           ...(nacimiento && { fechaNacimiento: nacimiento }),
           ...(celular && { celular }),
+          ...(cbu && { cbu }),
         },
         ...(bruto && { montoRecibo: bruto }),
+        ...(domicilio && { domicilio }),
         recibo: { nombre: recibo.nombre, contenidoBase64: Buffer.from(recibo.bytes).toString("base64") },
+        ...(constancia && { constanciaCbu: { nombre: constancia.nombre, contenidoBase64: Buffer.from(constancia.bytes).toString("base64") } }),
       });
       console.info(`Solicitud ${solicitudId} creada para la negociación ${negociacionId}.`);
     } catch (error) {

@@ -60,6 +60,8 @@ export interface LecturaDeDocumento {
   legible: boolean;
   liquidaciones: Liquidacion[];
   otrosDocumentos: OtroDocumento[];
+  // El CBU de una constancia bancaria del archivo, tal como se leyó (22 dígitos); lo valida quien lo usa.
+  cbu?: string | undefined;
 }
 
 export interface Exclusion {

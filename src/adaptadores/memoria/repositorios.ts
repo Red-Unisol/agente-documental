@@ -11,6 +11,10 @@ export class ConversacionesEnMemoria implements RepositorioDeConversaciones {
   async guardar(conversacion: Conversacion): Promise<void> {
     this.porId.set(conversacion.id, conversacion);
   }
+
+  async listar(): Promise<Conversacion[]> {
+    return [...this.porId.values()];
+  }
 }
 
 export class ConfiguracionEnMemoria implements RepositorioDeConfiguracion {

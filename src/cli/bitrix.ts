@@ -162,6 +162,13 @@ const comandos: Record<string, () => Promise<void>> = {
       },
       { cliente, crm, fichas: new FichasDesdeBitrix(cliente, mapeo), sesiones: new SesionesDeBitrix(cliente, botId), copias, dependencias: armarDependencias(crm) },
     );
+    // Cada 10 minutos, los chats que esperan el CBU o el domicilio desde hace más de 2 horas pasan igual al vendedor.
+    setInterval(() => {
+      bot.vencerDatosPendientes().then(
+        (pasados) => pasados.length && console.info(`Espera de datos vencida: ${pasados.length} chat(s) pasados al vendedor.`),
+        (error) => console.error(`Espera de datos: ${error instanceof Error ? error.message : String(error)}`),
+      );
+    }, 10 * 60 * 1000);
     crearServidorDeEventos(bot, { volcarEventosEn: entornoBitrix.AGENTE_VOLCAR_EVENTOS }).listen(entornoBitrix.BITRIX24_PUERTO_EVENTOS, () => console.log(`Agente escuchando eventos de Bitrix en :${entornoBitrix.BITRIX24_PUERTO_EVENTOS}${RUTA_DE_EVENTOS}`));
   },
 };

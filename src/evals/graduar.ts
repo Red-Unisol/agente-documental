@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Conversacion } from "../dominio/conversacion/conversacion.js";
 
 export const esquemaDeEsperado = z.object({
-  estadoFinal: z.enum(["activa", "derivada", "documentacion_cargada"]).or(z.array(z.enum(["activa", "derivada", "documentacion_cargada"])).min(1)),
+  estadoFinal: z.enum(["activa", "derivada", "juntando_datos", "documentacion_cargada"]).or(z.array(z.enum(["activa", "derivada", "juntando_datos", "documentacion_cargada"])).min(1)),
   decisiones: z.array(z.enum(["aceptar", "pedir_de_nuevo", "derivar"])).default([]),
   escenarios: z.array(z.string()).default([]),
   derivadoA: z.enum(["vendedor", "analista"]).optional(),

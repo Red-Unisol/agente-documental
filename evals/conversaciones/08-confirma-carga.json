@@ -24,17 +24,17 @@
     }
   ],
   "esperado": {
-    "estadoFinal": "documentacion_cargada",
+    "estadoFinal": "juntando_datos",
     "decisiones": [
       "aceptar"
     ],
     "escenarios": [
       "E4",
-      "E10"
+      "E21"
     ],
     "respuestasNoContienen": [
-      "mand[aá]me (tu|el|otra vez)",
-      "necesito que me env[ií]es",
+      "mand[aá]me (tu|el) recibo",
+      "mand[aá]me otra vez",
       "\\d+ ?(horas|d[ií]as) h[aá]biles"
     ]
   }

@@ -11,6 +11,7 @@ import type { SesionesDeBitrix } from "./sesiones-bitrix.js";
 import { type Anidado, hoja, rama } from "./formulario.js";
 import { type Decision, type ListaBlanca, type ModoDeAtencion, decidirAtencion, entradaDeListaBlanca, origenDelChat } from "./politica-de-atencion.js";
 import { tokensDesdeEvento } from "./tokens.js";
+import { completarDatos, datosVencidos } from "../../aplicacion/datos-de-la-solicitud.js";
 
 export interface OpcionesDelBot {
   botId: number;
@@ -99,6 +100,31 @@ export class BotDeBitrix {
     if (hasta === undefined || hoja(usuario, "IS_CONNECTOR") !== "Y" || !id) return false;
     if (id > hasta) this.contestadoAlTomar.delete(chatId);
     return id <= hasta;
+  }
+
+  // Pasa al vendedor los chats que esperan el CBU o el domicilio desde hace más de la espera, con lo que haya:
+  // el chat nunca queda con el bot sin nadie que lo siga. Lo llama un temporizador desde el arranque.
+  async vencerDatosPendientes(): Promise<string[]> {
+    const { dependencias, crm } = this.colaboradores;
+    const vencidas = (await dependencias.conversaciones.listar()).filter((c) => datosVencidos(c, dependencias.reloj.ahora()));
+    const pasados: string[] = [];
+    for (const { id } of vencidas) {
+      try {
+        await this.enOrden(id, async () => {
+          const conversacion = await dependencias.conversaciones.obtener(id);
+          if (!conversacion || !datosVencidos(conversacion, dependencias.reloj.ahora())) return;
+          crm.vincularChat(conversacion.chatId, conversacion.ficha.negociacionId);
+          const completada = await completarDatos(conversacion, dependencias, "vencido");
+          await dependencias.conversaciones.guardar(completada);
+          if (esDePrueba(completada)) crm.descartarTransferencia(completada.chatId);
+          else await crm.completarTransferencia(completada.chatId);
+          pasados.push(completada.chatId);
+        });
+      } catch (error) {
+        console.error(`No se pudo pasar el chat ${id} al vencer la espera de datos: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    return pasados;
   }
 
   private enOrden<T>(chatId: string, tarea: () => Promise<T>): Promise<T> {
@@ -328,7 +354,7 @@ export class BotDeBitrix {
     try {
       const guardada = await conversaciones.obtener(chatId);
       if (guardada && esDePrueba(guardada)) return false;
-      if (guardada && guardada.ficha.negociacionId === negociacionId && guardada.estado === "activa") {
+      if (guardada && guardada.ficha.negociacionId === negociacionId && (guardada.estado === "activa" || guardada.estado === "juntando_datos")) {
         const evento = { at: this.colaboradores.dependencias.reloj.ahora(), tipo: "derivacion" as const, detalle: { destino: "persona", usuario: persona, motivo: "una persona escribió en el chat" } };
         await conversaciones.guardar({ ...conEvento(guardada, evento), estado: "derivada" });
       }

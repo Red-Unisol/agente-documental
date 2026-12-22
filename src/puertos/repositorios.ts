@@ -12,6 +12,8 @@ export interface ConfiguracionDelAgente {
 export interface RepositorioDeConversaciones {
   obtener(id: string): Promise<Conversacion | undefined>;
   guardar(conversacion: Conversacion): Promise<void>;
+  // Todas las guardadas, para el tope de espera de los datos de la solicitud.
+  listar(): Promise<Conversacion[]>;
 }
 
 export interface RepositorioDeConfiguracion {

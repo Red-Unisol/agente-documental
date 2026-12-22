@@ -58,6 +58,8 @@ const INSTRUCCIONES_DE_RESUMEN = [
 ].join(" ");
 
 function resultadoDelArchivo(conversacion: Conversacion, archivoId: string): string {
+  const constancia = conversacion.auditoria.find((e) => e.tipo === "lectura_de_constancia" && e.detalle.archivoId === archivoId);
+  if (constancia) return constancia.detalle.cbu === "leído" ? "el socio adjuntó la constancia de CBU: CBU tomado" : "el socio adjuntó un archivo: no se leyó un CBU válido";
   const verificacion = conversacion.auditoria.find((e) => e.tipo === "verificacion" && e.detalle.archivoId === archivoId);
   if (!verificacion) return "el socio adjuntó un archivo que todavía no se revisó";
   const motivos = Array.isArray(verificacion.detalle.motivos) ? verificacion.detalle.motivos.join("; ") : "";

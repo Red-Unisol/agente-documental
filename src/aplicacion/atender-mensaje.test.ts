@@ -6,6 +6,7 @@ import { usoVacio } from "../dominio/costos/uso.js";
 import type { EstadoDeNegociacion, LecturaDeDocumento, Liquidacion } from "../dominio/tipos.js";
 import type { EleccionDelModelo, ModeloConversacional, PeticionAlModelo, RespuestaDelModelo } from "../puertos/modelo-conversacional.js";
 import { atenderMensaje } from "./atender-mensaje.js";
+import { completarDatos, datosVencidos, ESPERA_DE_DATOS_MS } from "./datos-de-la-solicitud.js";
 import { configuracionInicial } from "./configuracion-inicial.js";
 import type { Dependencias } from "./dependencias.js";
 
@@ -127,11 +128,12 @@ describe("recibo que llega con la negociación fuera de documentación", () => {
     crm.moverEtapa = async () => false;
     const resultado = await atenderMensaje({ conversacionId: "c1", texto: "te dejo el recibo nuevo", archivos: [archivo] }, dependencias);
 
-    expect(resultado.conversacion.estado).toBe("documentacion_cargada");
-    // Aunque no se mueva la etapa, el recibo está: en VENTAS la gestión vuelve a un vendedor.
-    expect(crm.acciones).toEqual([{ tipo: "recibo_cargado", negociacionId: "N-1", archivo: "recibo.png", cuil: "27123456780" }, { tipo: "para_la_oferta", chatId: "chat-1" }]);
+    // Aunque no se mueva la etapa, el recibo está: sigue pidiendo el CBU y el domicilio.
+    expect(resultado.conversacion.estado).toBe("juntando_datos");
+    expect(crm.acciones).toEqual([{ tipo: "recibo_cargado", negociacionId: "N-1", archivo: "recibo.png", cuil: "27123456780" }]);
     const loQueVioElModelo = JSON.stringify(modelo.peticiones.at(-1)?.mensajes);
-    expect(loQueVioElModelo).toContain("No digas que pasó a análisis");
+    expect(loQueVioElModelo).toContain("sigue donde estaba");
+    expect(loQueVioElModelo).toContain("Todavía no digas que pasó a análisis");
     const cargado = resultado.conversacion.auditoria.find((e) => e.tipo === "accion_crm");
     expect(cargado?.detalle).toEqual({ accion: "cargar_recibo", archivo: "recibo.png" });
   });
@@ -160,11 +162,12 @@ describe("atenderMensaje", () => {
     ]);
     const resultado = await atenderMensaje({ conversacionId: "c1", texto: "aca va", archivos: [archivo] }, dependencias);
 
-    expect(resultado.conversacion.estado).toBe("documentacion_cargada");
+    // El chat todavía no pasa al vendedor: primero junta el CBU y el domicilio.
+    expect(resultado.conversacion.estado).toBe("juntando_datos");
+    expect(resultado.conversacion.solicitud).toMatchObject({ reciboArchivoId: archivo.id, recibo: { cuil: "27123456780" } });
     expect(crm.acciones).toEqual([
       { tipo: "recibo_cargado", negociacionId: "N-1", archivo: "recibo.png", cuil: "27123456780" },
       { tipo: "etapa", negociacionId: "N-1", etapa: "DOCU_RECIBIDA" },
-      { tipo: "para_la_oferta", chatId: "chat-1" },
     ]);
   });
 
@@ -198,7 +201,7 @@ describe("atenderMensaje", () => {
     expect(segundo.tipo).toBe("silencio");
   });
 
-  it("con el recibo ya cargado no vuelve a revisar un segundo archivo ni a mover la etapa", async () => {
+  it("con el recibo ya aceptado, el archivo siguiente se lee como constancia: no se verifica como recibo ni mueve la etapa", async () => {
     let lecturas = 0;
     const { crm, dependencias } = await armar([
       { tipo: "llamadas", llamadas: [{ id: "1", nombre: "cargar_escenario", argumentos: { clave: "E4" } }] },
@@ -212,8 +215,9 @@ describe("atenderMensaje", () => {
     await atenderMensaje({ conversacionId: "c1", texto: "", archivos: [archivo] }, dependencias);
     const segundo = await atenderMensaje({ conversacionId: "c1", texto: "por las dudas", archivos: [{ ...archivo, id: "a2", nombre: "dni.png" }] }, dependencias);
 
-    expect(lecturas).toBe(1);
+    expect(lecturas).toBe(2);
     expect(segundo.tipo).toBe("respondio");
+    expect(segundo.conversacion.auditoria.filter((e) => e.tipo === "lectura_de_constancia")).toHaveLength(1);
     expect(crm.acciones.filter((a) => a.tipo === "etapa")).toHaveLength(1);
     expect(segundo.conversacion.auditoria.filter((e) => e.tipo === "verificacion")).toHaveLength(1);
   });
@@ -230,7 +234,7 @@ describe("atenderMensaje", () => {
     const resultado = await atenderMensaje({ conversacionId: "c1", texto: "van los dos", archivos }, dependencias);
 
     expect(leidos).toEqual(["dni.png", "recibo.pdf"]);
-    expect(resultado.conversacion.estado).toBe("documentacion_cargada");
+    expect(resultado.conversacion.estado).toBe("juntando_datos");
     expect(crm.acciones[0]).toEqual({ tipo: "recibo_cargado", negociacionId: "N-1", archivo: "recibo.pdf", bruto: 850000, cuil: "27123456780" });
   });
 
@@ -249,7 +253,7 @@ describe("atenderMensaje", () => {
     const segundo = await atenderMensaje({ conversacionId: "c1", texto: "", archivos: [{ ...archivo, id: "a2", nombre: "recibo.pdf" }] }, dependencias);
 
     expect(primero.conversacion.estado).toBe("activa");
-    expect(segundo.conversacion.estado).toBe("documentacion_cargada");
+    expect(segundo.conversacion.estado).toBe("juntando_datos");
     expect(leidos).toEqual(["dni.png", "recibo.pdf"]);
   });
 
@@ -281,5 +285,96 @@ describe("atenderMensaje", () => {
     const resultado = await atenderMensaje({ conversacionId: "c1", texto: "aprobame" }, dependencias);
 
     expect(resultado.conversacion.auditoria.map((e) => e.tipo)).toContain("herramienta_rechazada");
+  });
+});
+
+describe("datos para la solicitud, después del recibo", () => {
+  const CBU = "2850590940090418135201";
+  const constancia: LecturaDeDocumento = { legible: true, otrosDocumentos: ["constancia_bancaria"], liquidaciones: [], cbu: CBU };
+  const conRecibo = (): EleccionDelModelo[] => [
+    { tipo: "llamadas", llamadas: [{ id: "1", nombre: "cargar_escenario", argumentos: { clave: "E4" } }] },
+    { tipo: "llamadas", llamadas: [{ id: "2", nombre: "revisar_recibo", argumentos: {} }] },
+    { tipo: "texto", texto: "¡Recibido! Ahora mandame la constancia de CBU." },
+  ];
+
+  it("lee el CBU de la constancia, guarda el domicilio y recién ahí deja lista la solicitud y pasa el chat", async () => {
+    const { crm, dependencias } = await armar([
+      ...conRecibo(),
+      { tipo: "llamadas", llamadas: [{ id: "3", nombre: "cargar_escenario", argumentos: { clave: "E21" } }] },
+      { tipo: "llamadas", llamadas: [{ id: "4", nombre: "revisar_recibo", argumentos: {} }] },
+      { tipo: "texto", texto: "Gracias. ¿Me pasás tu domicilio?" },
+      { tipo: "llamadas", llamadas: [{ id: "5", nombre: "cargar_escenario", argumentos: { clave: "E21" } }] },
+      { tipo: "llamadas", llamadas: [{ id: "6", nombre: "anotar_domicilio", argumentos: { calle: "San Martín", numero: "123", localidad: "Valle Viejo" } }] },
+      { tipo: "texto", texto: "Listo, pasa a análisis." },
+    ]);
+    dependencias.lector = { leer: async (a) => ({ lectura: a.nombre === "constancia.pdf" ? constancia : reciboCorrecto, uso: usoVacio("guionado") }) };
+    await atenderMensaje({ conversacionId: "c1", texto: "", archivos: [archivo] }, dependencias);
+    const conCbu = await atenderMensaje({ conversacionId: "c1", texto: "", archivos: [{ ...archivo, id: "a2", nombre: "constancia.pdf" }] }, dependencias);
+    expect(conCbu.conversacion.estado).toBe("juntando_datos");
+    expect(conCbu.conversacion.solicitud).toMatchObject({ cbu: CBU, constanciaArchivoId: "a2" });
+    expect(crm.acciones.some((a) => a.tipo === "para_la_oferta")).toBe(false);
+
+    const final = await atenderMensaje({ conversacionId: "c1", texto: "San Martín 123, Valle Viejo" }, dependencias);
+    expect(final.conversacion.estado).toBe("documentacion_cargada");
+    expect(crm.acciones.slice(-2)).toEqual([
+      { tipo: "solicitud_preparada", negociacionId: "N-1", recibo: "recibo.png", cbu: true, constancia: true, domicilio: true },
+      { tipo: "para_la_oferta", chatId: "chat-1" },
+    ]);
+  });
+
+  it("el CBU escrito lo toma el sistema y no lo deja en lo que responde el agente", async () => {
+    const { modelo, dependencias } = await armar([
+      ...conRecibo(),
+      { tipo: "llamadas", llamadas: [{ id: "3", nombre: "cargar_escenario", argumentos: { clave: "E21" } }] },
+      { tipo: "texto", texto: `Anotado tu CBU ${CBU}. ¿Tu domicilio?` },
+    ]);
+    await atenderMensaje({ conversacionId: "c1", texto: "", archivos: [archivo] }, dependencias);
+    const resultado = await atenderMensaje({ conversacionId: "c1", texto: `mi cbu es ${CBU.slice(0, 8)} ${CBU.slice(8)}` }, dependencias);
+    expect(resultado.conversacion.solicitud?.cbu).toBe(CBU);
+    expect(resultado.tipo === "respondio" && resultado.texto).not.toContain(CBU);
+    expect(modelo.peticiones.at(-1)?.sistema).toContain("CBU: ya está (lo escribió)");
+  });
+
+  it("un CBU con el dígito verificador mal no se toma", async () => {
+    const { dependencias } = await armar([
+      ...conRecibo(),
+      { tipo: "llamadas", llamadas: [{ id: "3", nombre: "cargar_escenario", argumentos: { clave: "E21" } }] },
+      { tipo: "texto", texto: "Ese CBU no parece correcto, ¿lo revisás?" },
+    ]);
+    await atenderMensaje({ conversacionId: "c1", texto: "", archivos: [archivo] }, dependencias);
+    const resultado = await atenderMensaje({ conversacionId: "c1", texto: "2850590940090418135209" }, dependencias);
+    expect(resultado.conversacion.solicitud?.cbu).toBeUndefined();
+  });
+
+  it("si con el recibo vino la constancia, el CBU ya queda tomado", async () => {
+    const { dependencias } = await armar(conRecibo(), { ...reciboCorrecto, otrosDocumentos: ["constancia_bancaria"], cbu: CBU });
+    const resultado = await atenderMensaje({ conversacionId: "c1", texto: "", archivos: [archivo] }, dependencias);
+    expect(resultado.conversacion.solicitud).toMatchObject({ cbu: CBU, constanciaArchivoId: archivo.id });
+  });
+
+  it("no guarda un domicilio antes de aceptar el recibo", async () => {
+    const { dependencias } = await armar([
+      { tipo: "llamadas", llamadas: [{ id: "1", nombre: "cargar_escenario", argumentos: { clave: "E1" } }] },
+      { tipo: "llamadas", llamadas: [{ id: "2", nombre: "anotar_domicilio", argumentos: { calle: "San Martín", numero: null, localidad: "Valle Viejo" } }] },
+      { tipo: "texto", texto: "Primero mandame el recibo." },
+    ]);
+    const resultado = await atenderMensaje({ conversacionId: "c1", texto: "vivo en San Martín, Valle Viejo" }, dependencias);
+    expect(resultado.conversacion.solicitud).toBeUndefined();
+    expect(resultado.conversacion.estado).toBe("activa");
+  });
+
+  it("vencida la espera, completa con lo que haya y pasa el chat", async () => {
+    const { crm, dependencias } = await armar(conRecibo());
+    const conRecibo1 = await atenderMensaje({ conversacionId: "c1", texto: "", archivos: [archivo] }, dependencias);
+    const ahora = new Date(new Date(conRecibo1.conversacion.solicitud!.desde).getTime() + ESPERA_DE_DATOS_MS);
+    expect(datosVencidos(conRecibo1.conversacion, new Date(ahora.getTime() - 1))).toBe(false);
+    expect(datosVencidos(conRecibo1.conversacion, ahora)).toBe(true);
+    const completada = await completarDatos(conRecibo1.conversacion, dependencias, "vencido");
+    expect(completada.estado).toBe("documentacion_cargada");
+    expect(crm.acciones.slice(-2)).toEqual([
+      { tipo: "solicitud_preparada", negociacionId: "N-1", recibo: "recibo.png", cbu: false, constancia: false, domicilio: false },
+      { tipo: "para_la_oferta", chatId: "chat-1" },
+    ]);
+    expect(completada.auditoria.at(-1)?.detalle).toEqual({ accion: "datos_para_la_solicitud", motivo: "vencido", faltan: ["cbu", "domicilio"] });
   });
 });

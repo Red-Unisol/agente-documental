@@ -88,7 +88,7 @@ describe("la solicitud del recibo aceptado", () => {
 
   it("se crea después de pasar el chat, con el mismo recibo y cualquier línea, una sola vez", async () => {
     const { crm, crear, pasos } = crmConSolicitudes();
-    await crm.cargarRecibo("903", recibo);
+    await crm.prepararSolicitud("903", { recibo, datos: {} });
     await crm.pasarParaLaOferta("55");
     expect(crear).not.toHaveBeenCalled();
     await crm.completarTransferencia("55");
@@ -107,7 +107,7 @@ describe("la solicitud del recibo aceptado", () => {
   it("si falla, el chat pasa igual al vendedor", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { crm, pasos } = crmConSolicitudes({ falla: true });
-    await crm.cargarRecibo("903", recibo);
+    await crm.prepararSolicitud("903", { recibo, datos: {} });
     await crm.pasarParaLaOferta("55");
     await crm.completarTransferencia("55");
     await vi.waitFor(() => expect(error).toHaveBeenCalledWith("No se creó la solicitud de la negociación 903: no respondió"));
@@ -117,7 +117,7 @@ describe("la solicitud del recibo aceptado", () => {
 
   it("lleva el celular del contacto y el bruto del recibo", async () => {
     const { crm, crear } = crmConSolicitudes({ contacto: { NAME: "Mariana", LAST_NAME: "Prueba", PHONE: [{ VALUE: "+5493834123456", VALUE_TYPE: "WORK" }] } });
-    await crm.cargarRecibo("903", recibo, { bruto: 1234567.89 });
+    await crm.prepararSolicitud("903", { recibo, datos: { bruto: 1234567.89 } });
     await crm.completarTransferencia("55");
     await vi.waitFor(() => expect(crear).toHaveBeenCalledTimes(1));
     expect(crear.mock.calls[0]![0]).toMatchObject({ titular: { celular: "+543834123456" }, montoRecibo: 1234567.89 });
@@ -130,7 +130,7 @@ describe("la solicitud del recibo aceptado", () => {
     ["3834123456", "+543834123456"],
   ])("el celular %s va como %s", async (valor, esperado) => {
     const { crm, crear } = crmConSolicitudes({ contacto: { NAME: "Mariana", LAST_NAME: "Prueba", PHONE: [{ VALUE: "123" }, { VALUE: valor }] } });
-    await crm.cargarRecibo("903", recibo);
+    await crm.prepararSolicitud("903", { recibo, datos: {} });
     await crm.completarTransferencia("55");
     await vi.waitFor(() => expect(crear).toHaveBeenCalledTimes(1));
     expect((crear.mock.calls[0]![0] as { titular: { celular?: string } }).titular.celular).toBe(esperado);
@@ -138,7 +138,7 @@ describe("la solicitud del recibo aceptado", () => {
 
   it("sin un celular de 10 dígitos ni bruto, se crea sin ellos", async () => {
     const { crm, crear } = crmConSolicitudes({ contacto: { NAME: "Mariana", LAST_NAME: "Prueba", PHONE: [{ VALUE: "0383 15 412345" }] } });
-    await crm.cargarRecibo("903", recibo);
+    await crm.prepararSolicitud("903", { recibo, datos: {} });
     await crm.completarTransferencia("55");
     await vi.waitFor(() => expect(crear).toHaveBeenCalledTimes(1));
     const pedido = crear.mock.calls[0]![0] as Record<string, unknown> & { titular: Record<string, unknown> };
@@ -148,15 +148,36 @@ describe("la solicitud del recibo aceptado", () => {
 
   it("con el titular del recibo, la solicitud va con su CUIL, apellido y nombres", async () => {
     const { crm, crear } = crmConSolicitudes();
-    await crm.cargarRecibo("903", recibo, { cuil: "27876543219", apellido: "GOMEZ", nombres: "ANA MARIA" });
+    await crm.prepararSolicitud("903", { recibo, datos: { cuil: "27876543219", apellido: "GOMEZ", nombres: "ANA MARIA" } });
     await crm.completarTransferencia("55");
     await vi.waitFor(() => expect(crear).toHaveBeenCalledTimes(1));
     expect(crear.mock.calls[0]![0]).toMatchObject({ titular: { nombre: "ANA MARIA", apellido: "GOMEZ", cuit: "27876543219" } });
   });
 
+  it("lleva el CBU, el domicilio y la constancia que juntó el agente", async () => {
+    const { crm, crear } = crmConSolicitudes();
+    const constancia = { ...recibo, id: "c1", nombre: "constancia.pdf" };
+    await crm.prepararSolicitud("903", { recibo, datos: {}, cbu: "2850590940090418135201", constancia, domicilio: { calle: "San Martín", numero: "123", localidad: "Valle Viejo", provincia: "Catamarca" } });
+    await crm.completarTransferencia("55");
+    await vi.waitFor(() => expect(crear).toHaveBeenCalledTimes(1));
+    expect(crear.mock.calls[0]![0]).toMatchObject({
+      titular: { cbu: "2850590940090418135201" },
+      domicilio: { calle: "San Martín", numero: "123", localidad: "Valle Viejo", provincia: "Catamarca" },
+      constanciaCbu: { nombre: "constancia.pdf" },
+    });
+  });
+
+  it("cargar el recibo solo no crea la solicitud: espera a que el agente junte los datos", async () => {
+    const { crm, crear } = crmConSolicitudes();
+    await crm.cargarRecibo("903", recibo);
+    await crm.completarTransferencia("55");
+    await new Promise((r) => setTimeout(r, 10));
+    expect(crear).not.toHaveBeenCalled();
+  });
+
   it("sin apellido en el contacto se crea igual, para verificar", async () => {
     const { crm, crear } = crmConSolicitudes({ contacto: { NAME: "Mariana" } });
-    await crm.cargarRecibo("903", recibo);
+    await crm.prepararSolicitud("903", { recibo, datos: {} });
     await crm.completarTransferencia("55");
     await vi.waitFor(() => expect(crear).toHaveBeenCalledWith(expect.objectContaining({ titular: { nombre: "Mariana", apellido: "VERIFICAR", cuit: "20123456786" } })));
   });
@@ -165,7 +186,7 @@ describe("la solicitud del recibo aceptado", () => {
     const { crm, crear, pasos } = crmConSolicitudes();
     await crm.transferirConversacion("55", "analista", "CUIL ajeno");
     await crm.completarTransferencia("55");
-    await crm.cargarRecibo("903", recibo);
+    await crm.prepararSolicitud("903", { recibo, datos: {} });
     crm.descartarTransferencia("55");
     await crm.completarTransferencia("55");
     await new Promise((listo) => setTimeout(listo, 5));

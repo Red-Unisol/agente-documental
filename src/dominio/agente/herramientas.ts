@@ -12,6 +12,14 @@ export const definicionesDeHerramientas = {
     descripcion: "Lee y verifica lo que mandó el socio y todavía no se revisó (un archivo o varios; el recibo puede venir junto con el DNI u otros documentos) y aplica el resultado: si sirve, lo carga en el sistema; si hay una discrepancia, deriva a un analista; si falta algo, te dice qué. Vos sólo comunicás el resultado.",
     argumentos: z.object({}),
   },
+  anotar_domicilio: {
+    descripcion: "Guarda el domicilio que dio el socio para su solicitud, una vez que ya dijo la calle, el número y la localidad (si falta alguno, pedíselo antes). Sólo cuando DATOS PARA LA SOLICITUD lo pide. Te devuelve qué falta todavía.",
+    argumentos: z.object({
+      calle: z.string().min(1).describe("Calle o barrio, como lo escribió"),
+      numero: z.string().nullable().describe("Número de la casa; null si dijo que no tiene (s/n)"),
+      localidad: z.string().min(1).describe("Localidad o ciudad, como la escribió"),
+    }),
+  },
   marcar_falta_documentacion: {
     descripcion: "Marca la negociación como FALTA DOCUMENTACION sólo cuando el socio dice con sus palabras que no puede mandar el recibo ahora (lo manda otro día, no lo tiene, lo tiene otra persona). Que pregunte qué es o de dónde se baja, o que avise que lo está mandando, NO es motivo para marcarla.",
     argumentos: z.object({ motivo: z.string() }),

@@ -57,9 +57,13 @@ function paso(evento: EventoDeAuditoria): string[] {
       return [`Cargó el escenario ${detalle.clave} · ${detalle.nombre}`];
     case "lectura_de_recibo":
       return [`Leyó el archivo ${detalle.archivo}: ${resumenDeLectura(detalle)}`];
+    case "lectura_de_constancia":
+      return [`Leyó el archivo ${detalle.archivo} buscando la constancia de CBU: CBU ${detalle.cbu}`];
     case "verificacion":
       return [`Verificación del sistema: ${detalle.decision}${chequeosFallidos(detalle.chequeos)}`];
     case "accion_crm":
+      if (detalle.accion === "cbu_escrito") return ["Tomó el CBU que escribió en el chat"];
+      if (detalle.accion === "datos_para_la_solicitud") return [`Datos para la solicitud ${detalle.motivo === "vencido" ? "vencidos (pasó la espera)" : "completos"}${Array.isArray(detalle.faltan) && detalle.faltan.length ? `; faltó: ${detalle.faltan.join(", ")}` : ""}: el chat pasa al vendedor`];
       if (detalle.accion === "cargar_recibo") return [`En Bitrix: cargó el recibo en la negociación${detalle.etapa ? ` y la pasó a ${detalle.etapa}` : " y no la movió de etapa"}`];
       return [`En Bitrix: pasó la negociación a ${detalle.etapa}${detalle.motivo ? `. Motivo: ${detalle.motivo}` : ""}`];
     case "derivacion":
