@@ -171,10 +171,36 @@ describe("fotos y PDF en el pedido de datos", () => {
   });
 
   it("si el modelo escribe la llamada en vez de hacerla, se le vuelve a preguntar y el dato no se pierde", async () => {
-    const { dependencias } = armar([decir('[Llamada a anotar_datos con banco: "Otros"]'), anotar({ banco: "Otros" }), decir("¿De qué trabajás?")], []);
+    const { dependencias } = armar([decir('[Llamada a anotar_datos con banco: "Otros"]. ¿De qué trabajás?'), decir("[Llamada sin datos]"), anotar({ banco: "Otros" }), decir("¿De qué trabajás?")], []);
     const { pedido, respuesta } = await atenderPedido(nuevoPedido("1", "1"), { texto: "cobro en otro banco" }, dependencias);
     expect(pedido.datos).toEqual({ banco: "Otros" });
     expect(respuesta).toBe("¿De qué trabajás?");
+  });
+
+  it("«sí, es mío» con la misma foto confirma aunque ya hubiera dicho uno de los datos", async () => {
+    const { dependencias } = armar([anotar(), decir(), anotar({ confirmaLoLeido: true }), decir()], [DEL_RECIBO, DEL_RECIBO]);
+    const previo = { ...nuevoPedido("1", "1"), datos: { situacionLaboral: "Pensionado" as const } };
+    const { pedido } = await atenderPedido(previo, { texto: "foto", archivos: [foto] }, dependencias);
+    expect((await atenderPedido(pedido, { texto: "sí, es mío", archivos: [foto] }, dependencias)).pedido.datos).toMatchObject(DEL_RECIBO);
+  });
+
+  it("si dice que no pero que un dato también es suyo, ese dato vale", async () => {
+    const { dependencias } = armar([anotar(), decir(), anotar({ confirmaLoLeido: false, situacionLaboral: "Pensionado" }), decir()], [DEL_RECIBO]);
+    const { pedido } = await atenderPedido(await mandaRecibo(dependencias), { texto: "no, es de mi marido, pero yo también soy pensionada" }, dependencias);
+    expect(pedido.datos).toEqual({ situacionLaboral: "Pensionado" });
+  });
+
+  it("después de un «no», en ese turno el modelo no puede anotar lo que leyó", async () => {
+    const { dependencias } = armar([anotar(), decir(), anotar({ confirmaLoLeido: false }), anotar({ situacionLaboral: "Pensionado" }), decir(), anotar({ situacionLaboral: "Pensionado" }), decir()], [DEL_RECIBO]);
+    const no = await atenderPedido(await mandaRecibo(dependencias), { texto: "no, es de mi hermana" }, dependencias);
+    expect(no.pedido.datos).toEqual({});
+    // En el mensaje siguiente lo dice ella: vale.
+    expect((await atenderPedido(no.pedido, { texto: "soy pensionada" }, dependencias)).pedido.datos).toEqual({ situacionLaboral: "Pensionado" });
+  });
+
+  it("si repite los datos sin decir que sí, el modelo puede confirmarlo en ese mismo turno", async () => {
+    const { dependencias } = armar([anotar(), decir(), anotar({ situacionLaboral: "Pensionado" }), anotar({ confirmaLoLeido: true }), decir()], [DEL_RECIBO]);
+    expect((await atenderPedido(await mandaRecibo(dependencias), { texto: "soy pensionada de anses" }, dependencias)).pedido.datos).toMatchObject(DEL_RECIBO);
   });
 
   it("un CUIL mal leído no pasa", () => {

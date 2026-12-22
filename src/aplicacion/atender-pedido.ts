@@ -4,7 +4,7 @@ import { omitirIdentificadores } from "../dominio/conversacion/datos-sensibles.j
 import { BANCOS, ORGANISMOS, PROVINCIAS, SITUACIONES_DECLARABLES } from "../dominio/pedido/catalogos.js";
 import { separarIdentificadores } from "../dominio/pedido/identificadores.js";
 import { type CampoDelPedido, conDatos, conEventoDelPedido, faltaQuienLePaga, type PedidoDeDatos } from "../dominio/pedido/pedido-de-datos.js";
-import { confirmado, conLoLeido, describir, loQueAgrega, sinLoLeido, sinLoNoConfirmado } from "../dominio/pedido/lo-leido.js";
+import { confirmado, conLoLeido, descartarLoLeido, describir, loQueAgrega, sinLoLeido, sinLoNoConfirmado } from "../dominio/pedido/lo-leido.js";
 import type { ClienteCrm } from "../puertos/cliente-crm.js";
 import type { LectorDeDatos } from "../puertos/lector-de-datos.js";
 import type { LlamadaAHerramienta, MensajeParaElModelo, ModeloConversacional } from "../puertos/modelo-conversacional.js";
@@ -78,7 +78,7 @@ export async function atenderPedido(previo: PedidoDeDatos, entrante: { texto: st
     pedido = auditar(pedido, dependencias, "uso_de_modelo", { proposito: "pedido_de_datos", ...respuesta.uso });
     if (respuesta.tipo === "texto") {
       // A veces escribe la llamada, «[Llamada a anotar_datos…]», en vez de hacerla: se le vuelve a preguntar.
-      if (respuesta.texto.trim() && !sinMarcasInternas(respuesta.texto)) continue;
+      if (NOMBRA_UNA_HERRAMIENTA.test(respuesta.texto) || (respuesta.texto.trim() && !sinMarcasInternas(respuesta.texto))) continue;
       const texto = respuesta.texto.trim() || (pedido.estado === "derivado" ? DESPEDIDA : "");
       if (texto) return cerrar(pedido, texto, conversacion, dependencias);
       break;
@@ -199,19 +199,22 @@ async function ejecutar(llamada: LlamadaAHerramienta, pedido: PedidoDeDatos, dep
   return anotado.leido ? seguirConLoLeido(anotado, confirmaLoLeido, dependencias) : precalificar(anotado, dependencias);
 }
 
+const NOMBRA_UNA_HERRAMIENTA = /anotar_datos|pasar_a_persona/;
+
 const PREGUNTAS_POR_LO_LEIDO = 2;
-const REPREGUNTA = "Todavía no dijo si está bien. Contestale lo que haya preguntado o avisale lo que no se pudo leer o escuchar, y volvé a preguntarle si esos datos están bien y si son suyos. No pidas ningún otro dato todavía.";
+const REPREGUNTA = "Todavía no dijo si está bien. Si en su último mensaje dijo que sí o repitió esos mismos datos, volvé a llamar a anotar_datos con confirmaLoLeido true. Si no, contestale lo que haya preguntado o avisale lo que no se pudo leer o escuchar, y volvé a preguntarle si esos datos están bien y si son suyos. No pidas ningún otro dato todavía.";
 
 async function seguirConLoLeido(pedido: PedidoDeDatos, confirma: boolean | undefined, dependencias: DependenciasDelPedido): Promise<Ejecucion> {
-  const { preguntadoEn, veces = 0 } = pedido.leido ?? {};
-  const contesto = preguntadoEn !== undefined && pedido.mensajes.length > preguntadoEn;
+  const { preguntadoEn, repreguntadoEn, veces = 0 } = pedido.leido ?? {};
+  const turno = pedido.mensajes.length;
+  const contesto = preguntadoEn !== undefined && turno > preguntadoEn;
   if (contesto && confirma) return precalificar(confirmado(pedido), dependencias);
   // Dijo que no, o ya se le preguntó dos veces: se le piden los datos como siempre.
-  if (contesto && (confirma === false || veces >= PREGUNTAS_POR_LO_LEIDO)) return precalificar(sinLoLeido(pedido), dependencias);
+  if (contesto && (confirma === false || (veces >= PREGUNTAS_POR_LO_LEIDO && repreguntadoEn !== turno))) return precalificar(descartarLoLeido(pedido), dependencias);
   const agrega = loQueAgrega(pedido);
   if (!Object.keys(agrega).length) return precalificar(sinLoLeido(pedido), dependencias);
   return {
-    pedido: { ...pedido, leido: { datos: agrega, preguntadoEn: pedido.mensajes.length, veces: preguntadoEn === pedido.mensajes.length ? veces : veces + 1 } },
+    pedido: { ...pedido, leido: { datos: agrega, preguntadoEn: contesto ? preguntadoEn : turno, veces: [preguntadoEn, repreguntadoEn].includes(turno) ? veces : veces + 1, ...(contesto && { repreguntadoEn: turno }) } },
     resultado: { resultado: "confirmar", leido: describir(agrega), indicacion: contesto ? REPREGUNTA : "Contale en una frase lo que leíste de su archivo o el CUIL que entendiste de su audio, y preguntale si está bien y si es suyo. No pidas ningún otro dato todavía." },
   };
 }

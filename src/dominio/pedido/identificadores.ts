@@ -4,6 +4,8 @@ const PREFIJOS = new Set(["20", "23", "24", "25", "26", "27", "30", "33", "34"])
 const PESOS = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
 const TRAMO_DE_NUMEROS = /\d[\d\s.\-/]*\d/g;
 const TRAMO_CON_COMAS = /\d[\d\s.,\-/]*\d/g;
+// «30,123,456» o «30, 123456», si no es el final de otro número.
+const DNI_CON_COMAS = /(?<!\d[\s.\-/]*)\d{1,2},\s*\d{3},?\s*\d{3}(?!\d)/g;
 const DIGITOS_DE_UN_IDENTIFICADOR = 7;
 
 export interface TextoSinIdentificadores {
@@ -18,7 +20,7 @@ export function esCuilValido(digitos: string): boolean {
 }
 
 export function separarIdentificadores(crudo: string): TextoSinIdentificadores {
-  const original = crudo.replace(TRAMO_CON_COMAS, (tramo) => (separadoConComas(tramo) ? tramo.replaceAll(",", " ") : tramo));
+  const original = crudo.replace(TRAMO_CON_COMAS, (tramo) => (separadoConComas(tramo) ? sinComas(tramo) : tramo)).replace(DNI_CON_COMAS, sinComas);
   const encontrados = new Set([...original.matchAll(TRAMO_DE_NUMEROS)].flatMap(([tramo]) => cuilesDe(tramo)));
   const unico = encontrados.size === 1 ? [...encontrados][0] : undefined;
   const texto = original.replace(TRAMO_DE_NUMEROS, (tramo) => {
@@ -36,7 +38,11 @@ function separadoConComas(tramo: string): boolean {
   const partes = tramo.split(",");
   if (partes.length < 2 || partes.some((parte) => cuilesDe(parte).length)) return false;
   const digitos = soloDigitos(tramo);
-  return esCuilValido(digitos) || (partes.length === 3 && digitos.length === 11) || (partes.length > 3 && digitos.length >= DIGITOS_DE_UN_IDENTIFICADOR);
+  return esCuilValido(digitos) || (partes.length === 3 && digitos.length === 11 && partes[0]?.length === 2) || (partes.length > 3 && digitos.length >= DIGITOS_DE_UN_IDENTIFICADOR);
+}
+
+function sinComas(texto: string): string {
+  return texto.replaceAll(",", " ");
 }
 
 // Todo el tramo, o cada palabra si eran dos números seguidos.

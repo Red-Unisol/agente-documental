@@ -47,6 +47,17 @@ describe("CUIL", () => {
     expect(separarIdentificadores("27, 12345678, 5").texto).toBe("[CUIL inválido]");
   });
 
+  it.each(["mi dni es 30,123,456", "30, 123, 456", "30,123456", "30,123,456, tengo 54 años"])("oculta el DNI con comas: %s", (texto) => {
+    expect(separarIdentificadores(texto).texto).toContain("[número omitido]");
+    expect(separarIdentificadores(texto).texto).not.toContain("456");
+  });
+
+  it("varios números sueltos no son un CUIL inválido", () => {
+    expect(separarIdentificadores("cobro 850.000, 45, 120").texto).toBe("cobro 850.000, 45, 120");
+    expect(separarIdentificadores(`${CUIL}, 123, 456`).cuil).toBe(CUIL);
+    expect(separarIdentificadores("20 12345678 6, 123, 456").cuil).toBe(CUIL);
+  });
+
   it("no toca los números comunes", () => {
     expect(separarIdentificadores("tengo 2 hijos y cobro 850.000").texto).toBe("tengo 2 hijos y cobro 850.000");
   });
