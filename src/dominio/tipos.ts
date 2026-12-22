@@ -45,6 +45,8 @@ export interface Liquidacion {
   sector: Sector | "desconocido";
   // Si se ve el detalle de haberes y descuentos con sus importes: una foto cortada que sólo muestra el encabezado no sirve.
   conHaberes: boolean;
+  // Total de haberes antes de los descuentos, en pesos. Va a la solicitud como monto del recibo; no decide nada.
+  bruto?: number | undefined;
 }
 
 export type OtroDocumento = "dni" | "factura_de_servicio" | "constancia_bancaria" | "otro";

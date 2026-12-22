@@ -1,6 +1,6 @@
 import type { Archivo, Etapa, Mensaje } from "../../dominio/conversacion/conversacion.js";
 import type { EstadoDeNegociacion } from "../../dominio/tipos.js";
-import type { ClienteCrm, DestinoDeDerivacion } from "../../puertos/cliente-crm.js";
+import type { ClienteCrm, DatosDelRecibo, DestinoDeDerivacion } from "../../puertos/cliente-crm.js";
 import type { DevolucionANexo } from "../nexo/devolucion-nexo.js";
 import type { SolicitudesWeb } from "../solicitudes/solicitudes-web.js";
 import { normalizarCuil } from "../../dominio/verificacion/identidad.js";
@@ -25,7 +25,7 @@ export class CrmBitrix implements ClienteCrm {
   private readonly negociacionPorChat = new Map<string, string>();
   private readonly transferenciasPendientes = new Map<string, Pase>();
   // El recibo que el agente aceptó, por negociación, hasta crear la solicitud.
-  private readonly recibosAceptados = new Map<string, Archivo>();
+  private readonly recibosAceptados = new Map<string, { archivo: Archivo } & DatosDelRecibo>();
   private readonly comentarioDeConversacion = new Map<string, number>();
   // Las definiciones de campos y las etapas del embudo no cambian mientras el proceso corre.
   private definiciones: Promise<DefinicionesDeCampos> | undefined;
@@ -71,12 +71,12 @@ export class CrmBitrix implements ClienteCrm {
     return this.etapas;
   }
 
-  async cargarRecibo(negociacionId: string, archivo: Archivo): Promise<void> {
+  async cargarRecibo(negociacionId: string, archivo: Archivo, datos: DatosDelRecibo = {}): Promise<void> {
     await this.cliente.llamar("crm.deal.update", {
       id: negociacionId,
       fields: { [this.mapeo.campos.recibo]: { fileData: [archivo.nombre, Buffer.from(archivo.bytes).toString("base64")] } },
     });
-    if (this.solicitudes) this.recibosAceptados.set(negociacionId, archivo);
+    if (this.solicitudes) this.recibosAceptados.set(negociacionId, { archivo, ...datos });
   }
 
   // El agente mueve la negociación sólo entre sus etapas de documentación. Si está en cualquier otra
@@ -158,8 +158,9 @@ export class CrmBitrix implements ClienteCrm {
 
   // Nunca falla hacia afuera: queda en el log, sin datos de la persona.
   private async crearSolicitud(negociacionId: string): Promise<void> {
-    const recibo = this.recibosAceptados.get(negociacionId);
-    if (!recibo || !this.solicitudes) return;
+    const aceptado = this.recibosAceptados.get(negociacionId);
+    if (!aceptado || !this.solicitudes) return;
+    const { archivo: recibo, bruto } = aceptado;
     this.recibosAceptados.delete(negociacionId);
     try {
       const negociacion = await this.cliente.llamar<Record<string, unknown>>("crm.deal.get", { id: negociacionId });
@@ -167,6 +168,7 @@ export class CrmBitrix implements ClienteCrm {
         ? await this.cliente.llamar<Record<string, unknown>>("crm.contact.get", { id: negociacion.CONTACT_ID })
         : {};
       const nacimiento = /^(19|20)\d\d-\d\d-\d\d/.exec(texto(contacto.BIRTHDATE))?.[0];
+      const celular = celularDe(contacto.PHONE);
       const solicitudId = await this.solicitudes.web.crear({
         negociacionId,
         vendedorBitrixId: String(this.solicitudes.usuario),
@@ -177,7 +179,9 @@ export class CrmBitrix implements ClienteCrm {
           // El CUIL puede venir como número con decimales ("20123456786.00").
           cuit: normalizarCuil(texto(negociacion[this.mapeo.campos.cuil]).split(/[.,]/)[0] ?? ""),
           ...(nacimiento && { fechaNacimiento: nacimiento }),
+          ...(celular && { celular }),
         },
+        ...(bruto && { montoRecibo: bruto }),
         recibo: { nombre: recibo.nombre, contenidoBase64: Buffer.from(recibo.bytes).toString("base64") },
       });
       console.info(`Solicitud ${solicitudId} creada para la negociación ${negociacionId}.`);
@@ -290,4 +294,15 @@ function transcripcion(chatId: string, mensajes: Mensaje[], sesionId?: string): 
   });
   const enlace = sesionId ? `\n\nVer la conversación en Bitrix: [URL=/online/?IM_HISTORY=imol|${sesionId}]conversación #${sesionId}[/URL] (Contact Center → Conversaciones).` : "";
   return `[B]CHAT DE PRUEBA · conversación con el agente documental[/B] · ${FECHA.format(mensajes[0]!.at)} · ${marcaDelChat(chatId)}\nEl chat no está vinculado a esta negociación (chat público, visitante anónimo), así que el agente copia acá la conversación completa.\n\n${lineas.join("\n")}${enlace}`;
+}
+
+// El celular del contacto, que Nexo guarda con el número del WhatsApp (+549 y 10 dígitos), como lo guarda
+// Solicitudes Web: +54 y 10 dígitos. El primero que tenga ese largo; si ninguno, sin celular.
+function celularDe(telefonos: unknown): string | undefined {
+  if (!Array.isArray(telefonos)) return undefined;
+  for (const telefono of telefonos as { VALUE?: unknown }[]) {
+    const nacional = texto(telefono?.VALUE).replace(/\D/g, "").replace(/^54/, "").replace(/^9/, "").replace(/^0/, "");
+    if (nacional.length === 10) return `+54${nacional}`;
+  }
+  return undefined;
 }

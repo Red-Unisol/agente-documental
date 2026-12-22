@@ -3,8 +3,13 @@ import type { EstadoDeNegociacion } from "../dominio/tipos.js";
 
 export type DestinoDeDerivacion = "vendedor" | "analista";
 
+// Lo leído del recibo aceptado que sirve para la solicitud.
+export interface DatosDelRecibo {
+  bruto?: number;
+}
+
 export interface ClienteCrm {
-  cargarRecibo(negociacionId: string, archivo: Archivo): Promise<void>;
+  cargarRecibo(negociacionId: string, archivo: Archivo, datos?: DatosDelRecibo): Promise<void>;
   // El motivo, si se pasa, queda registrado en la negociación para quien la mire después.
   // Devuelve false cuando la negociación está fuera de las etapas de documentación y por eso no se movió.
   moverEtapa(negociacionId: string, etapa: Etapa, motivo?: string): Promise<boolean>;
