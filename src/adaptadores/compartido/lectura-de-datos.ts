@@ -22,10 +22,19 @@ export const esquemaDeDatos = z.object({
   banco: z.enum(BANCOS).nullable(),
 });
 
-/** Un CUIL mal leído no pasa: el dígito verificador lo delata. */
+// Nexo corta a los 60 segundos y después de leer todavía hay que contestar. Pasado esto, el archivo cuenta como ilegible.
+const MAXIMO_DE_LECTURA_MS = 20_000;
+
+export function limitesDeLectura() {
+  return { signal: AbortSignal.timeout(MAXIMO_DE_LECTURA_MS), timeout: MAXIMO_DE_LECTURA_MS, maxRetries: 1 };
+}
+
+const DE_EMPRESA = /^3/;
+
+/** Un CUIL mal leído no pasa: el dígito verificador lo delata. El CUIT de una empresa tampoco: es del empleador. */
 export function aDatos(json: string): DatosDelPedido {
   const { cuil, ...resto } = esquemaDeDatos.parse(JSON.parse(json || "{}"));
   const digitos = (cuil ?? "").replace(/\D/g, "");
   const leidos = Object.entries(resto).filter(([, valor]) => valor !== null);
-  return { ...Object.fromEntries(leidos), ...(esCuilValido(digitos) && { cuil: digitos }) };
+  return { ...Object.fromEntries(leidos), ...(esCuilValido(digitos) && !DE_EMPRESA.test(digitos) && { cuil: digitos }) };
 }

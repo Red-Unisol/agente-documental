@@ -6,6 +6,7 @@ export interface LoLeido {
   datos: DatosDelPedido;
   // Cuántos mensajes tenía la charla al preguntarle: la confirmación tiene que llegar en uno posterior.
   preguntadoEn?: number;
+  veces?: number;
 }
 
 const NOMBRES: Record<keyof DatosDelPedido, string> = { situacionLaboral: "de qué trabaja o qué cobra", organismo: "quién le paga", provincia: "provincia", banco: "banco donde cobra", cuil: "CUIL" };
@@ -18,13 +19,34 @@ export function loQueAgrega(pedido: PedidoDeDatos): DatosDelPedido {
 
 export function conLoLeido(pedido: PedidoDeDatos, lecturas: DatosDelPedido[]): PedidoDeDatos {
   // Si ya se le preguntó por un CUIL y manda otro, lo está corrigiendo.
-  const anterior = pedido.leido?.preguntadoEn === undefined ? pedido.leido?.datos.cuil : undefined;
-  const cuiles = new Set([anterior, ...lecturas.map((l) => l.cuil)].filter(Boolean));
-  const { cuil: _previo, ...datos } = Object.assign({}, pedido.leido?.datos, ...lecturas) as DatosDelPedido;
+  const { datos: previos = {}, preguntadoEn, veces } = pedido.leido ?? {};
+  const nuevos = lecturas.map((l) => l.cuil).filter(Boolean);
+  const cuiles = new Set(preguntadoEn !== undefined && nuevos.length ? nuevos : [previos.cuil, ...nuevos].filter(Boolean));
+  const { cuil: _previo, ...datos } = Object.assign({}, previos, ...lecturas) as DatosDelPedido;
   // Dos CUIL distintos: no se sabe cuál es el de quien pide.
   const [unico] = cuiles;
-  const leido = { ...pedido, leido: { datos: { ...datos, ...(cuiles.size === 1 && { cuil: unico }) } } };
+  const juntos: DatosDelPedido = { ...datos, ...(cuiles.size === 1 && { cuil: unico }) };
+  // El archivo no agregó nada: sigue en pie lo que se le preguntó, que puede estar contestando ahora mismo.
+  if (preguntadoEn !== undefined && iguales(juntos, previos)) return pedido;
+  const leido = { ...pedido, leido: { datos: juntos, ...(veces && { veces: 1 }) } };
   return Object.keys(loQueAgrega(leido)).length ? leido : sinLoLeido(pedido);
+}
+
+function iguales(unos: DatosDelPedido, otros: DatosDelPedido): boolean {
+  const campos = Object.keys({ ...unos, ...otros }) as (keyof DatosDelPedido)[];
+  return campos.every((campo) => unos[campo] === otros[campo]);
+}
+
+/** El modelo ya conoce lo leído porque se lo contó a la persona: que lo anote él no vale como confirmación. */
+export function sinLoNoConfirmado(pedido: PedidoDeDatos, anotados: DatosDelPedido, confirma: boolean | undefined): DatosDelPedido {
+  const { leido, mensajes } = pedido;
+  if (!leido?.veces) return anotados;
+  const enEsteTurno = leido.preguntadoEn === mensajes.length;
+  if (confirma && leido.preguntadoEn !== undefined && !enEsteTurno) return anotados;
+  return Object.fromEntries(Object.entries(anotados).filter(([campo, valor]) => {
+    const visto = leido.datos[campo as keyof DatosDelPedido];
+    return visto === undefined || (!enEsteTurno && visto !== valor);
+  }));
 }
 
 export function confirmado(pedido: PedidoDeDatos): PedidoDeDatos {

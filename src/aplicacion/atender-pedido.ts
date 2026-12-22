@@ -4,7 +4,7 @@ import { omitirIdentificadores } from "../dominio/conversacion/datos-sensibles.j
 import { BANCOS, ORGANISMOS, PROVINCIAS, SITUACIONES_DECLARABLES } from "../dominio/pedido/catalogos.js";
 import { separarIdentificadores } from "../dominio/pedido/identificadores.js";
 import { type CampoDelPedido, conDatos, conEventoDelPedido, faltaQuienLePaga, type PedidoDeDatos } from "../dominio/pedido/pedido-de-datos.js";
-import { confirmado, conLoLeido, describir, loQueAgrega, sinLoLeido } from "../dominio/pedido/lo-leido.js";
+import { confirmado, conLoLeido, describir, loQueAgrega, sinLoLeido, sinLoNoConfirmado } from "../dominio/pedido/lo-leido.js";
 import type { ClienteCrm } from "../puertos/cliente-crm.js";
 import type { LectorDeDatos } from "../puertos/lector-de-datos.js";
 import type { LlamadaAHerramienta, MensajeParaElModelo, ModeloConversacional } from "../puertos/modelo-conversacional.js";
@@ -73,10 +73,12 @@ export async function atenderPedido(previo: PedidoDeDatos, entrante: { texto: st
       mensajes,
       herramientas: nombresDeHerramientasDelPedido,
       // Así lo que dijo queda anotado antes de que el modelo le responda.
-      ...(vuelta === 0 && { herramientaObligatoria: "anotar_datos" as const }),
+      ...(mensajes.at(-1)?.rol === "usuario" && { herramientaObligatoria: "anotar_datos" as const }),
     });
     pedido = auditar(pedido, dependencias, "uso_de_modelo", { proposito: "pedido_de_datos", ...respuesta.uso });
     if (respuesta.tipo === "texto") {
+      // A veces escribe la llamada, «[Llamada a anotar_datos…]», en vez de hacerla: se le vuelve a preguntar.
+      if (respuesta.texto.trim() && !sinMarcasInternas(respuesta.texto)) continue;
       const texto = respuesta.texto.trim() || (pedido.estado === "derivado" ? DESPEDIDA : "");
       if (texto) return cerrar(pedido, texto, conversacion, dependencias);
       break;
@@ -146,15 +148,26 @@ async function leerArchivos(pedido: PedidoDeDatos, archivos: Archivo[], dependen
   if (!archivos.length || !lectorDeDatos || pedido.estado !== "pidiendo") return pedido;
   const lecturas = await Promise.allSettled(archivos.map((archivo) => lectorDeDatos.leer(archivo)));
   const leidas = lecturas.flatMap((lectura) => (lectura.status === "fulfilled" ? [lectura.value] : []));
+  const fallas = lecturas.flatMap((lectura) => (lectura.status === "rejected" ? [lectura.reason] : []));
+  // Sin esto, un lector caído se ve igual que una foto borrosa. Del error va sólo el tipo.
+  for (const falla of fallas) console.error(`Gestión ${pedido.id}: falló la lectura de un archivo (${falla instanceof Error ? falla.name : "desconocido"})`);
   const auditado = leidas.reduce((parcial, { uso }) => auditar(parcial, dependencias, "uso_de_modelo", { proposito: "lectura_de_datos", ...uso }), pedido);
   const leido = conLoLeido(auditado, leidas.map(({ datos }) => datos));
   return conMarca(leido, leidas.some(({ datos }) => Object.keys(datos).length) && leido.leido ? SE_LEYO : SIN_DATOS);
 }
 
+const AVISOS_DE_ARCHIVO = /\[Mandó (?:un audio|una imagen|un documento|un video)\]/g;
+
 // Ya se le pidió que lo escriba y volvió a mandar algo que no sirve, sin escribir nada: una persona sí puede abrirlo.
 function insisteConArchivosQueNoSirven({ mensajes }: PedidoDeDatos): boolean {
   const ultimos = mensajes.filter((m) => m.direccion === "entrante").slice(-2);
-  return ultimos.length === 2 && ultimos.every(({ texto }) => [SIN_DATOS, NO_SE_ESCUCHO].some((marca) => texto.includes(marca)) && !texto.replace(/\[[^\]]*\]/g, "").trim());
+  return ultimos.length === 2 && ultimos.every(({ texto }) => noSirvio(texto));
+}
+
+// Sólo archivos sin nada útil: un CUIL escrito al lado deja su marca, y un archivo leído también.
+function noSirvio(texto: string): boolean {
+  const resto = texto.replace(AVISOS_DE_ARCHIVO, "").replaceAll(SIN_DATOS, "").replaceAll(NO_SE_ESCUCHO, "").trim();
+  return !resto && (texto.includes(SIN_DATOS) || texto.includes(NO_SE_ESCUCHO));
 }
 
 function conMarca(pedido: PedidoDeDatos, marca: string): PedidoDeDatos {
@@ -182,19 +195,24 @@ async function ejecutar(llamada: LlamadaAHerramienta, pedido: PedidoDeDatos, dep
   if (!argumentos.success) return rechazar("Algún valor no está en la lista: elegí uno de los permitidos o no lo anotes.");
   const { organismo, confirmaLoLeido, ...resto } = argumentos.data;
   const seHablo = pedido.mensajes.some((m) => HABLA_DE_QUIEN_LE_PAGA.test(m.texto));
-  const anotado = conDatos(pedido, { ...resto, ...(seHablo && { organismo }) });
+  const anotado = conDatos(pedido, sinLoNoConfirmado(pedido, { ...resto, ...(seHablo && { organismo }) }, confirmaLoLeido));
   return anotado.leido ? seguirConLoLeido(anotado, confirmaLoLeido, dependencias) : precalificar(anotado, dependencias);
 }
 
+const PREGUNTAS_POR_LO_LEIDO = 2;
+const REPREGUNTA = "Todavía no dijo si está bien. Contestale lo que haya preguntado o avisale lo que no se pudo leer o escuchar, y volvé a preguntarle si esos datos están bien y si son suyos. No pidas ningún otro dato todavía.";
+
 async function seguirConLoLeido(pedido: PedidoDeDatos, confirma: boolean | undefined, dependencias: DependenciasDelPedido): Promise<Ejecucion> {
-  const { preguntadoEn } = pedido.leido ?? {};
-  // Contestó en un mensaje posterior a la pregunta. Si no la confirmó, se le piden los datos como siempre.
-  if (preguntadoEn !== undefined && pedido.mensajes.length > preguntadoEn) return precalificar(confirma ? confirmado(pedido) : sinLoLeido(pedido), dependencias);
+  const { preguntadoEn, veces = 0 } = pedido.leido ?? {};
+  const contesto = preguntadoEn !== undefined && pedido.mensajes.length > preguntadoEn;
+  if (contesto && confirma) return precalificar(confirmado(pedido), dependencias);
+  // Dijo que no, o ya se le preguntó dos veces: se le piden los datos como siempre.
+  if (contesto && (confirma === false || veces >= PREGUNTAS_POR_LO_LEIDO)) return precalificar(sinLoLeido(pedido), dependencias);
   const agrega = loQueAgrega(pedido);
   if (!Object.keys(agrega).length) return precalificar(sinLoLeido(pedido), dependencias);
   return {
-    pedido: { ...pedido, leido: { datos: agrega, preguntadoEn: pedido.mensajes.length } },
-    resultado: { resultado: "confirmar", leido: describir(agrega), indicacion: "Contale en una frase lo que leíste de su archivo o el CUIL que entendiste de su audio, y preguntale si está bien y si es suyo. No pidas ningún otro dato todavía." },
+    pedido: { ...pedido, leido: { datos: agrega, preguntadoEn: pedido.mensajes.length, veces: preguntadoEn === pedido.mensajes.length ? veces : veces + 1 } },
+    resultado: { resultado: "confirmar", leido: describir(agrega), indicacion: contesto ? REPREGUNTA : "Contale en una frase lo que leíste de su archivo o el CUIL que entendiste de su audio, y preguntale si está bien y si es suyo. No pidas ningún otro dato todavía." },
   };
 }
 
@@ -271,7 +289,7 @@ function auditar(pedido: PedidoDeDatos, { reloj }: DependenciasDelPedido, tipo: 
 function sinMarcasInternas(texto: string): string {
   if (!/\[[^\]]*\]/.test(texto)) return texto;
   const frases = texto.split(/(?<=[.!?])\s+/).filter((frase) => !/[[\]]/.test(frase));
-  return frases.join(" ") || "¿Me lo repetís, por favor?";
+  return frases.join(" ");
 }
 
 function cerrar(pedido: PedidoDeDatos, textoDelModelo: string, conversacion: Conversacion | undefined, dependencias: DependenciasDelPedido): ResultadoDelPedido {

@@ -24,6 +24,8 @@ a este servidor qué contestar (`POST /pedidos/responder`) y manda él la respue
 - El CUIL lo lee y valida el código. Al modelo y al historial no llegan CUIL, DNI ni CBU escritos en el chat.
 - Lo leído de una foto o un PDF no se usa hasta que la persona lo confirma en un mensaje posterior: puede ser de un
   familiar. Vale más lo que ella dijo. Un CUIL con el dígito verificador mal se descarta. El archivo no se guarda.
+  Si no contesta si está bien, se le pregunta una vez más; que el modelo lo anote por su cuenta no vale como confirmación.
+- Leer un archivo tiene un tope de 20 segundos: pasado eso cuenta como ilegible y se pide el dato por escrito.
 - Claude no recibe audio y hoy no hay quien lo pase a texto (`src/puertos/transcriptor.ts`): el agente dice que llegó
   pero que no lo puede escuchar, y pide que lo escriban.
 - Dos mensajes seguidos con archivos o audios que no se pueden leer o escuchar, sin nada escrito, pasan a una persona.
@@ -41,7 +43,7 @@ npm run evals:pedidos    # las conversaciones de evals/pedidos (agregar -- --ver
 ```
 
 Los dos usan el modelo real: hace falta `OPENAI_API_KEY` en `.env`. Los casos con fotos usan los
-recibos sintéticos de `scripts/generar-recibos-sinteticos.sh`.
+recibos sintéticos de `scripts/generar-recibos-sinteticos.sh`, y el 17, el audio de `scripts/generar-audios-sinteticos.ps1` (Windows).
 
 ## El servidor
 
