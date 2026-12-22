@@ -27,7 +27,7 @@ export class LectorDeReciboOpenAI implements LectorDeRecibo {
   }
 }
 
-function contenidoDe(archivo: Archivo): ChatCompletionContentPart {
+export function contenidoDe(archivo: Archivo): ChatCompletionContentPart {
   const base64 = Buffer.from(archivo.bytes).toString("base64");
   if (archivo.tipoMime === "application/pdf") {
     return { type: "file", file: { filename: archivo.nombre, file_data: `data:application/pdf;base64,${base64}` } };

@@ -2,7 +2,8 @@
 // Mismo criterio que Nexo (gestiones/cuil_en_texto.py): vale si hay un solo CUIL válido en el mensaje.
 const PREFIJOS = new Set(["20", "23", "24", "25", "26", "27", "30", "33", "34"]);
 const PESOS = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
-const TRAMO_DE_NUMEROS = /\d[\d\s.\-/]*\d/g;
+// Con coma también: así lo escriben algunos y así puede quedar un número dictado en un audio.
+const TRAMO_DE_NUMEROS = /\d[\d\s.,\-/]*\d/g;
 const DIGITOS_DE_UN_IDENTIFICADOR = 7;
 
 export interface TextoSinIdentificadores {

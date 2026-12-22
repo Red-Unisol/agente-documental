@@ -1,0 +1,1 @@
+{"nombre": "Manda dos veces algo que no sirve en vez de escribir: lo sigue una persona", "turnos": ["hola, soy jubilada de anses", {"texto": "[Mandó una imagen]", "archivo": "evals/recibos/generados/no-recibo-factura.png"}, {"texto": "[Mandó una imagen]", "archivo": "evals/recibos/generados/no-recibo-factura.png"}], "esperado": {"estado": "derivado", "datos": {"cuil": null}}}

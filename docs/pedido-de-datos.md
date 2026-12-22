@@ -15,11 +15,18 @@ a este servidor qué contestar (`POST /pedidos/responder`) y manda él la respue
 | Cómo se le consulta a Nexo | `src/adaptadores/nexo/precalificador-nexo.ts` |
 | Lo que tiene que responder Nexo | `src/puertos/precalificador.ts` |
 | Nexo simulado (no es la política real) | `src/adaptadores/memoria/precalificador-simulado.ts` |
+| Qué se saca de una foto o un PDF | `src/adaptadores/compartido/lectura-de-datos.ts` |
+| Lo leído, a la espera de confirmación | `src/dominio/pedido/lo-leido.ts` |
 | Valores permitidos, copiados de Nexo | `src/dominio/pedido/catalogos.ts` |
 
 ## Reglas que cumple el código, no el modelo
 
 - El CUIL lo lee y valida el código. Al modelo y al historial no llegan CUIL, DNI ni CBU escritos en el chat.
+- Lo leído de una foto o un PDF no se usa hasta que la persona lo confirma en un mensaje posterior: puede ser de un
+  familiar. Vale más lo que ella dijo. Un CUIL con el dígito verificador mal se descarta. El archivo no se guarda.
+- Claude no recibe audio y hoy no hay quien lo pase a texto (`src/puertos/transcriptor.ts`): el agente dice que llegó
+  pero que no lo puede escuchar, y pide que lo escriban.
+- Dos mensajes seguidos con archivos o audios que no se pueden leer o escuchar, sin nada escrito, pasan a una persona.
 - Nexo es el único que decide qué falta y quién califica. Lo evaluado no se vuelve a evaluar en el mismo chat.
 - Si Nexo no responde, o el modelo no cierra una respuesta, el servidor contesta error y Nexo pasa el chat a una persona.
 - A quien cobra por la Caja de Córdoba no se le pregunta la provincia.
@@ -33,7 +40,8 @@ npm run dev:pedido       # conversar por consola
 npm run evals:pedidos    # las conversaciones de evals/pedidos (agregar -- --ver para leerlas)
 ```
 
-Los dos usan el modelo real: hace falta `OPENAI_API_KEY` en `.env`.
+Los dos usan el modelo real: hace falta `OPENAI_API_KEY` en `.env`. Los casos con fotos usan los
+recibos sintéticos de `scripts/generar-recibos-sinteticos.sh`.
 
 ## El servidor
 

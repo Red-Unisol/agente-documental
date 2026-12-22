@@ -36,7 +36,7 @@ export class LectorDeReciboAnthropic implements LectorDeRecibo {
   }
 }
 
-function contenidoDe(archivo: Archivo): BetaContentBlockParam {
+export function contenidoDe(archivo: Archivo): BetaContentBlockParam {
   const data = Buffer.from(archivo.bytes).toString("base64");
   if (archivo.tipoMime === "application/pdf") return { type: "document", source: { type: "base64", media_type: "application/pdf", data } };
   const tipo = archivo.tipoMime === "image/jpg" ? "image/jpeg" : archivo.tipoMime;

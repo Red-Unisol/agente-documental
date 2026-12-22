@@ -14,3 +14,4 @@ infra/backups/
 !public/**
 # Conversaciones guardadas por el bot (datos de socios): nunca
 datos/
+evals/audios/generados/

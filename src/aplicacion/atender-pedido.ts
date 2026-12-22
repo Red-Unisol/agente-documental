@@ -4,10 +4,13 @@ import { omitirIdentificadores } from "../dominio/conversacion/datos-sensibles.j
 import { BANCOS, ORGANISMOS, PROVINCIAS, SITUACIONES_DECLARABLES } from "../dominio/pedido/catalogos.js";
 import { separarIdentificadores } from "../dominio/pedido/identificadores.js";
 import { type CampoDelPedido, conDatos, conEventoDelPedido, faltaQuienLePaga, type PedidoDeDatos } from "../dominio/pedido/pedido-de-datos.js";
+import { confirmado, conLoLeido, describir, loQueAgrega, sinLoLeido } from "../dominio/pedido/lo-leido.js";
 import type { ClienteCrm } from "../puertos/cliente-crm.js";
+import type { LectorDeDatos } from "../puertos/lector-de-datos.js";
 import type { LlamadaAHerramienta, MensajeParaElModelo, ModeloConversacional } from "../puertos/modelo-conversacional.js";
 import type { CausaDePase, Precalificacion, Precalificador } from "../puertos/precalificador.js";
 import type { Reloj } from "../puertos/repositorios.js";
+import type { Transcriptor } from "../puertos/transcriptor.js";
 import { armarPromptDelPedido, PREGUNTAS } from "./prompt-del-pedido.js";
 
 const MAXIMO_DE_VUELTAS = 4;
@@ -28,6 +31,10 @@ const TERMINADOS = new Set<PedidoDeDatos["estado"]>(["derivado", "recibido", "aj
 export interface DependenciasDelPedido {
   modelo: ModeloConversacional;
   precalificador: Precalificador;
+  // Sin lector, el agente pide por escrito lo que haya en una foto o un PDF.
+  lectorDeDatos?: LectorDeDatos;
+  // Sin transcriptor, pide por escrito lo que haya en un audio.
+  transcriptor?: Transcriptor;
   crm: Pick<ClienteCrm, "transferirConversacion">;
   reloj: Reloj;
 }
@@ -48,7 +55,15 @@ interface Ejecucion {
 
 export async function atenderPedido(previo: PedidoDeDatos, entrante: { texto: string; archivos?: Archivo[] }, dependencias: DependenciasDelPedido): Promise<ResultadoDelPedido> {
   if (TERMINADOS.has(previo.estado)) return { pedido: previo };
-  let pedido = registrarEntrante(previo, entrante, dependencias.reloj.ahora());
+  const audios = (entrante.archivos ?? []).filter(esAudio);
+  const archivos = (entrante.archivos ?? []).filter((archivo) => !esAudio(archivo));
+  const registrado = registrarEntrante(previo, { texto: entrante.texto, archivos }, dependencias.reloj.ahora());
+  const conAvisos = avisarLoQueNoLlego(registrado, entrante.texto, audios, archivos);
+  let pedido = await leerArchivos(await escucharAudios(conAvisos, audios, dependencias), archivos, dependencias);
+  if (pedido.estado === "pidiendo" && insisteConArchivosQueNoSirven(pedido)) {
+    pedido = await derivar(pedido, "Mandó dos veces seguidas archivos que no se pudieron leer o escuchar", "no_puede_dar_un_dato", dependencias);
+    return cerrar(pedido, presentado(pedido, pedido.estado === "recibido" ? CIERRE_SIN_TODO : CIERRE_SIN_UN_DATO), undefined, dependencias);
+  }
   let conversacion: Conversacion | undefined;
   const mensajes = historial(pedido);
 
@@ -96,6 +111,56 @@ function registrarEntrante(pedido: PedidoDeDatos, { texto, archivos = [] }: { te
   return pedido.estado === "pidiendo" ? conDatos(registrado, { cuil: limpio.cuil }) : registrado;
 }
 
+const NO_SE_ESCUCHO = "[el audio llegó pero no se pudo escuchar]";
+const LETRAS_DE_UN_AUDIO = 4000;
+
+function esAudio({ tipoMime }: Archivo): boolean {
+  return tipoMime.startsWith("audio/");
+}
+
+async function escucharAudios(pedido: PedidoDeDatos, audios: Archivo[], dependencias: DependenciasDelPedido): Promise<PedidoDeDatos> {
+  const escuchados = await Promise.allSettled(audios.map(async (audio) => dependencias.transcriptor?.transcribir(audio)));
+  return escuchados.reduce((parcial, escuchado) => {
+    const transcripcion = escuchado.status === "fulfilled" ? escuchado.value : undefined;
+    if (!transcripcion) return conMarca(parcial, NO_SE_ESCUCHO);
+    const auditado = auditar(parcial, dependencias, "uso_de_modelo", { proposito: "transcripcion", ...transcripcion.uso });
+    if (!transcripcion.texto) return conMarca(auditado, NO_SE_ESCUCHO);
+    const { texto, cuil } = separarIdentificadores(transcripcion.texto.slice(0, LETRAS_DE_UN_AUDIO));
+    const dicho = conMarca(auditado, `[dijo en el audio] ${texto}`);
+    // Un número dictado se puede entender mal: se confirma, como lo leído de una foto.
+    return cuil && dicho.estado === "pidiendo" ? conLoLeido(dicho, [{ cuil }]) : dicho;
+  }, pedido);
+}
+
+// Nexo avisa por escrito lo que mandó la persona, aunque no pase el archivo: los audios no los pasa y una bajada puede fallar.
+function avisarLoQueNoLlego(pedido: PedidoDeDatos, texto: string, audios: Archivo[], archivos: Archivo[]): PedidoDeDatos {
+  const conAudio = !audios.length && texto.includes("[Mandó un audio]") ? conMarca(pedido, NO_SE_ESCUCHO) : pedido;
+  return !archivos.length && /\[Mandó (una imagen|un documento|un video)\]/.test(texto) ? conMarca(conAudio, SIN_DATOS) : conAudio;
+}
+
+const SE_LEYO = "[se leyeron datos del archivo: anotar_datos te dice cuáles]";
+const SIN_DATOS = "[el archivo no se pudo leer o no trae los datos que faltan]";
+
+async function leerArchivos(pedido: PedidoDeDatos, archivos: Archivo[], dependencias: DependenciasDelPedido): Promise<PedidoDeDatos> {
+  const { lectorDeDatos } = dependencias;
+  if (!archivos.length || !lectorDeDatos || pedido.estado !== "pidiendo") return pedido;
+  const lecturas = await Promise.allSettled(archivos.map((archivo) => lectorDeDatos.leer(archivo)));
+  const leidas = lecturas.flatMap((lectura) => (lectura.status === "fulfilled" ? [lectura.value] : []));
+  const auditado = leidas.reduce((parcial, { uso }) => auditar(parcial, dependencias, "uso_de_modelo", { proposito: "lectura_de_datos", ...uso }), pedido);
+  const leido = conLoLeido(auditado, leidas.map(({ datos }) => datos));
+  return conMarca(leido, leidas.some(({ datos }) => Object.keys(datos).length) && leido.leido ? SE_LEYO : SIN_DATOS);
+}
+
+// Ya se le pidió que lo escriba y volvió a mandar algo que no sirve, sin escribir nada: una persona sí puede abrirlo.
+function insisteConArchivosQueNoSirven({ mensajes }: PedidoDeDatos): boolean {
+  const ultimos = mensajes.filter((m) => m.direccion === "entrante").slice(-2);
+  return ultimos.length === 2 && ultimos.every(({ texto }) => [SIN_DATOS, NO_SE_ESCUCHO].some((marca) => texto.includes(marca)) && !texto.replace(/\[[^\]]*\]/g, "").trim());
+}
+
+function conMarca(pedido: PedidoDeDatos, marca: string): PedidoDeDatos {
+  return { ...pedido, mensajes: pedido.mensajes.map((m, i) => (i === pedido.mensajes.length - 1 ? { ...m, texto: `${m.texto} ${marca}`.trim() } : m)) };
+}
+
 function historial(pedido: PedidoDeDatos): MensajeParaElModelo[] {
   return pedido.mensajes.slice(-MENSAJES_QUE_VE_EL_MODELO).map((m) =>
     m.direccion === "saliente" ? { rol: "asistente", texto: m.texto } : { rol: "usuario", texto: `${m.texto}${m.archivoId ? " [mandó un archivo]" : ""}`.trim() },
@@ -115,9 +180,22 @@ async function ejecutar(llamada: LlamadaAHerramienta, pedido: PedidoDeDatos, dep
   if (pedido.estado !== "pidiendo") return { pedido, resultado: { resultado: pedido.estado, indicacion: "Ya se evaluó: no se vuelve a evaluar por este chat." } };
   const argumentos = herramientasDelPedido.anotar_datos.argumentos.safeParse(comoEnLasListas(llamada.argumentos));
   if (!argumentos.success) return rechazar("Algún valor no está en la lista: elegí uno de los permitidos o no lo anotes.");
-  const { organismo, ...resto } = argumentos.data;
+  const { organismo, confirmaLoLeido, ...resto } = argumentos.data;
   const seHablo = pedido.mensajes.some((m) => HABLA_DE_QUIEN_LE_PAGA.test(m.texto));
-  return precalificar(conDatos(pedido, { ...resto, ...(seHablo && { organismo }) }), dependencias);
+  const anotado = conDatos(pedido, { ...resto, ...(seHablo && { organismo }) });
+  return anotado.leido ? seguirConLoLeido(anotado, confirmaLoLeido, dependencias) : precalificar(anotado, dependencias);
+}
+
+async function seguirConLoLeido(pedido: PedidoDeDatos, confirma: boolean | undefined, dependencias: DependenciasDelPedido): Promise<Ejecucion> {
+  const { preguntadoEn } = pedido.leido ?? {};
+  // Contestó en un mensaje posterior a la pregunta. Si no la confirmó, se le piden los datos como siempre.
+  if (preguntadoEn !== undefined && pedido.mensajes.length > preguntadoEn) return precalificar(confirma ? confirmado(pedido) : sinLoLeido(pedido), dependencias);
+  const agrega = loQueAgrega(pedido);
+  if (!Object.keys(agrega).length) return precalificar(sinLoLeido(pedido), dependencias);
+  return {
+    pedido: { ...pedido, leido: { datos: agrega, preguntadoEn: pedido.mensajes.length } },
+    resultado: { resultado: "confirmar", leido: describir(agrega), indicacion: "Contale en una frase lo que leíste de su archivo o el CUIL que entendiste de su audio, y preguntale si está bien y si es suyo. No pidas ningún otro dato todavía." },
+  };
 }
 
 // Las listas de Nexo van sin tildes («Policia») y el modelo a veces las pone: vale igual.

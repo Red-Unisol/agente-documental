@@ -41,6 +41,7 @@ export const herramientasDelPedido = {
       organismo: z.enum(ORGANISMOS).optional().describe("Quién le paga la jubilación o pensión. Sólo si lo dijo: no lo deduzcas de la provincia ni de dónde trabajó"),
       provincia: z.enum(PROVINCIAS).optional(),
       banco: z.enum(BANCOS).optional().describe("Dónde cobra. «Otros» sólo si nombró un banco que no está en la lista"),
+      confirmaLoLeido: z.boolean().optional().describe("Sólo si en tu mensaje anterior le preguntaste si estaba bien lo leído de su archivo o el CUIL que dictó: true si dijo que sí, false si dijo que no o que es de otra persona. Si corrigió un dato, true y anotá el corregido"),
     }),
   },
   pasar_a_persona: {
