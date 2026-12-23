@@ -121,9 +121,10 @@ export class BotDeBitrix {
             await dependencias.conversaciones.guardar(await completarDatos(conversacion, dependencias, "vencido"));
             hecho.vencidos.push(conversacion.chatId);
           } else if (tocaRecordatorio(conversacion, ahora()) && conversacion.solicitud) {
+            // Se guarda antes de mandarlo: si después fallara el guardado, el recordatorio se repetiría cada 10 minutos.
             const texto = textoDeRecordatorio(conversacion.ficha.nombre, conversacion.solicitud);
-            await this.responder(`chat${conversacion.chatId}`, texto);
             await dependencias.conversaciones.guardar(conRecordatorio(conversacion, texto, ahora()));
+            await this.responder(`chat${conversacion.chatId}`, texto);
             hecho.recordados.push(conversacion.chatId);
           }
         });

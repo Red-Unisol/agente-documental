@@ -24,8 +24,9 @@ type Pase = DestinoDeDerivacion | "oferta";
 export class CrmBitrix implements ClienteCrm {
   private readonly negociacionPorChat = new Map<string, string>();
   private readonly transferenciasPendientes = new Map<string, Pase>();
-  // El recibo que el agente aceptó, por negociación, hasta crear la solicitud.
   private readonly comentarioDeConversacion = new Map<string, number>();
+  // Cuánto espera antes de pasar el chat cuando no se pudo crear la solicitud (en las pruebas, 0).
+  esperaAntesDelRescateMs = 15_000;
   // Las definiciones de campos y las etapas del embudo no cambian mientras el proceso corre.
   private definiciones: Promise<DefinicionesDeCampos> | undefined;
   private etapas: Promise<EtapaDelEmbudo[]> | undefined;
@@ -185,7 +186,26 @@ export class CrmBitrix implements ClienteCrm {
       });
       console.info(`Solicitud ${solicitudId} creada para la negociación ${negociacionId}.`);
     } catch (error) {
-      console.error(`No se creó la solicitud de la negociación ${negociacionId}: ${error instanceof Error ? error.message : String(error)}`);
+      const motivo = error instanceof Error ? error.message : String(error);
+      console.error(`No se creó la solicitud de la negociación ${negociacionId}: ${motivo}`);
+      await this.rescatarSolicitud(negociacionId, pedido.chatId, motivo);
+    }
+  }
+
+  // El socio ya escuchó que su solicitud pasa a análisis: si no se pudo crear, el caso no puede quedar sin nadie.
+  // Queda anotado en la negociación y el chat pasa a un vendedor (por Nexo, o a la cola), como una derivación.
+  private async rescatarSolicitud(negociacionId: string, chatId: string | undefined, motivo: string): Promise<void> {
+    const aQuien = chatId ? " El chat pasa a un vendedor: cargá la solicitud a mano con el recibo y los datos de la conversación." : "";
+    await this.anotar(negociacionId, `Agente documental: no se pudo crear la solicitud en Solicitudes Web (${motivo}).${aQuien}`);
+    if (!chatId) return;
+    try {
+      // El alta corre mientras el bot contesta: se espera a que mande su respuesta, porque al pasar el chat sale de él.
+      await new Promise((listo) => setTimeout(listo, this.esperaAntesDelRescateMs));
+      this.negociacionPorChat.set(chatId, negociacionId);
+      this.transferenciasPendientes.set(chatId, "vendedor");
+      await this.pasarElChat(chatId);
+    } catch (error) {
+      console.error(`Pase del chat ${chatId} tras la solicitud fallida: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 

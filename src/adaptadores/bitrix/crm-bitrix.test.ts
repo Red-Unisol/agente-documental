@@ -70,7 +70,8 @@ describe("la solicitud del recibo aceptado", () => {
   function crmConSolicitudes({ contacto = { NAME: "Mariana", LAST_NAME: "Prueba", BIRTHDATE: "1980-05-04T03:00:00+03:00" }, falla = false }: { contacto?: Record<string, unknown>; falla?: boolean } = {}) {
     const pasos: string[] = [];
     const cliente = {
-      async llamar(metodo: string) {
+      async llamar(metodo: string, parametros?: { fields?: { COMMENT?: string } }) {
+        if (metodo === "crm.timeline.comment.add") pasos.push(`comentario: ${parametros?.fields?.COMMENT ?? ""}`);
         if (metodo === "crm.deal.get") return { CONTACT_ID: "20", UF_CRM_659EBB0445E8E: "Haberes Premium", UF_CRM_64FF4F9B5C195: "20123456786.00" };
         return metodo === "crm.contact.get" ? contacto : 1;
       },
@@ -83,6 +84,7 @@ describe("la solicitud del recibo aceptado", () => {
     });
     const crm = new CrmBitrix(cliente, mapeoDeVentas(), nexo, { web: { crear }, usuario: 127363 });
     crm.vincularChat("55", "903");
+    crm.esperaAntesDelRescateMs = 0;
     return { crm, crear, pasos };
   }
 
@@ -98,11 +100,27 @@ describe("la solicitud del recibo aceptado", () => {
     });
   });
 
-  it("si falla, no lanza: queda en el log", async () => {
+  it("si falla, no lanza: lo anota en la negociación y el chat pasa a un vendedor", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const { crm } = crmConSolicitudes({ falla: true });
-    await expect(crm.crearSolicitud("903", { recibo, datos: {} })).resolves.toBeUndefined();
-    await vi.waitFor(() => expect(error).toHaveBeenCalledWith("No se creó la solicitud de la negociación 903: no respondió"));
+    const { crm, pasos } = crmConSolicitudes({ falla: true });
+    await expect(crm.crearSolicitud("903", { recibo, datos: {}, chatId: "55" })).resolves.toBeUndefined();
+    await vi.waitFor(() => expect(pasos).toContain("derivada"));
+    expect(error).toHaveBeenCalledWith("No se creó la solicitud de la negociación 903: no respondió");
+    expect(pasos).toEqual([
+      "solicitud",
+      "comentario: Agente documental: no se pudo crear la solicitud en Solicitudes Web (no respondió). El chat pasa a un vendedor: cargá la solicitud a mano con el recibo y los datos de la conversación.",
+      "derivada",
+    ]);
+    error.mockRestore();
+  });
+
+  it("si falla y una persona ya tomó el chat, sólo lo anota", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { crm, pasos } = crmConSolicitudes({ falla: true });
+    await crm.crearSolicitud("903", { recibo, datos: {} });
+    await vi.waitFor(() => expect(pasos).toHaveLength(2));
+    await new Promise((listo) => setTimeout(listo, 5));
+    expect(pasos).toEqual(["solicitud", "comentario: Agente documental: no se pudo crear la solicitud en Solicitudes Web (no respondió)."]);
     error.mockRestore();
   });
 
@@ -172,7 +190,7 @@ describe("la solicitud del recibo aceptado", () => {
     await crm.transferirConversacion("55", "analista", "CUIL ajeno");
     await crm.completarTransferencia("55");
     await new Promise((listo) => setTimeout(listo, 5));
-    expect(pasos).toEqual(["derivada"]);
+    expect(pasos.filter((paso) => !paso.startsWith("comentario"))).toEqual(["derivada"]);
     expect(crear).not.toHaveBeenCalled();
   });
 });

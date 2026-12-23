@@ -19,6 +19,7 @@ export async function completarDatos(conversacion: Conversacion, dependencias: D
   if (recibo && !esDePrueba(conversacion)) {
     await dependencias.crm.crearSolicitud(conversacion.ficha.negociacionId, {
       recibo,
+      ...(motivo !== "persona" && { chatId: conversacion.chatId }),
       datos: datos.recibo,
       ...(datos.cbu && { cbu: datos.cbu }),
       ...(constancia && { constancia }),
