@@ -108,7 +108,7 @@ describe("la solicitud del recibo aceptado", () => {
     expect(error).toHaveBeenCalledWith("No se creó la solicitud de la negociación 903: no respondió");
     expect(pasos).toEqual([
       "solicitud",
-      "comentario: Agente documental: no se pudo crear la solicitud en Solicitudes Web (no respondió). El chat pasa a un vendedor: cargá la solicitud a mano con el recibo y los datos de la conversación.",
+      "comentario: Agente documental: la solicitud no quedó enviada a Riesgo en Solicitudes Web (no respondió). El chat pasa a un vendedor: completala a mano (cargarla o enviarla a Riesgo) con el recibo y los datos de la conversación.",
       "derivada",
     ]);
     error.mockRestore();
@@ -120,7 +120,7 @@ describe("la solicitud del recibo aceptado", () => {
     await crm.crearSolicitud("903", { recibo, datos: {} });
     await vi.waitFor(() => expect(pasos).toHaveLength(2));
     await new Promise((listo) => setTimeout(listo, 5));
-    expect(pasos).toEqual(["solicitud", "comentario: Agente documental: no se pudo crear la solicitud en Solicitudes Web (no respondió)."]);
+    expect(pasos).toEqual(["solicitud", "comentario: Agente documental: la solicitud no quedó enviada a Riesgo en Solicitudes Web (no respondió)."]);
     error.mockRestore();
   });
 

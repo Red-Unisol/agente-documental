@@ -195,8 +195,8 @@ export class CrmBitrix implements ClienteCrm {
   // El socio ya escuchó que su solicitud pasa a análisis: si no se pudo crear, el caso no puede quedar sin nadie.
   // Queda anotado en la negociación y el chat pasa a un vendedor (por Nexo, o a la cola), como una derivación.
   private async rescatarSolicitud(negociacionId: string, chatId: string | undefined, motivo: string): Promise<void> {
-    const aQuien = chatId ? " El chat pasa a un vendedor: cargá la solicitud a mano con el recibo y los datos de la conversación." : "";
-    await this.anotar(negociacionId, `Agente documental: no se pudo crear la solicitud en Solicitudes Web (${motivo}).${aQuien}`);
+    const aQuien = chatId ? " El chat pasa a un vendedor: completala a mano (cargarla o enviarla a Riesgo) con el recibo y los datos de la conversación." : "";
+    await this.anotar(negociacionId, `Agente documental: la solicitud no quedó enviada a Riesgo en Solicitudes Web (${motivo}).${aQuien}`);
     if (!chatId) return;
     try {
       // El alta corre mientras el bot contesta: se espera a que mande su respuesta, porque al pasar el chat sale de él.
