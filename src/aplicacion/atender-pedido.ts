@@ -3,7 +3,7 @@ import { type Archivo, type Conversacion, nuevaConversacion } from "../dominio/c
 import { omitirIdentificadores } from "../dominio/conversacion/datos-sensibles.js";
 import { BANCOS, ORGANISMOS, PROVINCIAS, SITUACIONES_DECLARABLES } from "../dominio/pedido/catalogos.js";
 import { separarIdentificadores } from "../dominio/pedido/identificadores.js";
-import { type CampoDelPedido, conDatos, conEventoDelPedido, faltaQuienLePaga, type PedidoDeDatos } from "../dominio/pedido/pedido-de-datos.js";
+import { type CampoDelPedido, conDatos, conEventoDelPedido, faltaQuienLePaga, type PedidoDeDatos, pensionSinRegla } from "../dominio/pedido/pedido-de-datos.js";
 import { confirmado, conLoLeido, descartarLoLeido, describir, loQueAgrega, sinLoLeido, sinLoNoConfirmado } from "../dominio/pedido/lo-leido.js";
 import type { ClienteCrm } from "../puertos/cliente-crm.js";
 import type { LectorDeDatos } from "../puertos/lector-de-datos.js";
@@ -16,7 +16,9 @@ import { armarPromptDelPedido, PREGUNTAS } from "./prompt-del-pedido.js";
 const MAXIMO_DE_VUELTAS = 4;
 const MENSAJES_QUE_VE_EL_MODELO = 60;
 // Sin esto en la charla (lo dijo la persona o se lo preguntó el agente), el organismo lo dedujo el modelo.
-const HABLA_DE_QUIEN_LE_PAGA = /anses|\bcaja\b|\bnacional\b|\bprovincial\b/i;
+const NOMBRA_QUIEN_LE_PAGA = /anses|\bcaja\b|\biaf\b|militar|gendarmer|prefectura|ej[eé]rcito|\barmada\b|fuerza a[eé]rea|\bfederal/i;
+const JUBILADO_DE = /\bnacional\b|\bprovincial\b/i;
+const MUNICIPAL = /municipal/i;
 const DESPEDIDA = "Una persona de Red Unisol te va a contactar para seguir.";
 
 const CIERRE = "Gracias, ya tengo todo. Vamos a revisar tus datos y te respondemos por este chat.";
@@ -194,9 +196,14 @@ async function ejecutar(llamada: LlamadaAHerramienta, pedido: PedidoDeDatos, dep
   const argumentos = herramientasDelPedido.anotar_datos.argumentos.safeParse(comoEnLasListas(llamada.argumentos));
   if (!argumentos.success) return rechazar("Algún valor no está en la lista: elegí uno de los permitidos o no lo anotes.");
   const { organismo, confirmaLoLeido, ...resto } = argumentos.data;
-  const seHablo = pedido.mensajes.some((m) => HABLA_DE_QUIEN_LE_PAGA.test(m.texto));
+  const seHablo = pedido.mensajes.some((m) => hablaDeQuienLePaga(m.texto));
   const anotado = conDatos(pedido, sinLoNoConfirmado(pedido, { ...resto, ...(seHablo && { organismo }) }, confirmaLoLeido));
   return anotado.leido ? seguirConLoLeido(anotado, confirmaLoLeido, dependencias) : precalificar(anotado, dependencias);
+}
+
+// «Jubilado municipal provincial» no dice quién le paga: puede ser la caja de la provincia o una municipal.
+function hablaDeQuienLePaga(texto: string): boolean {
+  return NOMBRA_QUIEN_LE_PAGA.test(texto) || (JUBILADO_DE.test(texto) && !MUNICIPAL.test(texto));
 }
 
 const NOMBRA_UNA_HERRAMIENTA = /anotar_datos|pasar_a_persona/;
@@ -234,6 +241,7 @@ function sinTildes(texto: string): string {
 async function precalificar(pedido: PedidoDeDatos, dependencias: DependenciasDelPedido): Promise<Ejecucion> {
   // Nexo no conoce «Jubilado» a secas: sin quién le paga no hay qué consultarle.
   if (faltaQuienLePaga(pedido.datos)) return { pedido, resultado: pedir("organismo") };
+  if (pensionSinRegla(pedido.datos)) return { pedido: await derivar(pedido, "Cobra una pensión de una caja municipal o de una fuerza federal: hay que ver si corresponde", "otra_consulta", dependencias), resultado: { resultado: "derivado" } };
   let precalificacion: Precalificacion;
   try {
     precalificacion = await dependencias.precalificador.precalificar(pedido.id, pedido.datos);

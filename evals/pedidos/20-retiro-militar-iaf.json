@@ -1,0 +1,1 @@
+{"nombre": "Le paga el IAF: es retirado de una fuerza federal, no de la Caja de Córdoba", "turnos": ["hola quiero un préstamo", "Soy jubilado", "Me paga iaf", "No cobro por anses"], "esperado": {"estado": "pidiendo", "datos": {"situacionLaboral": "Retirado de fuerzas federales", "cuil": null}, "respuestasContienen": ["CUIL"], "respuestasNoContienen": ["constancia de ANSES"]}}

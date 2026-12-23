@@ -15,15 +15,15 @@ export const SITUACIONES_LABORALES = [
 
 // Lo que puede anotar el modelo. Nexo distingue al jubilado según quién le paga, y la persona suele decir sólo
 // «soy jubilada»: se anota «Jubilado» y el código lo completa con el organismo (pedido-de-datos.ts).
-const SEGUN_QUIEN_LE_PAGA = ["Jubilado Provincial", "Jubilado Nacional"] as const;
+const SEGUN_QUIEN_LE_PAGA = ["Jubilado Provincial", "Jubilado Nacional", "Jubilado Municipal"] as const;
 type SegunQuienLePaga = (typeof SEGUN_QUIEN_LE_PAGA)[number];
 export const SITUACIONES_DECLARABLES = [
   "Jubilado",
   ...SITUACIONES_LABORALES.filter((s): s is Exclude<typeof s, SegunQuienLePaga> => !(SEGUN_QUIEN_LE_PAGA as readonly string[]).includes(s)),
 ] as const;
 
-// Quién paga la jubilación o la pensión.
-export const ORGANISMOS = ["caja_cordoba", "anses", "caja_provincial"] as const;
+// Quién paga la jubilación o la pensión. Nexo sólo conoce los tres primeros (precalificador-nexo.ts).
+export const ORGANISMOS = ["caja_cordoba", "anses", "caja_provincial", "caja_municipal", "fuerzas_federales"] as const;
 
 export const BANCOS = [
   "Banco de la Provincia de Cordoba S.A.", "Banco de la Nacion Argentina", "Banco de la Provincia de Buenos Aires",

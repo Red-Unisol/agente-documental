@@ -1,0 +1,1 @@
+{"nombre": "Le paga la caja de su municipalidad: es jubilado municipal", "turnos": ["hola quiero un prestamo", "jubilado municipal de rosario, santa fe", "me paga la caja municipal de rosario"], "esperado": {"estado": "pidiendo", "datos": {"situacionLaboral": "Jubilado Municipal", "organismo": "caja_municipal"}}}

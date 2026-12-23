@@ -46,7 +46,7 @@ export const herramientasDelPedido = {
     descripcion: "Anota los datos que la persona ya dijo y devuelve cuál pedir ahora o si califica. Llamala primero en cada mensaje, aunque no haya nada nuevo para anotar.",
     argumentos: z.object({
       situacionLaboral: z.enum(SITUACIONES_DECLARABLES).optional(),
-      organismo: z.enum(ORGANISMOS).optional().describe("Quién le paga la jubilación o pensión. Sólo si lo dijo: no lo deduzcas de la provincia ni de dónde trabajó"),
+      organismo: z.enum(ORGANISMOS).optional().describe("Quién le paga la jubilación o pensión. Sólo si lo dijo: no lo deduzcas de la provincia ni de dónde trabajó. fuerzas_federales: IAF (retiro militar), Gendarmería, Prefectura, Policía Federal o Servicio Penitenciario Federal. caja_municipal: sólo si dijo que le paga la municipalidad o su caja"),
       provincia: z.enum(PROVINCIAS).optional(),
       banco: z.enum(BANCOS).optional().describe("Dónde cobra. «Otros» sólo si nombró un banco que no está en la lista"),
       confirmaLoLeido: z.boolean().optional().describe("Sólo si en tu mensaje anterior le preguntaste si estaba bien lo leído de su archivo o el CUIL que dictó: true si dijo que sí, false si dijo que no o que es de otra persona. Si corrigió un dato, true y anotá el corregido"),
