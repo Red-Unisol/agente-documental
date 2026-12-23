@@ -1,0 +1,1 @@
+{"nombre": "Trabajó en una municipalidad y le paga la caja de la provincia: es jubilado provincial", "turnos": ["hola quiero un prestamo", "jubilado municipal de santa fe", "me paga la caja de jubilaciones de la provincia"], "esperado": {"estado": "pidiendo", "datos": {"situacionLaboral": "Jubilado Provincial", "organismo": "caja_provincial", "provincia": "Santa Fe"}}}

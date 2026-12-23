@@ -32,6 +32,10 @@ a este servidor qué contestar (`POST /pedidos/responder`) y manda él la respue
 - Nexo es el único que decide qué falta y quién califica. Lo evaluado no se vuelve a evaluar en el mismo chat.
 - Si Nexo no responde, o el modelo no cierra una respuesta, el servidor contesta error y Nexo pasa el chat a una persona.
 - A quien cobra por la Caja de Córdoba no se le pregunta la provincia.
+- Qué jubilado es lo dice quién le paga, no dónde trabajó: al «jubilado municipal» se le pregunta. Si le paga la caja
+  de la provincia, para Nexo es Jubilado Provincial.
+- El retiro militar (IAF) o de otra fuerza federal va como «Retirado de fuerzas federales». Una pensión de una de esas
+  fuerzas o de una caja municipal pasa a una persona: Nexo no tiene regla para eso.
 - Si la persona no tiene un dato, el cierre es un texto fijo: el agente no puede decirle que no se sigue.
 - Lo que mande antes de calificar se conserva para la revisión del recibo.
 

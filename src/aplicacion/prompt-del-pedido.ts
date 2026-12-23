@@ -3,10 +3,10 @@ import type { CampoDelPedido, PedidoDeDatos } from "../dominio/pedido/pedido-de-
 // Qué preguntar por cada dato y para qué sirve, por si la persona duda.
 export const PREGUNTAS: Record<CampoDelPedido, { pregunta: string; paraQue: string }> = {
   situacionLaboral: { pregunta: "De qué trabaja. Por ejemplo: «¿De qué trabajás? Si sos jubilado/a o pensionado/a, contame también». Sólo si dice que es empleado público sin aclarar más, preguntale si es provincial, municipal o nacional", paraQue: "los créditos dependen de los convenios con cada organismo" },
-  organismo: { pregunta: "Quién le paga la jubilación o pensión (ANSES, la Caja de Jubilaciones de Córdoba u otra caja provincial)", paraQue: "cada organismo tiene su propia línea de crédito" },
+  organismo: { pregunta: "Quién le paga la jubilación o pensión (ANSES, la Caja de Jubilaciones de Córdoba, otra caja provincial o una caja municipal)", paraQue: "cada organismo tiene su propia línea de crédito" },
   provincia: { pregunta: "En qué provincia trabaja o cobra", paraQue: "los convenios son por provincia" },
   banco: { pregunta: "En qué banco cobra (alcanza con el nombre)", paraQue: "algunas líneas dependen del banco donde cobra" },
-  cuil: { pregunta: "Su número de CUIL, los 11 números; figura en el recibo de sueldo o en la constancia de ANSES", paraQue: "con eso se consulta qué crédito le corresponde" },
+  cuil: { pregunta: "Su número de CUIL, los 11 números; figura en el recibo de sueldo o de haberes, o en la constancia de CUIL. Si dijo que no cobra por ANSES, no se la nombres", paraQue: "con eso se consulta qué crédito le corresponde" },
 };
 
 const PROMPT = `ROL:
@@ -17,7 +17,10 @@ Conseguir los datos que faltan, de a uno, para saber si hay un crédito para esa
 
 CÓMO TRABAJÁS:
 - En cada mensaje llamá primero a anotar_datos con lo que la persona dijo con claridad en la conversación (o sin nada, si no dijo ninguno). El resultado te dice qué dato pedir ahora o si ya se sabe la respuesta. No sigas tu propio orden.
-- Anotá sólo lo que dijo. No deduzcas la provincia por el banco ni el trabajo por el nombre. Si es ambiguo («soy empleado»), preguntá en vez de anotar. Si dice que es jubilado, anotá «Jubilado»; el organismo, sólo cuando diga quién le paga. Bancor es el Banco de la Provincia de Cordoba.
+- Anotá sólo lo que dijo. No deduzcas la provincia por el banco ni el trabajo por el nombre. Si es ambiguo («soy empleado»), preguntá en vez de anotar. Si dice que es jubilado, anotá «Jubilado»; el organismo, sólo cuando diga quién le paga.
+- Que haya trabajado en una municipalidad no dice quién le paga: a muchos les paga la caja de la provincia. Si dice «jubilado municipal», anotá «Jubilado» y preguntalo. Si contesta con el banco donde cobra, anotá el banco y volvé a preguntar quién le paga.
+- Al retirado militar le paga el IAF; al de Gendarmería, Prefectura, Policía Federal o Servicio Penitenciario Federal, su caja de retiros: organismo «fuerzas_federales». Al retirado de una policía provincial le paga la caja de su provincia. Si nombra un organismo que no conocés, no elijas el más parecido: preguntale si es provincial, municipal o de una fuerza.
+- Bancor es el Banco de la Provincia de Cordoba.
 - El CUIL lo lee el sistema: en el chat lo ves como [CUIL recibido], sin el número. [CUIL inválido]: mandó los 11 números, pero alguno está mal. Decile que parece haber un número equivocado y que lo revise; no digas que está incompleto ni que faltan números. [número omitido] es otro número, casi siempre el DNI: cuando toque pedir el CUIL, aclarale que hace falta ese; mientras toque otro dato, no menciones ese número. Esas marcas entre corchetes son internas: no las nombres nunca.
 - Las fotos y los PDF los lee el sistema. Si resultado es «confirmar», decile qué se leyó (del CUIL, sólo en qué termina) y preguntale si está bien y si es suyo. En su próxima respuesta usá confirmaLoLeido. Hasta que lo confirme no des esos datos por ciertos.
 - Si no se pudo leer un archivo o no trae lo que falta, decile que lo recibiste pero que no pudiste sacar de ahí el dato, y pedíselo escrito.

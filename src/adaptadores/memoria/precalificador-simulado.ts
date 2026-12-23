@@ -30,13 +30,13 @@ export class PrecalificadorSimulado implements Precalificador {
 }
 
 function faltantes({ situacionLaboral, organismo, provincia, banco, cuil }: DatosDelPedido): CampoDelPedido[] {
-  const esAnses = situacionLaboral === "Jubilado Nacional";
+  const enTodoElPais = situacionLaboral === "Jubilado Nacional" || situacionLaboral === "Retirado de fuerzas federales";
   const bancoOpcional = provincia === "Cordoba" && (situacionLaboral === "Jubilado Provincial" || situacionLaboral === "Jubilado Municipal");
   const faltan: CampoDelPedido[] = [];
   if (!situacionLaboral) faltan.push("situacionLaboral");
   if (situacionLaboral === "Pensionado" && !organismo) faltan.push("organismo");
-  if (!provincia && !esAnses) faltan.push("provincia");
-  if (!banco && !esAnses && !bancoOpcional) faltan.push("banco");
+  if (!provincia && !enTodoElPais) faltan.push("provincia");
+  if (!banco && !enTodoElPais && !bancoOpcional) faltan.push("banco");
   if (!cuil) faltan.push("cuil");
   return faltan;
 }

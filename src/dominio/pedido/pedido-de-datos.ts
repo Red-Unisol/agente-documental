@@ -36,7 +36,9 @@ export function nuevoPedido(id: string, chatId: string, nombre?: string): Pedido
 }
 
 export function conDatos(pedido: PedidoDeDatos, nuevos: DatosDelPedido): PedidoDeDatos {
-  const declarados = Object.fromEntries(Object.entries(nuevos).filter(([, valor]) => valor !== undefined));
+  const declarados: DatosDelPedido = Object.fromEntries(Object.entries(nuevos).filter(([, valor]) => valor !== undefined));
+  // Decir que es retirado de una fuerza ya dice quién le paga, y corrige lo que se hubiera anotado antes.
+  if (declarados.situacionLaboral === RETIRADO) declarados.organismo ??= "fuerzas_federales";
   return { ...pedido, datos: provinciaDeLaCaja(segunQuienLePaga({ ...pedido.datos, ...declarados })) };
 }
 
@@ -45,15 +47,28 @@ function provinciaDeLaCaja(datos: DatosDelPedido): DatosDelPedido {
   return datos.organismo === "caja_cordoba" && !datos.provincia ? { ...datos, provincia: "Cordoba" } : datos;
 }
 
-const JUBILADOS = new Set<DatosDelPedido["situacionLaboral"]>(["Jubilado", "Jubilado Nacional", "Jubilado Provincial"]);
+const RETIRADO = "Retirado de fuerzas federales";
+const SITUACION_SEGUN_ORGANISMO = {
+  anses: "Jubilado Nacional",
+  caja_cordoba: "Jubilado Provincial",
+  caja_provincial: "Jubilado Provincial",
+  caja_municipal: "Jubilado Municipal",
+  fuerzas_federales: RETIRADO,
+} as const satisfies Record<(typeof ORGANISMOS)[number], DatosDelPedido["situacionLaboral"]>;
+const JUBILADOS = new Set<DatosDelPedido["situacionLaboral"]>(["Jubilado", ...Object.values(SITUACION_SEGUN_ORGANISMO)]);
 
 function segunQuienLePaga(datos: DatosDelPedido): DatosDelPedido {
   if (!datos.organismo || !JUBILADOS.has(datos.situacionLaboral)) return datos;
-  return { ...datos, situacionLaboral: datos.organismo === "anses" ? "Jubilado Nacional" : "Jubilado Provincial" };
+  return { ...datos, situacionLaboral: SITUACION_SEGUN_ORGANISMO[datos.organismo] };
 }
 
 export function faltaQuienLePaga({ situacionLaboral }: DatosDelPedido): boolean {
   return situacionLaboral === "Jubilado";
+}
+
+/** Nexo no tiene regla para una pensión que no pagan ANSES ni una caja provincial. */
+export function pensionSinRegla({ situacionLaboral, organismo }: DatosDelPedido): boolean {
+  return situacionLaboral === "Pensionado" && (organismo === "caja_municipal" || organismo === "fuerzas_federales");
 }
 
 export function conEventoDelPedido(pedido: PedidoDeDatos, evento: EventoDeAuditoria): PedidoDeDatos {

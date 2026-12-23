@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PrecalificadorNexo } from "./precalificador-nexo.js";
+import { datosParaNexo, PrecalificadorNexo } from "./precalificador-nexo.js";
 
 const nexo = new PrecalificadorNexo("http://nexo/api/agente/pedidos", "clave");
 
@@ -22,6 +22,14 @@ describe("Nexo", () => {
     const enviado = responder({ tipo: "derivada" });
     expect(await nexo.pasarAPersona("500", { situacionLaboral: "Jubilado", banco: "Otros" }, "no_responde")).toBe("persona");
     expect(enviado()).toEqual({ gestion: 500, datos: { banco: "Otros" }, pasar_a_persona: "no_responde" });
+  });
+
+  it("no manda los organismos que Nexo no conoce: ya los dice la situación laboral", async () => {
+    const enviado = responder({ tipo: "recibida" });
+    await nexo.precalificar("500", { situacionLaboral: "Retirado de fuerzas federales", organismo: "fuerzas_federales" });
+    expect(enviado()).toEqual({ gestion: 500, datos: { situacion_laboral: "Retirado de fuerzas federales" } });
+    expect(datosParaNexo({ organismo: "caja_municipal" })).toEqual({});
+    expect(datosParaNexo({ organismo: "anses" })).toEqual({ organismo: "anses" });
   });
 
   it("avisa cuando Nexo no lo pasa a una persona porque ya sabe que no califica", async () => {

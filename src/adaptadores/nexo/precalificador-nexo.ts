@@ -54,7 +54,8 @@ export class PrecalificadorNexo implements Precalificador {
   }
 }
 
-/** «Jubilado» a secas no es un valor de Nexo: todavía no se sabe quién le paga. */
-export function datosParaNexo({ situacionLaboral, ...resto }: DatosDelPedido) {
-  return { ...resto, ...(situacionLaboral && situacionLaboral !== "Jubilado" && { situacion_laboral: situacionLaboral }) };
+/** Nexo rechaza los valores que no conoce. «Jubilado» a secas es uno: todavía no se sabe quién le paga. La caja municipal
+ * y las fuerzas federales tampoco los tiene como organismo: ya los dice la situación laboral. */
+export function datosParaNexo({ situacionLaboral, organismo, ...resto }: DatosDelPedido) {
+  return { ...resto, ...(organismo && organismo !== "caja_municipal" && organismo !== "fuerzas_federales" && { organismo }), ...(situacionLaboral && situacionLaboral !== "Jubilado" && { situacion_laboral: situacionLaboral }) };
 }

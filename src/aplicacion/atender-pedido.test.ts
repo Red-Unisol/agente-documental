@@ -96,6 +96,43 @@ describe("pedido de datos", () => {
     expect(resultadoDeLaHerramienta(modelo)).toMatchObject({ resultado: { pedir: expect.stringContaining("Quién le paga") } });
   });
 
+  it("al que le paga el IAF lo anota como retirado de fuerzas federales, sin provincia ni banco", async () => {
+    const { modelo, dependencias } = armar([anotar({ situacionLaboral: "Jubilado", organismo: "fuerzas_federales" }), decir("¿Tu CUIL?")]);
+    const { pedido: final } = await atenderPedido(pedido(), { texto: "jubilado, me paga iaf" }, dependencias);
+    expect(final.datos).toEqual({ situacionLaboral: "Retirado de fuerzas federales", organismo: "fuerzas_federales" });
+    expect(resultadoDeLaHerramienta(modelo)).toMatchObject({ resultado: { pedir: expect.stringContaining("CUIL") } });
+  });
+
+  it.each([{ organismo: "fuerzas_federales" }, { situacionLaboral: "Retirado de fuerzas federales" }])("corrige la caja mal anotada: %o", async (anotado) => {
+    const { dependencias } = armar([anotar(anotado), decir("¿Tu CUIL?")]);
+    const previo = pedido({ situacionLaboral: "Jubilado Provincial", organismo: "caja_cordoba", provincia: "Cordoba" });
+    const { pedido: final } = await atenderPedido(previo, { texto: "no, es retiro militar" }, dependencias);
+    expect(final.datos).toMatchObject({ situacionLaboral: "Retirado de fuerzas federales", organismo: "fuerzas_federales" });
+  });
+
+  it("«jubilado municipal provincial» no dice quién le paga: lo pregunta", async () => {
+    const { modelo, dependencias } = armar([anotar({ situacionLaboral: "Jubilado", organismo: "caja_provincial" }), decir("¿Quién te paga?")]);
+    const { pedido: final } = await atenderPedido(pedido(), { texto: "Soy jubilado municipal provincial" }, dependencias);
+    expect(final.datos).toEqual({ situacionLaboral: "Jubilado" });
+    expect(resultadoDeLaHerramienta(modelo)).toMatchObject({ resultado: { pedir: expect.stringContaining("Quién le paga") } });
+  });
+
+  it.each([["caja_provincial", "Jubilado Provincial"], ["caja_municipal", "Jubilado Municipal"]])("al jubilado de una municipalidad lo define quién le paga: %s", async (organismo, situacionLaboral) => {
+    const { dependencias } = armar([anotar({ organismo }), decir("¿Banco?")]);
+    const { pedido: final } = await atenderPedido(pedido({ situacionLaboral: "Jubilado", provincia: "Santa Fe" }), { texto: "me paga la caja" }, dependencias);
+    expect(final.datos.situacionLaboral).toBe(situacionLaboral);
+  });
+
+  it.each(["caja_municipal", "fuerzas_federales"])("una pensión de %s la ve una persona, sin consultar a Nexo", async (organismo) => {
+    const precalificador = new PrecalificadorSimulado();
+    const { crm, dependencias } = armar([anotar({ situacionLaboral: "Pensionado", organismo }), decir("Te contacta una persona.")], precalificador);
+    const { pedido: final } = await atenderPedido(pedido(), { texto: "soy pensionada, me paga la caja" }, dependencias);
+    expect(final.estado).toBe("derivado");
+    expect(final.datos.situacionLaboral).toBe("Pensionado");
+    expect(precalificador.consultas).toHaveLength(0);
+    expect(crm.acciones).toHaveLength(1);
+  });
+
   it("el modelo no puede anotar por su cuenta de qué caja es jubilado", async () => {
     const { modelo, dependencias } = armar([anotar({ situacionLaboral: "Jubilado Provincial" }), decir("¿Quién te paga?")]);
     const { pedido: final } = await atenderPedido(pedido(), { texto: "soy jubilada" }, dependencias);
