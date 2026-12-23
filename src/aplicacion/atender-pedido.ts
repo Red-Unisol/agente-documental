@@ -16,10 +16,10 @@ import { armarPromptDelPedido, PREGUNTAS } from "./prompt-del-pedido.js";
 const MAXIMO_DE_VUELTAS = 4;
 const MENSAJES_QUE_VE_EL_MODELO = 60;
 // Sin esto en la charla (lo dijo la persona o se lo preguntó el agente), el organismo lo dedujo el modelo.
-const NOMBRA_QUIEN_LE_PAGA = /anses|\bcaja\b|\biaf\b|militar|gendarmer|prefectura|ej[eé]rcito|\barmadas?\b|fuerza a[eé]rea|(?:polic[ií]a|penitenciario|fuerzas?) federal|\b(?:paga|cobro)\b[^.!?\n]*municip/i;
+const NOMBRA_QUIEN_LE_PAGA = /anses|\bcaja\b|\biaf\b|militar|gendarmer|prefectura|ej[eé]rcito|\barmadas?\b|fuerza a[eé]rea|(?:polic[ií]a|penitenciario|fuerzas?) federal|\b(?:pagan?|cobro)\b[^.,!?\n]*municipalidad/i;
 const JUBILADO_DE = /\bnacional\b|\bprovincial\b/i;
 const MUNICIPAL = /municipal/i;
-const LO_PREGUNTA = /qui[eé]n te (?:la )?paga/i;
+const LO_PREGUNTA = /qui[eé]n (?:te )?(?:la )?paga|qu[eé] organismo|de una fuerza/i;
 const DESPEDIDA = "Una persona de Red Unisol te va a contactar para seguir.";
 
 const CIERRE = "Gracias, ya tengo todo. Vamos a revisar tus datos y te respondemos por este chat.";
