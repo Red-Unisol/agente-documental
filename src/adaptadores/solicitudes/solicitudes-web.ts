@@ -9,7 +9,7 @@ export interface PedidoDeSolicitud {
   vendedorBitrixId: string;
   lineaNexo: string;
   /** El celular va como lo guarda Solicitudes Web: +54 y 10 dígitos. */
-  titular: { nombre: string; apellido: string; cuit: string; fechaNacimiento?: string; celular?: string; cbu?: string };
+  titular: { nombre: string; apellido: string; cuit: string; fechaNacimiento?: string; celular?: string; cbu?: string; email?: string };
   /** El bruto del recibo aceptado. */
   montoRecibo?: number;
   /** El que dio la persona por chat; Solicitudes Web busca la localidad entre las de Vimarx. */

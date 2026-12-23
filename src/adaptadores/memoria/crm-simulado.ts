@@ -7,7 +7,7 @@ export type AccionSimulada =
   | { tipo: "etapa"; negociacionId: string; etapa: Etapa }
   | { tipo: "transferencia"; chatId: string; destino: DestinoDeDerivacion; motivo: string }
   | { tipo: "para_la_oferta"; chatId: string }
-  | { tipo: "solicitud_creada"; negociacionId: string; recibo: string; cbu: boolean; constancia: boolean; domicilio: boolean };
+  | { tipo: "solicitud_creada"; negociacionId: string; recibo: string; cbu: boolean; email: boolean; constancia: boolean; domicilio: boolean };
 
 export class CrmSimulado implements ClienteCrm {
   readonly acciones: AccionSimulada[] = [];
@@ -37,6 +37,6 @@ export class CrmSimulado implements ClienteCrm {
   }
 
   async crearSolicitud(negociacionId: string, pedido: PedidoDelAgente): Promise<void> {
-    this.acciones.push({ tipo: "solicitud_creada", negociacionId, recibo: pedido.recibo.nombre, cbu: Boolean(pedido.cbu), constancia: Boolean(pedido.constancia), domicilio: Boolean(pedido.domicilio) });
+    this.acciones.push({ tipo: "solicitud_creada", negociacionId, recibo: pedido.recibo.nombre, cbu: Boolean(pedido.cbu), email: Boolean(pedido.email), constancia: Boolean(pedido.constancia), domicilio: Boolean(pedido.domicilio) });
   }
 }

@@ -157,7 +157,7 @@ export class CrmBitrix implements ClienteCrm {
   // Nunca falla hacia afuera: queda en el log, sin datos de la persona.
   private async enviarSolicitud(negociacionId: string, pedido: PedidoDelAgente): Promise<void> {
     if (!this.solicitudes) return;
-    const { recibo, datos: { bruto, cuil, apellido, nombres }, cbu, constancia, domicilio } = pedido;
+    const { recibo, datos: { bruto, cuil, apellido, nombres }, cbu, email, constancia, domicilio } = pedido;
     try {
       const negociacion = await this.cliente.llamar<Record<string, unknown>>("crm.deal.get", { id: negociacionId });
       const contacto = Number(negociacion.CONTACT_ID)
@@ -178,6 +178,7 @@ export class CrmBitrix implements ClienteCrm {
           ...(nacimiento && { fechaNacimiento: nacimiento }),
           ...(celular && { celular }),
           ...(cbu && { cbu }),
+          ...(email && { email }),
         },
         ...(bruto && { montoRecibo: bruto }),
         ...(domicilio && { domicilio }),

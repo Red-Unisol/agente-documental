@@ -22,6 +22,7 @@ export async function completarDatos(conversacion: Conversacion, dependencias: D
       ...(motivo !== "persona" && { chatId: conversacion.chatId }),
       datos: datos.recibo,
       ...(datos.cbu && { cbu: datos.cbu }),
+      ...(datos.email && { email: datos.email }),
       ...(constancia && { constancia }),
       ...(datos.domicilio && { domicilio: { ...datos.domicilio, provincia: conversacion.ficha.provincia } }),
     });

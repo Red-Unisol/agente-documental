@@ -12,6 +12,7 @@ export interface PedidoDelAgente {
   recibo: Archivo;
   datos: DatosDelRecibo;
   cbu?: string;
+  email?: string;
   constancia?: Archivo;
   domicilio?: Domicilio & { provincia?: string };
   // El chat del agente: si el alta falla, pasa a un vendedor para que alguien siga el caso. Sin él (una

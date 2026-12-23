@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cbuEnTexto, cbuEsValido, datosFaltantes, ocultarCbus, textoDeDatos, textoDeRecordatorio } from "./datos.js";
+import { cbuEnTexto, cbuEsValido, datosFaltantes, emailValido, ocultarCbus, textoDeDatos, textoDeRecordatorio } from "./datos.js";
 
 const CBU = "2850590940090418135201";
 
@@ -30,21 +30,29 @@ describe("CBU", () => {
 describe("datos para la solicitud", () => {
   const base = { reciboArchivoId: "a1", recibo: {}, desde: "2026-12-22T15:00:00.000Z" };
 
-  it("pide primero el CBU y después el domicilio, sin repetir el CBU", () => {
-    expect(datosFaltantes(base)).toEqual(["cbu", "domicilio"]);
+  it("pide el CBU, después el domicilio y al final el email, sin repetir el CBU", () => {
+    expect(datosFaltantes(base)).toEqual(["cbu", "domicilio", "email"]);
     expect(textoDeDatos(base)).toContain("Pedí ahora: la constancia de CBU");
     const conCbu = { ...base, cbu: CBU };
-    expect(datosFaltantes(conCbu)).toEqual(["domicilio"]);
+    expect(datosFaltantes(conCbu)).toEqual(["domicilio", "email"]);
     expect(textoDeDatos(conCbu)).toContain("Pedí ahora: el domicilio");
     expect(textoDeDatos(conCbu)).not.toContain(CBU);
-    expect(datosFaltantes({ ...conCbu, domicilio: { calle: "San Martín", localidad: "Valle Viejo" } })).toEqual([]);
+    const conDomicilio = { ...conCbu, domicilio: { calle: "San Martín", localidad: "Valle Viejo" } };
+    expect(datosFaltantes(conDomicilio)).toEqual(["email"]);
+    expect(textoDeDatos(conDomicilio)).toContain("Pedí ahora: su email");
+    expect(datosFaltantes({ ...conDomicilio, email: "ana@mail.com" })).toEqual([]);
+  });
+
+  it("email: con forma de email, en minúsculas y sin espacios", () => {
+    expect(emailValido("  Ana.Perez@Mail.COM ")).toBe("ana.perez@mail.com");
+    for (const malo of ["ana", "ana@", "ana@mail", "ana perez@mail.com", "@mail.com"]) expect(emailValido(malo)).toBeUndefined();
   });
 });
 
 describe("recordatorio", () => {
   it("nombra lo que falta, con el primer nombre", () => {
     const base = { reciboArchivoId: "a1", recibo: {}, desde: "2026-12-22T15:00:00.000Z" };
-    expect(textoDeRecordatorio("Mariana Pérez", base)).toBe("Hola Mariana, tenés una solicitud en curso con Red Unisol. Para poder avanzar necesitamos la constancia de tu CBU (o los 22 números del CBU) y tu domicilio: calle, número y localidad. Podés mandarlo por este chat.");
+    expect(textoDeRecordatorio("Mariana Pérez", base)).toBe("Hola Mariana, tenés una solicitud en curso con Red Unisol. Para poder avanzar necesitamos la constancia de tu CBU (o los 22 números del CBU), tu domicilio: calle, número y localidad y tu email. Podés mandarlo por este chat.");
     expect(textoDeRecordatorio("", base)).toMatch(/^Hola, tenés/);
   });
 });

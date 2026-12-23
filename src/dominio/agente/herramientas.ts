@@ -20,6 +20,10 @@ export const definicionesDeHerramientas = {
       localidad: z.string().min(1).describe("Localidad o ciudad, como la escribió"),
     }),
   },
+  anotar_email: {
+    descripcion: "Guarda el email que escribió el socio para su solicitud. Sólo cuando DATOS PARA LA SOLICITUD lo pide. Si no tiene forma de email, te lo dice: pedíselo de nuevo. Te devuelve qué falta todavía.",
+    argumentos: z.object({ email: z.string().min(1).describe("El email, como lo escribió") }),
+  },
   marcar_falta_documentacion: {
     descripcion: "Marca la negociación como FALTA DOCUMENTACION sólo cuando el socio dice con sus palabras que no puede mandar el recibo ahora (lo manda otro día, no lo tiene, lo tiene otra persona). Que pregunte qué es o de dónde se baja, o que avise que lo está mandando, NO es motivo para marcarla.",
     argumentos: z.object({ motivo: z.string() }),
