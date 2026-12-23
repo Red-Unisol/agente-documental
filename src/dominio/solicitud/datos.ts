@@ -1,5 +1,5 @@
 // Lo que el agente junta después de aceptar el recibo para que la solicitud salga completa, como la
-// cargaría un vendedor: el CBU (de la constancia o escrito) y el domicilio. Se guarda en la conversación,
+// cargaría un vendedor: el CBU (de la constancia o escrito), el domicilio y el email (Confirmar lo exige). Se guarda en la conversación,
 // así sobrevive a un reinicio mientras la persona tarda en mandarlo.
 
 export interface DatosDelRecibo {
@@ -23,17 +23,36 @@ export interface DatosParaLaSolicitud {
   // Sólo si el CBU salió de una constancia: va adjunta a la solicitud.
   constanciaArchivoId?: string;
   domicilio?: Domicilio;
+  email?: string;
   // Desde cuándo se esperan los datos (ISO), para el recordatorio y el tope de espera.
   desde: string;
   // Cuándo se le recordó lo que faltaba (ISO); se recuerda una sola vez.
   recordatorio?: string;
 }
 
-export type DatoFaltante = "cbu" | "domicilio";
+export type DatoFaltante = "cbu" | "domicilio" | "email";
 
 export function datosFaltantes(datos: DatosParaLaSolicitud): DatoFaltante[] {
-  return [...(datos.cbu ? [] : ["cbu" as const]), ...(datos.domicilio ? [] : ["domicilio" as const])];
+  return [...(datos.cbu ? [] : ["cbu" as const]), ...(datos.domicilio ? [] : ["domicilio" as const]), ...(datos.email ? [] : ["email" as const])];
 }
+
+// Un email con forma de email (algo@dominio.algo), en minúsculas y sin espacios; si no, undefined.
+export function emailValido(texto: string): string | undefined {
+  const email = texto.trim().toLowerCase();
+  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(email) ? email : undefined;
+}
+
+const PEDIDO: Record<DatoFaltante, string> = {
+  cbu: "la constancia de CBU (o, si no la tiene a mano, que escriba los 22 números del CBU)",
+  domicilio: "el domicilio: calle, número y localidad",
+  email: "su email",
+};
+
+const EN_EL_RECORDATORIO: Record<DatoFaltante, string> = {
+  cbu: "la constancia de tu CBU (o los 22 números del CBU)",
+  domicilio: "tu domicilio: calle, número y localidad",
+  email: "tu email",
+};
 
 const PESOS_BLOQUE_1 = [7, 1, 3, 9, 7, 1, 3];
 const PESOS_BLOQUE_2 = [3, 9, 7, 1, 3, 9, 7, 1, 3, 9, 7, 1, 3];
@@ -90,12 +109,14 @@ export function textoDeDatos(datos: DatosParaLaSolicitud): string {
   return [
     `CBU: ${datos.cbu ? (datos.constanciaArchivoId ? "ya está (de la constancia)" : "ya está (lo escribió)") : "FALTA"}`,
     `Domicilio: ${datos.domicilio ? "ya está" : "FALTA (calle, número y localidad)"}`,
-    faltan.length ? `Pedí ahora: ${faltan[0] === "cbu" ? "la constancia de CBU (o, si no la tiene a mano, que escriba los 22 números del CBU)" : "el domicilio: calle, número y localidad"}. Una cosa por vez.` : "Ya están todos los datos.",
+    `Email: ${datos.email ? "ya está" : "FALTA"}`,
+    faltan[0] ? `Pedí ahora: ${PEDIDO[faltan[0]]}. Una cosa por vez.` : "Ya están todos los datos.",
   ].join("\n");
 }
 
 // El mensaje que se le manda a las 4 horas si todavía falta algo.
 export function textoDeRecordatorio(nombre: string, datos: DatosParaLaSolicitud): string {
-  const faltan = datosFaltantes(datos).map((dato) => (dato === "cbu" ? "la constancia de tu CBU (o los 22 números del CBU)" : "tu domicilio: calle, número y localidad"));
-  return `Hola ${nombre.split(" ")[0] || ""}, tenés una solicitud en curso con Red Unisol. Para poder avanzar necesitamos ${faltan.join(" y ")}. Podés mandarlo por este chat.`.replace("Hola ,", "Hola,");
+  const faltan = datosFaltantes(datos).map((dato) => EN_EL_RECORDATORIO[dato]);
+  const lista = faltan.length > 1 ? `${faltan.slice(0, -1).join(", ")} y ${faltan.at(-1)}` : (faltan[0] ?? "");
+  return `Hola ${nombre.split(" ")[0] || ""}, tenés una solicitud en curso con Red Unisol. Para poder avanzar necesitamos ${lista}. Podés mandarlo por este chat.`.replace("Hola ,", "Hola,");
 }

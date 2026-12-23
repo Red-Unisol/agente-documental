@@ -9,7 +9,7 @@ import type { Liquidacion } from "../dominio/tipos.js";
 import { cuilCorrespondeADni, cuilDeLiquidacion } from "../dominio/verificacion/identidad.js";
 import type { DatosDelRecibo } from "../puertos/cliente-crm.js";
 import { type RevisionDeArchivo, revisarArchivo } from "./revisar-archivo.js";
-import { cbuEsValido, type DatosParaLaSolicitud, textoDeDatos } from "../dominio/solicitud/datos.js";
+import { cbuEsValido, type DatosParaLaSolicitud, emailValido, textoDeDatos } from "../dominio/solicitud/datos.js";
 import { conDatos } from "./datos-de-la-solicitud.js";
 
 interface Contexto {
@@ -35,6 +35,8 @@ export async function ejecutarHerramienta(llamada: LlamadaAHerramienta, contexto
       return revisarRecibo(contexto);
     case "anotar_domicilio":
       return anotarDomicilio(contexto, argumentos.data as ArgumentosDe<"anotar_domicilio">);
+    case "anotar_email":
+      return anotarEmail(contexto, argumentos.data as ArgumentosDe<"anotar_email">);
     case "marcar_falta_documentacion":
       return marcarFaltaDocumentacion(contexto, argumentos.data as ArgumentosDe<"marcar_falta_documentacion">);
     case "derivar":
@@ -219,4 +221,13 @@ async function anotarDomicilio({ conversacion, dependencias }: Contexto, { calle
   }
   const domicilio = { calle: calle.trim(), localidad: localidad.trim(), ...(numero?.trim() && { numero: numero.trim() }) };
   return conDatos(conversacion, { ...conversacion.solicitud, domicilio }, dependencias, "Domicilio guardado.");
+}
+
+async function anotarEmail({ conversacion, dependencias }: Contexto, { email }: ArgumentosDe<"anotar_email">): Promise<ResultadoDeHerramienta> {
+  if (conversacion.estado !== "juntando_datos" || !conversacion.solicitud) {
+    return { conversacion, resultado: { error: "Ahora no hace falta el email: se pide recién después de aceptar el recibo." } };
+  }
+  const valido = emailValido(email);
+  if (!valido) return { conversacion, resultado: { email: "invalido", efecto: "Eso no parece un email (tiene que ser como nombre@dominio.com). Pedíselo de nuevo." } };
+  return conDatos(conversacion, { ...conversacion.solicitud, email: valido }, dependencias, "Email guardado.");
 }

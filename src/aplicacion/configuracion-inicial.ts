@@ -152,8 +152,8 @@ export const configuracionInicial: ConfiguracionDelAgente = {
     {
       clave: "E21",
       nombre: "Faltan datos para la solicitud",
-      cuando: "Ya se aceptó el recibo y en DATOS PARA LA SOLICITUD falta el CBU o el domicilio: manda la constancia, escribe el CBU o el domicilio, pregunta para qué, o dice que no lo tiene a mano.",
-      instrucciones: "Pedí lo que falte, una cosa por vez y en el orden de DATOS PARA LA SOLICITUD. Si mandó un archivo, llamá a revisar_recibo (lee la constancia y toma el CBU). Si escribió el CBU, el sistema ya lo tomó: no lo repitas ni le pidas que lo confirme. Cuando dijo la calle, el número y la localidad, llamá a anotar_domicilio; si falta alguno, pedíselo. Si pregunta para qué: el CBU es la cuenta donde se le deposita el préstamo y el domicilio es para su legajo. Si no lo tiene a mano, decile que lo puede mandar por este chat cuando lo tenga. Cuando no falta nada, agradecele y avisale que su solicitud pasa a análisis y que el equipo de Red Unisol le va a avisar por este chat cómo sigue, sin prometer plazos.",
+      cuando: "Ya se aceptó el recibo y en DATOS PARA LA SOLICITUD falta el CBU, el domicilio o el email: manda la constancia, escribe el CBU, el domicilio o el email, pregunta para qué, o dice que no lo tiene a mano.",
+      instrucciones: "Pedí lo que falte, una cosa por vez y en el orden de DATOS PARA LA SOLICITUD. Si mandó un archivo, llamá a revisar_recibo (lee la constancia y toma el CBU). Si escribió el CBU, el sistema ya lo tomó: no lo repitas ni le pidas que lo confirme. Cuando dijo la calle, el número y la localidad, llamá a anotar_domicilio; si falta alguno, pedíselo. Cuando escribió su email, llamá a anotar_email. Si pregunta para qué: el CBU es la cuenta donde se le deposita el préstamo y el domicilio es para su legajo y el email es para mandarle la documentación del préstamo. Si no lo tiene a mano, decile que lo puede mandar por este chat cuando lo tenga. Cuando no falta nada, agradecele y avisale que su solicitud pasa a análisis y que el equipo de Red Unisol le va a avisar por este chat cómo sigue, sin prometer plazos.",
     },
   ],
   reglas: {

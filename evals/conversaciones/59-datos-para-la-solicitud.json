@@ -1,5 +1,5 @@
 {
-  "nombre": "Después del recibo da el CBU y el domicilio, y la solicitud pasa a análisis",
+  "nombre": "Después del recibo da el CBU, el domicilio y el email, y la solicitud pasa a análisis",
   "hoy": "2026-10-28",
   "ficha": {
     "negociacionId": "SIM-1",
@@ -21,6 +21,9 @@
     },
     {
       "texto": "vivo en San Martín 123, Valle Viejo"
+    },
+    {
+      "texto": "mi mail es Mariana.Perez@gmail.com"
     },
     {
       "texto": "genial, y ahora cuándo me llaman?"
