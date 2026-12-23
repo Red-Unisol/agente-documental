@@ -42,6 +42,12 @@ describe("servidor del pedido de datos", () => {
     expect(segundo.datos.provincia).toBe("Catamarca");
   });
 
+  it("no le devuelve a Nexo un organismo que no conoce", async () => {
+    const { llamar } = armar({ situacionLaboral: "Jubilado", organismo: "fuerzas_federales" }, { tipo: "faltan", campos: ["cuil"] });
+    const contestado = await (await llamar({ gestion: 7, pedido: null, mensajes: ["jubilado, me paga el iaf"] })).json();
+    expect(contestado.datos).toEqual({ situacion_laboral: "Retirado de fuerzas federales" });
+  });
+
   it("lee la foto, reconoce el tipo por el contenido y no devuelve el archivo", async () => {
     const leer = vi.fn(async (_archivo: Archivo) => ({ datos: {}, uso: usoVacio("simulado") }));
     const { llamar } = armar({}, { tipo: "faltan", campos: ["banco"] }, { leer });

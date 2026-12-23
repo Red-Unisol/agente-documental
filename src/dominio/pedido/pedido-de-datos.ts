@@ -37,9 +37,14 @@ export function nuevoPedido(id: string, chatId: string, nombre?: string): Pedido
 
 export function conDatos(pedido: PedidoDeDatos, nuevos: DatosDelPedido): PedidoDeDatos {
   const declarados: DatosDelPedido = Object.fromEntries(Object.entries(nuevos).filter(([, valor]) => valor !== undefined));
-  // Decir que es retirado de una fuerza ya dice quién le paga, y corrige lo que se hubiera anotado antes.
-  if (declarados.situacionLaboral === RETIRADO) declarados.organismo ??= "fuerzas_federales";
-  return { ...pedido, datos: provinciaDeLaCaja(segunQuienLePaga({ ...pedido.datos, ...declarados })) };
+  return { ...pedido, datos: provinciaDeLaCaja(segunQuienLePaga({ ...sinOrganismoViejo(pedido.datos, declarados), ...declarados })) };
+}
+
+// Al retirado de una fuerza no le paga una caja: si había una anotada, quedó de antes de que lo aclarara.
+function sinOrganismoViejo(previos: DatosDelPedido, declarados: DatosDelPedido): DatosDelPedido {
+  const { organismo, ...resto } = previos;
+  const esRetirado = (declarados.situacionLaboral ?? previos.situacionLaboral) === RETIRADO;
+  return esRetirado && organismo !== "fuerzas_federales" ? resto : previos;
 }
 
 // Quien cobra por la Caja de Córdoba ya dijo la provincia: no se le vuelve a preguntar.

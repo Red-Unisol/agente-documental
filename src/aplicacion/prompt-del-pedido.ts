@@ -6,7 +6,7 @@ export const PREGUNTAS: Record<CampoDelPedido, { pregunta: string; paraQue: stri
   organismo: { pregunta: "Quién le paga la jubilación o pensión (ANSES, la Caja de Jubilaciones de Córdoba, otra caja provincial o una caja municipal)", paraQue: "cada organismo tiene su propia línea de crédito" },
   provincia: { pregunta: "En qué provincia trabaja o cobra", paraQue: "los convenios son por provincia" },
   banco: { pregunta: "En qué banco cobra (alcanza con el nombre)", paraQue: "algunas líneas dependen del banco donde cobra" },
-  cuil: { pregunta: "Su número de CUIL, los 11 números; figura en el recibo de sueldo o de haberes, o en la constancia de CUIL. Si dijo que no cobra por ANSES, no se la nombres", paraQue: "con eso se consulta qué crédito le corresponde" },
+  cuil: { pregunta: "Su número de CUIL, los 11 números; figura en el recibo de sueldo o de haberes, o en la constancia de CUIL. Si dijo que no cobra por ANSES, no nombres a ANSES", paraQue: "con eso se consulta qué crédito le corresponde" },
 };
 
 const PROMPT = `ROL:

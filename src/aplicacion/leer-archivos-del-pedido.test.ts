@@ -56,6 +56,17 @@ describe("fotos y PDF en el pedido de datos", () => {
     expect(precalificar.mock.calls[0]?.[1]).toMatchObject({ cuil: CUIL });
   });
 
+  it.each([
+    [{ situacionLaboral: "Jubilado", organismo: "fuerzas_federales" }, "Retirado de fuerzas federales"],
+    [{ situacionLaboral: "Jubilado", organismo: "caja_municipal" }, "Jubilado Municipal"],
+  ] satisfies [DatosDelPedido, string][])("al confirmar el recibo, quién paga define la situación: %o", async (leido, situacionLaboral) => {
+    const { dependencias } = armar([anotar(), decir(), anotar({ confirmaLoLeido: true }), decir()], [leido]);
+    const primero = await atenderPedido(nuevoPedido("1", "1"), { texto: "foto", archivos: [foto] }, dependencias);
+    expect(primero.pedido.datos).toEqual({});
+    const segundo = await atenderPedido(primero.pedido, { texto: "sí, es mío" }, dependencias);
+    expect(segundo.pedido.datos.situacionLaboral).toBe(situacionLaboral);
+  });
+
   it("el modelo no puede confirmar por la persona en el mismo turno", async () => {
     const { dependencias, precalificar } = armar([anotar(), anotar({ confirmaLoLeido: true }), decir()], [DEL_RECIBO]);
     const { pedido } = await atenderPedido(nuevoPedido("1", "1"), { texto: "foto", archivos: [foto] }, dependencias);
