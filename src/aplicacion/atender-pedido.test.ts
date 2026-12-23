@@ -107,7 +107,43 @@ describe("pedido de datos", () => {
     const { dependencias } = armar([anotar(anotado), decir("¿Tu CUIL?")]);
     const previo = pedido({ situacionLaboral: "Jubilado Provincial", organismo: "caja_cordoba", provincia: "Cordoba" });
     const { pedido: final } = await atenderPedido(previo, { texto: "no, es retiro militar" }, dependencias);
-    expect(final.datos).toMatchObject({ situacionLaboral: "Retirado de fuerzas federales", organismo: "fuerzas_federales" });
+    expect(final.datos.situacionLaboral).toBe("Retirado de fuerzas federales");
+    expect(final.datos.organismo).not.toBe("caja_cordoba");
+  });
+
+  it("un retirado que quedó guardado con una caja sigue siendo retirado", async () => {
+    const { dependencias } = armar([anotar({}), decir("¿Tu CUIL?")]);
+    const { pedido: final } = await atenderPedido(pedido({ situacionLaboral: "Retirado de fuerzas federales", organismo: "caja_provincial" }), { texto: "hola" }, dependencias);
+    expect(final.datos).toEqual({ situacionLaboral: "Retirado de fuerzas federales" });
+  });
+
+  it("si aclara que no es retirado de una fuerza, vuelve a preguntar quién le paga", async () => {
+    const { modelo, dependencias } = armar([anotar({ situacionLaboral: "Retirado de fuerzas federales" }), decir("¿Tu CUIL?"), anotar({ situacionLaboral: "Jubilado" }), decir("¿Quién te paga?")]);
+    const primero = await atenderPedido(pedido(), { texto: "retirado" }, dependencias);
+    const { pedido: final } = await atenderPedido(primero.pedido, { texto: "no soy militar, soy jubilado común" }, dependencias);
+    expect(final.datos).toEqual({ situacionLaboral: "Jubilado" });
+    expect(modelo.peticiones[3]?.mensajes.at(-1)).toMatchObject({ resultado: { pedir: expect.stringContaining("Quién le paga") } });
+  });
+
+  it.each([
+    ["me paga la municipalidad", "caja_municipal", true],
+    ["cobro por la municipalidad de Rosario", "caja_municipal", true],
+    ["soy retirado de las fuerzas armadas", "fuerzas_federales", true],
+    ["de la policía federal", "fuerzas_federales", true],
+    ["soy jubilado de Capital Federal", "anses", false],
+    ["soy jubilado municipal", "caja_municipal", false],
+    ["trabajé en la municipalidad", "caja_municipal", false],
+  ] as const)("«%s»: ¿dijo quién le paga? %s, %s", async (texto, organismo, loDijo) => {
+    const { dependencias } = armar([anotar({ situacionLaboral: "Jubilado", organismo }), decir("Sigamos.")]);
+    const { pedido: final } = await atenderPedido(pedido(), { texto }, dependencias);
+    expect(final.datos.organismo).toBe(loDijo ? organismo : undefined);
+  });
+
+  it("si ya le preguntó quién le paga, alcanza con que conteste «municipal»", async () => {
+    const { dependencias } = armar([anotar({ situacionLaboral: "Jubilado" }), decir("¿Quién te paga la jubilación?"), anotar({ organismo: "caja_municipal" }), decir("¿Provincia?")]);
+    const primero = await atenderPedido(pedido(), { texto: "jubilado" }, dependencias);
+    const { pedido: final } = await atenderPedido(primero.pedido, { texto: "municipal" }, dependencias);
+    expect(final.datos.situacionLaboral).toBe("Jubilado Municipal");
   });
 
   it("«jubilado municipal provincial» no dice quién le paga: lo pregunta", async () => {

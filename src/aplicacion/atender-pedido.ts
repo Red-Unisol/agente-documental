@@ -16,9 +16,10 @@ import { armarPromptDelPedido, PREGUNTAS } from "./prompt-del-pedido.js";
 const MAXIMO_DE_VUELTAS = 4;
 const MENSAJES_QUE_VE_EL_MODELO = 60;
 // Sin esto en la charla (lo dijo la persona o se lo preguntó el agente), el organismo lo dedujo el modelo.
-const NOMBRA_QUIEN_LE_PAGA = /anses|\bcaja\b|\biaf\b|militar|gendarmer|prefectura|ej[eé]rcito|\barmada\b|fuerza a[eé]rea|\bfederal/i;
+const NOMBRA_QUIEN_LE_PAGA = /anses|\bcaja\b|\biaf\b|militar|gendarmer|prefectura|ej[eé]rcito|\barmadas?\b|fuerza a[eé]rea|(?:polic[ií]a|penitenciario|fuerzas?) federal|\b(?:paga|cobro)\b[^.!?\n]*municip/i;
 const JUBILADO_DE = /\bnacional\b|\bprovincial\b/i;
 const MUNICIPAL = /municipal/i;
+const LO_PREGUNTA = /qui[eé]n te (?:la )?paga/i;
 const DESPEDIDA = "Una persona de Red Unisol te va a contactar para seguir.";
 
 const CIERRE = "Gracias, ya tengo todo. Vamos a revisar tus datos y te respondemos por este chat.";
@@ -196,13 +197,14 @@ async function ejecutar(llamada: LlamadaAHerramienta, pedido: PedidoDeDatos, dep
   const argumentos = herramientasDelPedido.anotar_datos.argumentos.safeParse(comoEnLasListas(llamada.argumentos));
   if (!argumentos.success) return rechazar("Algún valor no está en la lista: elegí uno de los permitidos o no lo anotes.");
   const { organismo, confirmaLoLeido, ...resto } = argumentos.data;
-  const seHablo = pedido.mensajes.some((m) => hablaDeQuienLePaga(m.texto));
+  const seHablo = pedido.mensajes.some(hablaDeQuienLePaga);
   const anotado = conDatos(pedido, sinLoNoConfirmado(pedido, { ...resto, ...(seHablo && { organismo }) }, confirmaLoLeido));
   return anotado.leido ? seguirConLoLeido(anotado, confirmaLoLeido, dependencias) : precalificar(anotado, dependencias);
 }
 
 // «Jubilado municipal provincial» no dice quién le paga: puede ser la caja de la provincia o una municipal.
-function hablaDeQuienLePaga(texto: string): boolean {
+function hablaDeQuienLePaga({ texto, direccion }: PedidoDeDatos["mensajes"][number]): boolean {
+  if (direccion === "saliente" && LO_PREGUNTA.test(texto)) return true;
   return NOMBRA_QUIEN_LE_PAGA.test(texto) || (JUBILADO_DE.test(texto) && !MUNICIPAL.test(texto));
 }
 
