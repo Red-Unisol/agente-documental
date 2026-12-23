@@ -133,14 +133,18 @@ describe("pedido de datos", () => {
     ["soy jubilado de Capital Federal", "anses", false],
     ["soy jubilado municipal", "caja_municipal", false],
     ["trabajé en la municipalidad", "caja_municipal", false],
+    ["me pagan de la municipalidad", "caja_municipal", true],
+    ["cobro la jubilación municipal", "caja_municipal", false],
+    ["cobro como jubilado municipal", "caja_municipal", false],
+    ["cobro poco, trabajé en la municipalidad", "caja_municipal", false],
   ] as const)("«%s»: ¿dijo quién le paga? %s, %s", async (texto, organismo, loDijo) => {
     const { dependencias } = armar([anotar({ situacionLaboral: "Jubilado", organismo }), decir("Sigamos.")]);
     const { pedido: final } = await atenderPedido(pedido(), { texto }, dependencias);
     expect(final.datos.organismo).toBe(loDijo ? organismo : undefined);
   });
 
-  it("si ya le preguntó quién le paga, alcanza con que conteste «municipal»", async () => {
-    const { dependencias } = armar([anotar({ situacionLaboral: "Jubilado" }), decir("¿Quién te paga la jubilación?"), anotar({ organismo: "caja_municipal" }), decir("¿Provincia?")]);
+  it.each(["¿Quién te paga la jubilación?", "¿Quién paga tu jubilación?", "¿De qué organismo cobrás?", "¿Es provincial, municipal o de una fuerza?"])("si ya le preguntó «%s», alcanza con que conteste «municipal»", async (pregunta) => {
+    const { dependencias } = armar([anotar({ situacionLaboral: "Jubilado" }), decir(pregunta), anotar({ organismo: "caja_municipal" }), decir("¿Provincia?")]);
     const primero = await atenderPedido(pedido(), { texto: "jubilado" }, dependencias);
     const { pedido: final } = await atenderPedido(primero.pedido, { texto: "municipal" }, dependencias);
     expect(final.datos.situacionLaboral).toBe("Jubilado Municipal");
