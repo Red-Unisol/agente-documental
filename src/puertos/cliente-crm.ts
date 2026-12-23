@@ -14,6 +14,9 @@ export interface PedidoDelAgente {
   cbu?: string;
   constancia?: Archivo;
   domicilio?: Domicilio & { provincia?: string };
+  // El chat del agente: si el alta falla, pasa a un vendedor para que alguien siga el caso. Sin él (una
+  // persona ya tomó el chat) sólo queda anotado en la negociación.
+  chatId?: string;
 }
 
 export interface ClienteCrm {
@@ -25,7 +28,8 @@ export interface ClienteCrm {
   // El recibo quedó cargado: donde reparte Nexo (VENTAS), la gestión vuelve a un vendedor para la oferta.
   // Donde no (embudo de prueba), no hace nada: el chat sigue con el agente.
   pasarParaLaOferta(chatId: string): Promise<void>;
-  // Crea la solicitud con todo lo que juntó el agente, sin esperarla: nunca falla hacia afuera.
+  // Crea la solicitud con todo lo que juntó el agente, sin esperarla: nunca falla hacia afuera. Si no se puede
+  // crear, queda anotado en la negociación y el chat pasa a un vendedor.
   crearSolicitud(negociacionId: string, pedido: PedidoDelAgente): Promise<void>;
   // Lo que la negociación tiene cargado hoy y el socio puede saber (etapa, línea, créditos activos, oferta...)
   // y si corresponde pedirle el recibo. Se lee en cada mensaje: si alguien cambia la negociación en el CRM,

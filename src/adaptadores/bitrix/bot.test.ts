@@ -453,7 +453,8 @@ describe("datos pendientes", () => {
   it("a las 4 horas le recuerda lo que falta, una sola vez", async () => {
     const { instancia, llamadas, porId } = conGuardadas(tarde, [esperando("1", "2026-12-22T13:59:00Z", { cbu: "2850590940090418135201" })]);
     expect(await instancia.seguirDatosPendientes()).toEqual({ recordados: ["1"], vencidos: [] });
-    expect(llamadas[0]).toBe("imbot.message.add chat1 Hola Mariana, tenés una solicitud en curso con Red Unisol. Para poder avanzar necesitamos tu domicilio: calle, número y localidad. Podés mandarlo por este chat.");
+    expect(llamadas[0]).toBe("guardar 1 juntando_datos");
+    expect(llamadas[1]).toBe("imbot.message.add chat1 Hola Mariana, tenés una solicitud en curso con Red Unisol. Para poder avanzar necesitamos tu domicilio: calle, número y localidad. Podés mandarlo por este chat.");
     expect((porId.get("1") as { solicitud: { recordatorio?: string } }).solicitud.recordatorio).toBe(tarde.toISOString());
     expect(await instancia.seguirDatosPendientes()).toEqual({ recordados: [], vencidos: [] });
   });
