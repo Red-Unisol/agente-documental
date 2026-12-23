@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cbuEnTexto, cbuEsValido, datosFaltantes, ocultarCbus, textoDeDatos } from "./datos.js";
+import { cbuEnTexto, cbuEsValido, datosFaltantes, ocultarCbus, textoDeDatos, textoDeRecordatorio } from "./datos.js";
 
 const CBU = "2850590940090418135201";
 
@@ -38,5 +38,13 @@ describe("datos para la solicitud", () => {
     expect(textoDeDatos(conCbu)).toContain("Pedí ahora: el domicilio");
     expect(textoDeDatos(conCbu)).not.toContain(CBU);
     expect(datosFaltantes({ ...conCbu, domicilio: { calle: "San Martín", localidad: "Valle Viejo" } })).toEqual([]);
+  });
+});
+
+describe("recordatorio", () => {
+  it("nombra lo que falta, con el primer nombre", () => {
+    const base = { reciboArchivoId: "a1", recibo: {}, desde: "2026-12-22T15:00:00.000Z" };
+    expect(textoDeRecordatorio("Mariana Pérez", base)).toBe("Hola Mariana, tenés una solicitud en curso con Red Unisol. Para poder avanzar necesitamos la constancia de tu CBU (o los 22 números del CBU) y tu domicilio: calle, número y localidad. Podés mandarlo por este chat.");
+    expect(textoDeRecordatorio("", base)).toMatch(/^Hola, tenés/);
   });
 });

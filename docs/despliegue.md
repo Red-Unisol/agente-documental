@@ -176,9 +176,10 @@ etapas y qué campos lee. Hay dos y se elige con `AGENTE_EMBUDO`:
 - `ventas`: embudo 1, `mapeoDeVentas`. La etapa REVISIÓN DOCUMENTAL (`C1:UC_O6EE6U`) se creó el 16/12/2026,
   entre DOCUMENTACION y DOCU RECIBIDA. No hay usuarios fijos: al terminar, el agente le devuelve la gestión a
   Nexo (`POST /api/agente-vendedor/devoluciones`) y Nexo la reparte entre los vendedores con sus reglas.
-  - Recibo cargado → el agente pide la constancia de CBU (o el CBU escrito) y el domicilio, y recién con
-    todo devuelve `documentacion_ok`: un vendedor hace la oferta y la solicitud se crea con esos datos. Si
-    a las 2 horas no los mandó, el chat pasa igual con lo que haya (`ESPERA_DE_DATOS_MS`, revisado cada 10 minutos).
+  - Recibo cargado → el agente pide la constancia de CBU (o el CBU escrito) y el domicilio, y con todo crea
+    la solicitud. El agente es el vendedor: no le devuelve la gestión a Nexo ni pasa el chat. Si falta algo, a
+    las 4 horas (de 9 a 21) le recuerda lo que falta, una vez, y a las 24 horas crea la solicitud con lo que
+    haya (`RECORDATORIO_DE_DATOS_MS`, `ESPERA_DE_DATOS_MS`, revisado cada 10 minutos).
   - Derivación (recibo dudoso, caso excluido, pide una persona) → `derivada`: también va a un vendedor con el
     reparto normal (decisión de Maru, 16/12/2026). La negociación queda en REVISIÓN DOCUMENTAL y el motivo
     en su línea de tiempo.

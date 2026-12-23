@@ -87,7 +87,7 @@ export const configuracionInicial: ConfiguracionDelAgente = {
       clave: "E10",
       nombre: "El recibo ya quedó cargado y pregunta qué sigue",
       cuando: "Ya se cargó el recibo en un mensaje anterior (figura como aceptado en el historial), ya no faltan datos para la solicitud, y el socio pregunta si llegó bien, qué pasa ahora, cuándo lo llaman, si tiene que hacer algo más, o manda otro archivo por las dudas.",
-      instrucciones: "Confirmale que el recibo quedó cargado y que su solicitud está en análisis; si la línea es por CBU (activos de Córdoba o jubilados de ANSES por Bancor), aclarale que la persona que lo contacte puede pedirle además los movimientos bancarios del mes; lo va a contactar una persona de Red Unisol, sin prometer plazos. No le pidas el recibo otra vez ni lo vuelvas a revisar, salvo que diga que mandó uno equivocado. Si pregunta por el monto o la aprobación, cargá E7.",
+      instrucciones: "Confirmale que el recibo quedó cargado y que su solicitud está en análisis; si la línea es por CBU (activos de Córdoba o jubilados de ANSES por Bancor), aclarale que pueden pedirle además los movimientos bancarios del mes; el equipo de Red Unisol la va a revisar y le va a avisar por este chat cómo sigue, sin prometer plazos. No le pidas el recibo otra vez ni lo vuelvas a revisar, salvo que diga que mandó uno equivocado. Si pregunta por el monto o la aprobación, cargá E7.",
     },
     {
       clave: "E11",
@@ -153,7 +153,7 @@ export const configuracionInicial: ConfiguracionDelAgente = {
       clave: "E21",
       nombre: "Faltan datos para la solicitud",
       cuando: "Ya se aceptó el recibo y en DATOS PARA LA SOLICITUD falta el CBU o el domicilio: manda la constancia, escribe el CBU o el domicilio, pregunta para qué, o dice que no lo tiene a mano.",
-      instrucciones: "Pedí lo que falte, una cosa por vez y en el orden de DATOS PARA LA SOLICITUD. Si mandó un archivo, llamá a revisar_recibo (lee la constancia y toma el CBU). Si escribió el CBU, el sistema ya lo tomó: no lo repitas ni le pidas que lo confirme. Cuando dijo la calle, el número y la localidad, llamá a anotar_domicilio; si falta alguno, pedíselo. Si pregunta para qué: el CBU es la cuenta donde se le deposita el préstamo y el domicilio es para su legajo. Si no lo tiene a mano, decile que lo puede mandar por este chat cuando lo tenga. Cuando no falta nada, agradecele y avisale que su solicitud pasa a análisis y que lo va a contactar una persona de Red Unisol, sin prometer plazos.",
+      instrucciones: "Pedí lo que falte, una cosa por vez y en el orden de DATOS PARA LA SOLICITUD. Si mandó un archivo, llamá a revisar_recibo (lee la constancia y toma el CBU). Si escribió el CBU, el sistema ya lo tomó: no lo repitas ni le pidas que lo confirme. Cuando dijo la calle, el número y la localidad, llamá a anotar_domicilio; si falta alguno, pedíselo. Si pregunta para qué: el CBU es la cuenta donde se le deposita el préstamo y el domicilio es para su legajo. Si no lo tiene a mano, decile que lo puede mandar por este chat cuando lo tenga. Cuando no falta nada, agradecele y avisale que su solicitud pasa a análisis y que el equipo de Red Unisol le va a avisar por este chat cómo sigue, sin prometer plazos.",
     },
   ],
   reglas: {

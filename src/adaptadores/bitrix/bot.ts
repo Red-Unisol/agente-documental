@@ -11,7 +11,8 @@ import type { SesionesDeBitrix } from "./sesiones-bitrix.js";
 import { type Anidado, hoja, rama } from "./formulario.js";
 import { type Decision, type ListaBlanca, type ModoDeAtencion, decidirAtencion, entradaDeListaBlanca, origenDelChat } from "./politica-de-atencion.js";
 import { tokensDesdeEvento } from "./tokens.js";
-import { completarDatos, datosVencidos } from "../../aplicacion/datos-de-la-solicitud.js";
+import { completarDatos, conRecordatorio, datosVencidos, tocaRecordatorio } from "../../aplicacion/datos-de-la-solicitud.js";
+import { textoDeRecordatorio } from "../../dominio/solicitud/datos.js";
 
 export interface OpcionesDelBot {
   botId: number;
@@ -102,29 +103,35 @@ export class BotDeBitrix {
     return id <= hasta;
   }
 
-  // Pasa al vendedor los chats que esperan el CBU o el domicilio desde hace más de la espera, con lo que haya:
-  // el chat nunca queda con el bot sin nadie que lo siga. Lo llama un temporizador desde el arranque.
-  async vencerDatosPendientes(): Promise<string[]> {
+  // Los chats que esperan el CBU o el domicilio: a las 4 horas (en horario) se le recuerda lo que falta, una vez;
+  // a las 24 horas la solicitud se crea con lo que haya. El agente es el vendedor: el chat no pasa a nadie.
+  // Lo llama un temporizador desde el arranque. Devuelve qué hizo con cada chat.
+  async seguirDatosPendientes(): Promise<{ recordados: string[]; vencidos: string[] }> {
     const { dependencias, crm } = this.colaboradores;
-    const vencidas = (await dependencias.conversaciones.listar()).filter((c) => datosVencidos(c, dependencias.reloj.ahora()));
-    const pasados: string[] = [];
-    for (const { id } of vencidas) {
+    const ahora = () => dependencias.reloj.ahora();
+    const hecho = { recordados: [] as string[], vencidos: [] as string[] };
+    const candidatas = (await dependencias.conversaciones.listar()).filter((c) => datosVencidos(c, ahora()) || tocaRecordatorio(c, ahora()));
+    for (const { id } of candidatas) {
       try {
         await this.enOrden(id, async () => {
           const conversacion = await dependencias.conversaciones.obtener(id);
-          if (!conversacion || !datosVencidos(conversacion, dependencias.reloj.ahora())) return;
-          crm.vincularChat(conversacion.chatId, conversacion.ficha.negociacionId);
-          const completada = await completarDatos(conversacion, dependencias, "vencido");
-          await dependencias.conversaciones.guardar(completada);
-          if (esDePrueba(completada)) crm.descartarTransferencia(completada.chatId);
-          else await crm.completarTransferencia(completada.chatId);
-          pasados.push(completada.chatId);
+          if (!conversacion) return;
+          if (datosVencidos(conversacion, ahora())) {
+            crm.vincularChat(conversacion.chatId, conversacion.ficha.negociacionId);
+            await dependencias.conversaciones.guardar(await completarDatos(conversacion, dependencias, "vencido"));
+            hecho.vencidos.push(conversacion.chatId);
+          } else if (tocaRecordatorio(conversacion, ahora()) && conversacion.solicitud) {
+            const texto = textoDeRecordatorio(conversacion.ficha.nombre, conversacion.solicitud);
+            await this.responder(`chat${conversacion.chatId}`, texto);
+            await dependencias.conversaciones.guardar(conRecordatorio(conversacion, texto, ahora()));
+            hecho.recordados.push(conversacion.chatId);
+          }
         });
       } catch (error) {
-        console.error(`No se pudo pasar el chat ${id} al vencer la espera de datos: ${error instanceof Error ? error.message : String(error)}`);
+        console.error(`Seguimiento de datos del chat ${id}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
-    return pasados;
+    return hecho;
   }
 
   private enOrden<T>(chatId: string, tarea: () => Promise<T>): Promise<T> {
@@ -390,9 +397,7 @@ export class BotDeBitrix {
   // Nunca impide terminar la conversación: si falla, queda en el log.
   private async solicitudConLoQueHaya(conversacion: Conversacion): Promise<Conversacion> {
     try {
-      const completada = await completarDatos(conversacion, this.colaboradores.dependencias, "persona");
-      this.colaboradores.crm.crearSolicitudPreparada(conversacion.ficha.negociacionId);
-      return completada;
+      return await completarDatos(conversacion, this.colaboradores.dependencias, "persona");
     } catch (error) {
       console.error(`No se preparó la solicitud del chat ${conversacion.chatId}: ${error instanceof Error ? error.message : String(error)}`);
       return conversacion;
