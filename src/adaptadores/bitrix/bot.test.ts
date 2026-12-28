@@ -237,6 +237,7 @@ describe("al tomar el chat, con la persona escribiendo en ese momento", () => {
 describe("chat atado al contacto y no a la negociación", () => {
   const CONTACTO = "Y|CONTACT|193441|N|N|7001";
   function conContacto({ guardada, responsable = 127363, sinMensajes = false, responsables = {}, hecho = "tomado", alTomarlo, fallaAlOlvidar = false }: { guardada?: { estado: string; ficha: { negociacionId: string }; auditoria: unknown[]; mensajes: unknown[] }; responsable?: number; sinMensajes?: boolean; responsables?: Record<string, number>; hecho?: "tomado" | "ya estaba"; alTomarlo?: () => void; fallaAlOlvidar?: boolean } = {}) {
+    const tomados: string[] = [];
     const llamadas: string[] = [];
     const guardadas = new Map<string, unknown>(guardada ? [["55", guardada]] : []);
     vi.mocked(atenderMensaje).mockReset().mockImplementation(async (entrante) =>
@@ -244,7 +245,10 @@ describe("chat atado al contacto y no a la negociación", () => {
     const colaboradores = {
       cliente: {
         llamar: async (metodo: string, parametros: { MESSAGE?: string; USER_ID?: number }) => {
-          if (metodo === "imopenlines.session.history.get") return { message: sinMensajes ? {} : { "10": { id: "10", senderid: "9", date: "2026-12-28T14:25:00Z", text: "Hola" } }, users: { "9": { connector: true } } };
+          if (metodo === "imopenlines.session.history.get") {
+            const delBot = llamadas.some((l) => l.startsWith("imbot.message.add")) && { "11": { id: "11", senderid: "1", date: "2026-12-28T14:27:00Z", text: "respuesta" } };
+            return { message: sinMensajes ? {} : { "10": { id: "10", senderid: "9", date: "2026-12-28T14:25:00Z", text: "Hola" }, ...delBot }, users: { "9": { connector: true } } };
+          }
           if (metodo === "imopenlines.dialog.get") return { dialog_id: "chat55", entity_id: "whatsappbyedna|1|5493510000009@2423|9", entity_data_1: CONTACTO };
           llamadas.push(`${metodo} ${parametros.MESSAGE ?? parametros.USER_ID ?? ""}`.trim());
           return 1;
@@ -262,7 +266,7 @@ describe("chat atado al contacto y no a la negociación", () => {
         avisarQueLaTomoUnaPersona: async (chat: string, id: string) => { llamadas.push(`nexo ${chat} ${id}`); },
       },
       fichas: { deNegociacion: async (negociacionId: string) => ({ negociacionId }) },
-      sesiones: { chatsDeNegociacion: async () => ["55"], tomarChat: async () => { alTomarlo?.(); return hecho; }, soltarChat: async (id: string) => { llamadas.push(`soltar ${id}`); } },
+      sesiones: { chatsDeNegociacion: async () => ["55"], tomarChat: async (id: string) => { tomados.push(id); alTomarlo?.(); return hecho; }, soltarChat: async (id: string) => { llamadas.push(`soltar ${id}`); } },
     };
     const chatsTomados = new ChatsTomadosEnMemoria();
     if (fallaAlOlvidar) chatsTomados.borrar = async () => { throw new Error("disco lleno"); };
@@ -276,7 +280,7 @@ describe("chat atado al contacto y no a la negociación", () => {
         USER: { IS_CONNECTOR: persona ? "N" : "Y", IS_BOT: "N" },
       },
     });
-    return { instancia, escribe, llamadas, guardadas, responsables, reiniciar: () => { instancia = nueva(); } };
+    return { instancia, escribe, llamadas, tomados, guardadas, responsables, reiniciar: () => { instancia = nueva(); } };
   }
   const deLa = (negociacionId: string, estado = "activa") => ({ estado, ficha: { negociacionId }, auditoria: [], mensajes: [] });
 
@@ -330,12 +334,13 @@ describe("chat atado al contacto y no a la negociación", () => {
     expect(llamadas).toEqual(["imbot.message.add respuesta a Hola", "imbot.message.add respuesta a va el recibo"]);
   });
 
-  it("con las dos cambiando a la vez, queda y contesta por la más nueva", async () => {
+  it("con las dos cambiando a la vez, contesta una sola vez y sigue con la más nueva", async () => {
     for (const orden of [["800", "903"], ["903", "800"]]) {
-      const { instancia, llamadas, guardadas } = conContacto();
+      const { instancia, escribe, llamadas, guardadas } = conContacto();
       await Promise.all(orden.map((id) => instancia.atenderCambioDeNegociacion(id)));
-      expect(guardadas.get("55")).toMatchObject({ ficha: { negociacionId: "903" } });
       expect(llamadas).toEqual(["imbot.message.add respuesta a Hola"]);
+      expect(await escribe("va el recibo")).toContain("respondió");
+      expect(guardadas.get("55")).toMatchObject({ ficha: { negociacionId: "903" } });
     }
   });
 
@@ -351,13 +356,24 @@ describe("chat atado al contacto y no a la negociación", () => {
     expect(guardadas.get("55")).toMatchObject({ estado: "juntando_datos", ficha: { negociacionId: "800" } });
   });
 
-  it("si una persona del equipo escribe mientras el agente entra, el chat queda con ella y no va a la cola", async () => {
+  it("si alguien del equipo escribe durante un turno del agente, un cambio de la negociación no le saca el chat", async () => {
+    const { instancia, escribe, llamadas, tomados } = conContacto({ guardada: deLa("903") });
+    const turno = escribe("va el recibo");
+    const dePersona = escribe("Te escribo yo", 20);
+    const cambio = instancia.atenderCambioDeNegociacion("903");
+    await Promise.all([turno, dePersona]);
+    expect(await cambio).toMatch(/55 ya no es del agente|suelta/);
+    expect(tomados).toEqual([]);
+    expect(llamadas.filter((l) => l.startsWith("imopenlines"))).toEqual(["imopenlines.bot.session.transfer 20"]);
+  });
+
+  it("si alguien del equipo escribe mientras el agente entra, el chat queda con esa persona y no va a la cola", async () => {
     for (const hecho of ["tomado", "ya estaba"] as const) {
       let mensaje: Promise<string> | undefined;
       const prueba = conContacto({ hecho, alTomarlo: () => { mensaje = prueba.escribe("Te escribo yo", 20); } });
-      expect(await prueba.instancia.atenderCambioDeNegociacion("903")).toContain("lo tomó una persona");
+      await prueba.instancia.atenderCambioDeNegociacion("903");
       expect(await mensaje).toContain("el agente se retira");
-      expect(prueba.llamadas).toEqual(["imopenlines.bot.session.transfer 20", "pasar 903 20", "nexo 55 903"]);
+      expect(prueba.llamadas).toEqual(["imbot.message.add respuesta a Hola", "imopenlines.bot.session.transfer 20", "pasar 903 20", "nexo 55 903"]);
     }
   });
 
