@@ -7,6 +7,7 @@
 //   tsx src/cli/bitrix.ts tomar-chat <chatId>        mete el bot en un chat ya abierto (a mano)
 //   tsx src/cli/bitrix.ts copiar-negociacion <id>    copia una negociación al embudo de prueba (la original no se toca)
 //   tsx src/cli/bitrix.ts servir                     escucha los eventos y atiende los chats
+import { join } from "node:path";
 import { crearModelos } from "../adaptadores/modelos.js";
 import { BotDeBitrix, registrarBot } from "../adaptadores/bitrix/bot.js";
 import { ClienteBitrix } from "../adaptadores/bitrix/cliente-rest.js";
@@ -20,6 +21,7 @@ import { crearServidorDeEventos } from "../adaptadores/bitrix/servidor-eventos.j
 import { TokensEnArchivo } from "../adaptadores/bitrix/tokens.js";
 import { DevolucionANexo } from "../adaptadores/nexo/devolucion-nexo.js";
 import { SolicitudesWeb } from "../adaptadores/solicitudes/solicitudes-web.js";
+import { ChatsTomadosEnArchivos } from "../adaptadores/archivos/chats-tomados.js";
 import { ConversacionesEnArchivos } from "../adaptadores/archivos/conversaciones-en-archivos.js";
 import { ConfiguracionEnMemoria, RelojDelSistema } from "../adaptadores/memoria/repositorios.js";
 import { configuracionInicial } from "../aplicacion/configuracion-inicial.js";
@@ -160,7 +162,7 @@ const comandos: Record<string, () => Promise<void>> = {
         claveDePruebas: entornoBitrix.AGENTE_CLAVE_DE_PRUEBAS,
         receptoresDeNexo: entornoBitrix.NEXO_RECEPTORES?.split(",").map(Number),
       },
-      { cliente, crm, fichas: new FichasDesdeBitrix(cliente, mapeo), sesiones: new SesionesDeBitrix(cliente, botId), copias, dependencias: { ...armarDependencias(crm), ...(solicitudes && { solicitudes: solicitudes.web }) }, prestamos: solicitudes?.web },
+      { cliente, crm, fichas: new FichasDesdeBitrix(cliente, mapeo), sesiones: new SesionesDeBitrix(cliente, botId), copias, chatsTomados: new ChatsTomadosEnArchivos(join(entornoBitrix.AGENTE_DATOS_CARPETA, "tomados")), dependencias: { ...armarDependencias(crm), ...(solicitudes && { solicitudes: solicitudes.web }) }, prestamos: solicitudes?.web },
     );
     // Cada 10 minutos, los chats que esperan el CBU o el domicilio: recordatorio a las 4 horas y solicitud a las 24.
     setInterval(() => {

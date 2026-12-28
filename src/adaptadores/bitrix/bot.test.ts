@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { ChatsTomadosEnMemoria } from "../archivos/chats-tomados.js";
 import { atenderMensaje } from "../../aplicacion/atender-mensaje.js";
 import type { ListaBlanca } from "./politica-de-atencion.js";
 import { BotDeBitrix, sigueVigente } from "./bot.js";
@@ -263,7 +264,8 @@ describe("chat atado al contacto y no a la negociación", () => {
       fichas: { deNegociacion: async (negociacionId: string) => ({ negociacionId }) },
       sesiones: { chatsDeNegociacion: async () => ["55"], tomarChat: async () => "tomado" as const, soltarChat: async (id: string) => { llamadas.push(`soltar ${id}`); } },
     };
-    const nueva = () => new BotDeBitrix({ botId: 1, negociacionDePrueba: undefined, modo: "asignacion", usuarioAgente: 127363 }, colaboradores as never);
+    const colaboradoresConDisco = { ...colaboradores, chatsTomados: new ChatsTomadosEnMemoria() };
+    const nueva = () => new BotDeBitrix({ botId: 1, negociacionDePrueba: undefined, modo: "asignacion", usuarioAgente: 127363 }, colaboradoresConDisco as never);
     let instancia = nueva();
     const escribe = (texto: string, persona?: number) => instancia.atenderEvento({
       event: "ONIMBOTMESSAGEADD",
@@ -324,6 +326,27 @@ describe("chat atado al contacto y no a la negociación", () => {
     expect(await escribe("va el recibo")).toContain("respondió");
     expect(guardadas.get("55")).toMatchObject({ ficha: { negociacionId: "903" } });
     expect(llamadas).toEqual(["imbot.message.add respuesta a Hola", "imbot.message.add respuesta a va el recibo"]);
+  });
+
+  it("con las dos cambiando a la vez, queda y contesta por la más nueva", async () => {
+    for (const orden of [["800", "903"], ["903", "800"]]) {
+      const { instancia, llamadas, guardadas } = conContacto();
+      await Promise.all(orden.map((id) => instancia.atenderCambioDeNegociacion(id)));
+      expect(guardadas.get("55")).toMatchObject({ ficha: { negociacionId: "903" } });
+      expect(llamadas).toEqual(["imbot.message.add respuesta a Hola"]);
+    }
+  });
+
+  it("una más nueva que ya derivó no bloquea a la que le asignan", async () => {
+    const { instancia, guardadas } = conContacto({ guardada: deLa("903", "derivada") });
+    expect(await instancia.atenderCambioDeNegociacion("800")).toContain("respondió");
+    expect(guardadas.get("55")).toMatchObject({ ficha: { negociacionId: "800" } });
+  });
+
+  it("tomar el chat no pisa lo que estaba en curso con otra hasta que la persona escriba", async () => {
+    const { instancia, guardadas } = conContacto({ guardada: deLa("800", "juntando_datos"), sinMensajes: true });
+    await instancia.atenderCambioDeNegociacion("903");
+    expect(guardadas.get("55")).toMatchObject({ estado: "juntando_datos", ficha: { negociacionId: "800" } });
   });
 
   it("si la actual ya no es del agente, la otra sí toma el chat", async () => {
