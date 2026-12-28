@@ -22,6 +22,7 @@ const esquemaDeEval = z.object({
     sectorDeclarado: z.enum(["publico", "privado"]),
     empleadorDeclarado: z.string(),
     situacionDeclarada: z.string().optional(),
+    email: z.string().optional(),
   }),
   // Lo que la negociación tiene cargado en el CRM, para los casos en que el socio pregunta por su solicitud.
   negociacion: z.object({ hayQuePedirElRecibo: z.boolean().default(true), datos: z.array(z.object({ etiqueta: z.string(), valor: z.string() })).default([]) }).optional(),

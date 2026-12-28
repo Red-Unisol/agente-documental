@@ -60,6 +60,8 @@ const solicitudesSimuladas: GestionDeSolicitudes = {
   estado: async () => undefined,
   corregir: async () => ({ resultado: "reenviada" }),
   desestimar: async () => ({ resultado: "desestimada" }),
+  // «Andagala» no figura; el resto sí.
+  buscarLocalidad: async (texto) => (/andagala/i.test(texto) ? { resultado: "parecidas", opciones: ["ANDALGALA"] } : { resultado: "encontrada", localidad: { id: "1", nombre: texto } }),
 };
 
 async function conDecision(nueva: Conversacion, riesgo: DecisionDeRiesgo, dependencias: Dependencias): Promise<Conversacion> {

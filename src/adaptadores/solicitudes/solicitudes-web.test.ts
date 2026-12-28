@@ -110,3 +110,19 @@ describe("solicitud ya creada", () => {
     expect(await solicitudes.desestimar("903")).toEqual({ resultado: "no_se_pudo", motivo: "está en Confirmada" });
   });
 });
+
+describe("localidad", () => {
+  it("la busca por nombre y provincia, y de las parecidas devuelve los nombres", async () => {
+    const { solicitudes, fetchFalso } = servidor(
+      Response.json({ resultado: "encontrada", localidad: { id: "4", nombre: "BELEN CATAMARCA", provincia: "CATAMARCA" } }),
+      Response.json({ resultado: "parecidas", opciones: [{ id: "6", nombre: "ANDALGALA " }] }),
+      Response.json({ resultado: "ninguna" }),
+      new Response("", { status: 404 }),
+    );
+    expect(await solicitudes.buscarLocalidad("Belén", "Catamarca")).toEqual({ resultado: "encontrada", localidad: { id: "4", nombre: "BELEN CATAMARCA" } });
+    expect(String(fetchFalso.mock.calls[0]![0])).toBe("https://solicitudes.test/integrations/nexo/v1/localidades?texto=Bel%C3%A9n&provincia=Catamarca");
+    expect(await solicitudes.buscarLocalidad("andagala", "")).toEqual({ resultado: "parecidas", opciones: ["ANDALGALA"] });
+    expect(await solicitudes.buscarLocalidad("x", "")).toEqual({ resultado: "ninguna" });
+    await expect(solicitudes.buscarLocalidad("x", "")).rejects.toThrow("404");
+  });
+});

@@ -51,6 +51,12 @@ export interface ResumenDelHistorial {
   texto: string;
 }
 
+// Cuándo se le recordó que falta el recibo (ISO), una vez cada uno.
+export interface RecordatoriosDelRecibo {
+  primero?: string;
+  ultimo?: string;
+}
+
 // El enlace para elegir monto y cuotas que se le mandó cuando Riesgo preaprobó. Fechas en ISO.
 export interface EnlaceDelPrestamo {
   url: string;
@@ -68,6 +74,7 @@ export interface Conversacion {
   mensajes: Mensaje[];
   archivos: Archivo[];
   ultimaVerificacion?: Verificacion;
+  recordatoriosDelRecibo?: RecordatoriosDelRecibo;
   solicitud?: DatosParaLaSolicitud;
   enlace?: EnlaceDelPrestamo;
   correccion?: CorreccionEnCurso;

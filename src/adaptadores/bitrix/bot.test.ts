@@ -667,6 +667,60 @@ describe("datos pendientes", () => {
   });
 });
 
+describe("recibo pendiente", () => {
+  const escribio = new Date("2026-12-22T13:00:00Z"); // 10:00 en Argentina
+  const a = (iso: string) => new Date(iso);
+  function armar(cambios: Record<string, unknown> = {}, { responsable = 127363, hayQuePedirElRecibo = true } = {}) {
+    const mensajes: string[] = [];
+    const estado = { ahora: escribio, guardada: { id: "1", chatId: "1", estado: "activa", archivos: [], auditoria: [], ficha: { negociacionId: "N1", nombre: "Mariana Pérez", provincia: "Catamarca" }, mensajes: [{ direccion: "entrante", texto: "hola", at: escribio }], ...cambios } as Record<string, unknown> };
+    const instancia = new BotDeBitrix({ botId: 1, negociacionDePrueba: undefined, modo: "asignacion", usuarioAgente: 127363 }, {
+      cliente: { llamar: async (_m: string, p: { MESSAGE: string }) => { mensajes.push(p.MESSAGE); } },
+      crm: { asignacion: async () => ({ responsableId: responsable, esDelEmbudo: true }) },
+      dependencias: {
+        reloj: { ahora: () => estado.ahora }, crm: { estadoDeNegociacion: async () => ({ hayQuePedirElRecibo, datos: [] }) }, configuracion: { obtener: async () => ({ reglas: { diaDeGracia: 10, exclusiones: [] } }) },
+        conversaciones: { listar: async () => [estado.guardada], obtener: async () => estado.guardada, guardar: async (c: Record<string, unknown>) => { estado.guardada = c; } },
+      },
+    } as never);
+    return { mensajes, estado, a: async (iso: string) => { estado.ahora = a(iso); return instancia.seguirRecibos(); } };
+  }
+
+  it("lo recuerda a las 4 horas y antes de que cierren las 24, una vez cada uno", async () => {
+    const t = armar();
+    expect(await t.a("2026-12-22T16:59:00Z")).toEqual([]);
+    expect(await t.a("2026-12-22T17:00:00Z")).toEqual(["1"]);
+    expect(t.mensajes[0]).toBe("Hola Mariana, para seguir con tu solicitud nos falta tu recibo de sueldo de noviembre 2026. Podés mandar una foto o el PDF por este chat.");
+    expect(await t.a("2026-12-22T17:10:00Z")).toEqual([]);
+    // El cierre es a las 9:55 del otro día; una hora antes no es horario: sale la noche anterior.
+    expect(await t.a("2026-12-22T23:20:00Z")).toEqual([]);
+    expect(await t.a("2026-12-22T23:30:00Z")).toEqual(["1"]);
+    expect(await t.a("2026-12-22T23:40:00Z")).toEqual([]);
+    expect(await t.a("2026-12-23T12:30:00Z")).toEqual([]);
+    expect(t.mensajes).toHaveLength(2);
+  });
+
+  it("si escribió a la noche, el primero sale a las 9 y el último una hora antes del cierre", async () => {
+    const t = armar({ mensajes: [{ direccion: "entrante", texto: "hola", at: a("2026-12-22T22:00:00Z") }] }); // 19:00
+    expect(await t.a("2026-12-23T03:00:00Z")).toEqual([]);
+    expect(await t.a("2026-12-23T12:00:00Z")).toEqual(["1"]);
+    expect(await t.a("2026-12-23T20:50:00Z")).toEqual([]);
+    expect(await t.a("2026-12-23T20:55:00Z")).toEqual(["1"]);
+  });
+
+  it("no escribe si ya mandó el recibo, la tiene un vendedor, es de prueba o pasaron las 24 horas", async () => {
+    for (const t of [armar({ estado: "juntando_datos" }), armar({ estado: "derivada" }), armar({ auditoria: [{ tipo: "modo_de_prueba" }] }), armar({}, { responsable: 5 }), armar({}, { hayQuePedirElRecibo: false })]) {
+      expect(await t.a("2026-12-22T18:00:00Z")).toEqual([]);
+      expect(t.mensajes).toEqual([]);
+    }
+    expect(await armar().a("2026-12-23T13:00:00Z")).toEqual([]);
+  });
+
+  it("a quien es jubilado le habla de recibo de haberes", async () => {
+    const t = armar({ ficha: { negociacionId: "N1", nombre: "Mariana", provincia: "Catamarca", situacionDeclarada: "Jubilado Provincial" } });
+    await t.a("2026-12-22T17:00:00Z");
+    expect(t.mensajes[0]).toContain("recibo de haberes");
+  });
+});
+
 describe("préstamo preaprobado", () => {
   const tarde = new Date("2026-12-22T18:00:00Z"); // 15:00 en Argentina
   const hace = (horas: number) => new Date(tarde.getTime() - horas * 3_600_000);

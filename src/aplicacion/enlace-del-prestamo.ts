@@ -6,7 +6,7 @@ import { esHorarioDeEscribir } from "./datos-de-la-solicitud.js";
 // cuotas y, si a las 4 horas sigue sin elegir, se lo recuerda una vez.
 export const RECORDATORIO_DEL_ENLACE_MS = 4 * 60 * 60 * 1000;
 // WhatsApp deja escribir dentro de las 24 horas del último mensaje de la persona; se deja un margen para el envío.
-const VENTANA_PARA_ESCRIBIR_MS = 24 * 60 * 60 * 1000 - 5 * 60 * 1000;
+export const VENTANA_PARA_ESCRIBIR_MS = 24 * 60 * 60 * 1000 - 5 * 60 * 1000;
 
 export type PasoDelEnlace = "enviar" | "recordar";
 

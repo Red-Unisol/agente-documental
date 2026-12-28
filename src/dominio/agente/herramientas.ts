@@ -14,7 +14,7 @@ export const definicionesDeHerramientas = {
     argumentos: z.object({}),
   },
   anotar_domicilio: {
-    descripcion: "Guarda el domicilio que dio el socio para su solicitud, una vez que ya dijo la calle, el número y la localidad (si falta alguno, pedíselo antes). Sólo cuando DATOS PARA LA SOLICITUD lo pide. Te devuelve qué falta todavía.",
+    descripcion: "Guarda el domicilio que dio el socio para su solicitud, una vez que ya dijo la calle, el número y la localidad (si falta alguno, pedíselo antes). Sólo cuando DATOS PARA LA SOLICITUD lo pide. Si la localidad no figura en el sistema, te da las parecidas para que le preguntes. Te devuelve qué falta todavía.",
     argumentos: z.object({
       calle: z.string().min(1).describe("Calle o barrio, como lo escribió"),
       numero: z.string().nullable().describe("Número de la casa; null si dijo que no tiene (s/n)"),

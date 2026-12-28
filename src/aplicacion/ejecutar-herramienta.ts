@@ -9,7 +9,8 @@ import type { Liquidacion } from "../dominio/tipos.js";
 import { cuilCorrespondeADni, cuilDeLiquidacion } from "../dominio/verificacion/identidad.js";
 import type { DatosDelRecibo } from "../puertos/cliente-crm.js";
 import { type RevisionDeArchivo, revisarArchivo } from "./revisar-archivo.js";
-import { cbuEsValido, type DatosParaLaSolicitud, emailValido, textoDeDatos } from "../dominio/solicitud/datos.js";
+import type { BusquedaDeLocalidad } from "../puertos/solicitudes.js";
+import { cbuEsValido, type DatosParaLaSolicitud, type Domicilio, emailValido, textoDeDatos } from "../dominio/solicitud/datos.js";
 import { celularValido, type CorreccionEnCurso, MESES, pedidosPendientes, type PedidoDeRiesgo, textoDeCorreccion, type TipoDeDocumento } from "../dominio/solicitud/correccion.js";
 import { conCorreccion, pasarAVendedor } from "./correccion-de-riesgo.js";
 import { conDatos } from "./datos-de-la-solicitud.js";
@@ -169,7 +170,7 @@ async function aplicarDecision(conversacion: Conversacion, archivo: Archivo, dep
     const etapaMovida = await dependencias.crm.moverEtapa(negociacionId, "DOCU_RECIBIDA", `Recibo verificado y guardado (${archivo.nombre}).${otroCuil}`);
     // El chat todavía no pasa: el agente pide el CBU y el domicilio y pasa cuando los tiene (o se vence la espera).
     const evento = { at, tipo: "accion_crm" as const, detalle: { accion: "cargar_recibo", ...(etapaMovida && { etapa: "DOCU_RECIBIDA" }), archivo: archivo.nombre } };
-    const solicitud = { reciboArchivoId: archivo.id, recibo: datos, desde: at.toISOString(), ...(cbuDeConstancia && { cbu: cbuDeConstancia, constanciaArchivoId: archivo.id }) };
+    const solicitud = { reciboArchivoId: archivo.id, recibo: datos, desde: at.toISOString(), ...(conversacion.ficha.email && { email: conversacion.ficha.email }), ...(cbuDeConstancia && { cbu: cbuDeConstancia, constanciaArchivoId: archivo.id }) };
     return { conversacion: { ...conEvento(conversacion, evento), estado: "juntando_datos", solicitud }, etapaMovida };
   }
   if (verificacion.decision === "derivar") {
@@ -223,13 +224,34 @@ async function revisarConstancia({ conversacion, dependencias }: Contexto, datos
 }
 
 async function anotarDomicilio({ conversacion, dependencias }: Contexto, { calle, numero, localidad }: ArgumentosDe<"anotar_domicilio">): Promise<ResultadoDeHerramienta> {
-  const domicilio = { calle: calle.trim(), localidad: localidad.trim(), ...(numero?.trim() && { numero: numero.trim() }) };
+  const escrito: Domicilio = { calle: calle.trim(), localidad: localidad.trim(), ...(numero?.trim() && { numero: numero.trim() }) };
   const correccion = correccionQuePide(conversacion, "domicilio");
-  if (correccion) return conCorreccion(conversacion, { ...correccion, domicilio }, dependencias, "Domicilio guardado.");
-  if (conversacion.estado !== "juntando_datos" || !conversacion.solicitud) {
-    return { conversacion, resultado: { error: "Ahora no hace falta el domicilio: se pide recién después de aceptar el recibo." } };
+  const solicitud = conversacion.estado === "juntando_datos" ? conversacion.solicitud : undefined;
+  const { domicilioAConfirmar: yaPreguntada, ...datos } = correccion ?? solicitud ?? {};
+  if (!correccion && !solicitud) return { conversacion, resultado: { error: "Ahora no hace falta el domicilio: se pide recién después de aceptar el recibo." } };
+
+  const busqueda = await buscarLocalidad(escrito.localidad, conversacion, dependencias);
+  if (busqueda.resultado === "parecidas" && !yaPreguntada) {
+    const pendiente = correccion ? { correccion: { ...correccion, domicilioAConfirmar: escrito } } : { solicitud: { ...solicitud!, domicilioAConfirmar: escrito } };
+    return { conversacion: { ...conversacion, ...pendiente }, resultado: { localidad: "a_confirmar", opciones: busqueda.opciones, efecto: EFECTO_DE_LOCALIDAD_PARECIDA } };
   }
-  return conDatos(conversacion, { ...conversacion.solicitud, domicilio }, dependencias, "Domicilio guardado.");
+  const domicilio: Domicilio = busqueda.resultado === "encontrada" ? { ...escrito, localidad: busqueda.localidad.nombre.trim(), localidadId: busqueda.localidad.id } : escrito;
+  return correccion
+    ? conCorreccion(conversacion, { ...(datos as CorreccionEnCurso), domicilio }, dependencias, "Domicilio guardado.")
+    : conDatos(conversacion, { ...(datos as DatosParaLaSolicitud), domicilio }, dependencias, "Domicilio guardado.");
+}
+
+const EFECTO_DE_LOCALIDAD_PARECIDA =
+  "Esa localidad no figura con ese nombre. Preguntale en una frase si es alguna de las opciones, con el nombre bien escrito. Cuando conteste, volvé a llamar a anotar_domicilio con la misma calle y número y la localidad que confirmó, tal como figura en las opciones; si dice que no es ninguna, con la que dijo.";
+
+// Si Solicitudes Web no contesta, el domicilio se guarda como lo escribió: la localidad la elige un vendedor.
+async function buscarLocalidad(localidad: string, conversacion: Conversacion, dependencias: Dependencias): Promise<BusquedaDeLocalidad> {
+  try {
+    return (await dependencias.solicitudes?.buscarLocalidad(localidad, conversacion.ficha.provincia)) ?? { resultado: "ninguna" };
+  } catch (error) {
+    console.error(`Localidad de la negociación ${conversacion.ficha.negociacionId}: ${error instanceof Error ? error.message : String(error)}`);
+    return { resultado: "ninguna" };
+  }
 }
 
 async function anotarEmail({ conversacion, dependencias }: Contexto, { email }: ArgumentosDe<"anotar_email">): Promise<ResultadoDeHerramienta> {

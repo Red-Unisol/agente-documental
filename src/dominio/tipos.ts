@@ -12,6 +12,8 @@ export interface Ficha {
   // Tal como está en el CRM: "Jubilado Provincial", "Docente", "Policia", "Pensionado"... Le dice al
   // agente si habla con un activo o con un jubilado, y de qué tipo.
   situacionDeclarada?: string;
+  // El que ya dejó en el formulario o en el chat: va a la solicitud y no se le vuelve a pedir. No viaja al modelo.
+  email?: string | undefined;
 }
 
 // Un dato de la negociación tal como figura en el CRM ("Etapa de la solicitud: DOCUMENTACION",

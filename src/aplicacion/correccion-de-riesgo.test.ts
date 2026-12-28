@@ -39,6 +39,7 @@ async function armar({ modelo = [] as EleccionDelModelo[], lecturas = [] as Lect
       estado: async () => mundo.estado,
       corregir: async (_id, c) => { mundo.correcciones.push(c); const r = corregir.shift()!; if (r instanceof Error) throw r; return r === "no_se_pudo" ? { resultado: r, motivo: "X" } : { resultado: r }; },
       desestimar: async () => { mundo.desestimadas++; return desestimar; },
+      buscarLocalidad: async (texto) => (texto === "Andagala" ? { resultado: "parecidas", opciones: ["ANDALGALA"] } : texto === "Andalgalá" ? { resultado: "encontrada", localidad: { id: "77", nombre: "ANDALGALA" } } : { resultado: "ninguna" }),
     },
   };
   const bitrix = Object.assign(crm, { asignacion: async () => ({ responsableId: responsable, esDelEmbudo: true }), vincularChat: () => undefined, completarTransferencia: async () => { mundo.transferidos++; } });
@@ -52,6 +53,30 @@ async function armar({ modelo = [] as EleccionDelModelo[], lecturas = [] as Lect
 const NADA = { pedidas: [], rechazadas: [], aVendedor: [], recordadas: [] };
 
 afterEach(() => vi.restoreAllMocks());
+
+describe("Riesgo pide el domicilio", () => {
+  it("con una localidad que no figura, pregunta por la parecida y manda la confirmada con su ID", async () => {
+    const domicilio = (localidad: string) => usa("anotar_domicilio", { calle: "Mitre", numero: "1", localidad });
+    const t = await armar({ modelo: [clasifica(["domicilio"]), domicilio("Andagala"), dice, domicilio("Andalgalá"), dice] });
+    await t.bot.seguirDevoluciones();
+    await t.escribe("Mitre 1, Andagala");
+    expect(t.mundo.correcciones).toEqual([]);
+    expect((await t.actual()).correccion?.domicilioAConfirmar?.localidad).toBe("Andagala");
+    await t.escribe("sí");
+    expect(t.mundo.correcciones[0]?.domicilio).toEqual({ calle: "Mitre", numero: "1", localidad: "ANDALGALA", localidadId: "77", provincia: "Catamarca" });
+  });
+});
+
+describe("aviso de Solicitudes Web", () => {
+  it("sigue en el momento sólo la negociación avisada", async () => {
+    const t = await armar({ modelo: [clasifica(["cbu"])] });
+    expect(await t.bot.atenderDecision("otra")).toBe("nada para mandar ahora");
+    expect(t.mundo.enviados).toEqual([]);
+    expect(await t.bot.atenderDecision(ficha.negociacionId)).toBe("pedido de Riesgo enviado al socio");
+    expect(await t.bot.atenderDecision(ficha.negociacionId)).toBe("nada para mandar ahora");
+    expect(t.mundo.enviados).toHaveLength(1);
+  });
+});
 
 describe("Riesgo devuelve la solicitud", () => {
   it("le pide a la persona lo que falta, sin copiar el comentario, y con todo la devuelve a Riesgo", async () => {

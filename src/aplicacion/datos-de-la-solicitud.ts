@@ -18,6 +18,7 @@ export async function completarDatos(conversacion: Conversacion, dependencias: D
   if (!datos || conversacion.estado !== "juntando_datos") return conversacion;
   const recibo = conversacion.archivos.find((a) => a.id === datos.reciboArchivoId);
   const constancia = datos.constanciaArchivoId ? conversacion.archivos.find((a) => a.id === datos.constanciaArchivoId) : undefined;
+  const domicilio = datos.domicilio ?? datos.domicilioAConfirmar;
   if (recibo && !esDePrueba(conversacion)) {
     await dependencias.crm.crearSolicitud(conversacion.ficha.negociacionId, {
       recibo,
@@ -26,7 +27,7 @@ export async function completarDatos(conversacion: Conversacion, dependencias: D
       ...(datos.cbu && { cbu: datos.cbu }),
       ...(datos.email && { email: datos.email }),
       ...(constancia && { constancia }),
-      ...(datos.domicilio && { domicilio: { ...datos.domicilio, provincia: conversacion.ficha.provincia } }),
+      ...(domicilio && { domicilio: { ...domicilio, provincia: conversacion.ficha.provincia } }),
     });
   }
   const evento = { at: dependencias.reloj.ahora(), tipo: "accion_crm" as const, detalle: { accion: "datos_para_la_solicitud", motivo, faltan: datosFaltantes(datos) } };

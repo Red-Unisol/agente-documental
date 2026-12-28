@@ -16,6 +16,7 @@ import { tokensDesdeEvento } from "./tokens.js";
 import { completarDatos, conRecordatorio, datosVencidos, tocaRecordatorio } from "../../aplicacion/datos-de-la-solicitud.js";
 import { clasificarRevision, conAvisoDeRechazo, conCorreccion, conCorreccionPedida, conRecordatorioDeCorreccion, esperaARiesgo, pasarAVendedor, pasoDeCorreccion } from "../../aplicacion/correccion-de-riesgo.js";
 import { conEnlace, conRecordatorioDelEnlace, pasoDelEnlace, puedeEscribirle, ventanaAbierta } from "../../aplicacion/enlace-del-prestamo.js";
+import { conRecordatorioDelRecibo, pasoDelRecibo } from "../../aplicacion/recordatorio-del-recibo.js";
 import { pedidosPendientes } from "../../dominio/solicitud/correccion.js";
 import { textoDeRecordatorio } from "../../dominio/solicitud/datos.js";
 
@@ -118,6 +119,44 @@ export class BotDeBitrix {
     return id <= hasta && Object.keys(rama(parametros, "FILES")).length === 0;
   }
 
+  // Las que esperan el recibo: se lo recuerda a las 4 horas y antes de que WhatsApp deje de aceptar mensajes.
+  // Sólo si la negociación sigue a nombre del agente y todavía hay que pedirlo.
+  async seguirRecibos(): Promise<string[]> {
+    const { dependencias, crm } = this.colaboradores;
+    const ahora = () => dependencias.reloj.ahora();
+    const recordados: string[] = [];
+    const candidatas = (await dependencias.conversaciones.listar()).filter((c) => pasoDelRecibo(c, ahora()));
+    for (const { id } of candidatas) {
+      try {
+        await this.enOrden(id, async () => {
+          const conversacion = await dependencias.conversaciones.obtener(id);
+          const paso = conversacion && pasoDelRecibo(conversacion, ahora());
+          if (!conversacion || !paso) return;
+          const { negociacionId } = conversacion.ficha;
+          const { responsableId, esDelEmbudo } = await crm.asignacion(negociacionId);
+          if (!esDelEmbudo || responsableId !== this.opciones.usuarioAgente) return;
+          if (!(await dependencias.crm.estadoDeNegociacion(negociacionId)).hayQuePedirElRecibo) return;
+          const { reglas } = await dependencias.configuracion.obtener();
+          await this.guardarYMandar(conversacion, conRecordatorioDelRecibo(conversacion, paso, reglas.diaDeGracia, ahora()));
+          recordados.push(conversacion.chatId);
+        });
+      } catch (error) {
+        console.error(`Recordatorio del recibo del chat ${id}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    return recordados;
+  }
+
+  // Solicitudes Web avisó que Riesgo decidió: se sigue esa negociación en el momento, sin esperar la revisión.
+  async atenderDecision(negociacionId: string): Promise<string> {
+    const { enviados } = await this.seguirPreaprobadas(negociacionId);
+    const { pedidas, rechazadas, aVendedor } = await this.seguirDevoluciones(negociacionId);
+    if (enviados.length) return "enlace del préstamo enviado";
+    if (pedidas.length) return "pedido de Riesgo enviado al socio";
+    if (aVendedor.length) return "devolución pasada a un vendedor";
+    return rechazadas.length ? "rechazo avisado" : "nada para mandar ahora";
+  }
+
   // Los chats que esperan el CBU o el domicilio: a las 4 horas (en horario) se le recuerda lo que falta, una vez;
   // a las 24 horas la solicitud se crea con lo que haya. El agente es el vendedor: el chat no pasa a nadie.
   // Lo llama un temporizador desde el arranque. Devuelve qué hizo con cada chat.
@@ -152,12 +191,12 @@ export class BotDeBitrix {
 
   // Las solicitudes que creó el agente y Riesgo preaprobó: manda el enlace para elegir monto y cuotas y, a las 4
   // horas, lo recuerda una vez. Sólo si la negociación sigue a nombre del agente: si la tiene un vendedor, sigue él.
-  async seguirPreaprobadas(): Promise<{ enviados: string[]; recordados: string[] }> {
+  async seguirPreaprobadas(soloDe?: string): Promise<{ enviados: string[]; recordados: string[] }> {
     const { dependencias, prestamos, crm } = this.colaboradores;
     const ahora = () => dependencias.reloj.ahora();
     const hecho = { enviados: [] as string[], recordados: [] as string[] };
     if (!prestamos) return hecho;
-    const candidatas = (await dependencias.conversaciones.listar()).filter((c) => pasoDelEnlace(c, ahora()));
+    const candidatas = (await dependencias.conversaciones.listar()).filter((c) => (!soloDe || c.ficha.negociacionId === soloDe) && pasoDelEnlace(c, ahora()));
     for (const { id } of candidatas) {
       try {
         await this.enOrden(id, async () => {
@@ -184,13 +223,13 @@ export class BotDeBitrix {
   // Lo que decidió Riesgo y no es una preaprobación. Revisar: si lo puede mandar la persona, se lo pide; si no, o si es
   // la segunda devolución, pasa a un vendedor con el comentario. Rechazada: le avisa, sin el motivo. También sigue los
   // pedidos en curso: recordatorio a las 4 horas, vendedor a las 24. Sólo si la negociación sigue a nombre del agente.
-  async seguirDevoluciones(): Promise<{ pedidas: string[]; rechazadas: string[]; aVendedor: string[]; recordadas: string[] }> {
+  async seguirDevoluciones(soloDe?: string): Promise<{ pedidas: string[]; rechazadas: string[]; aVendedor: string[]; recordadas: string[] }> {
     const { dependencias, crm } = this.colaboradores;
     const { solicitudes, conversaciones } = dependencias;
     const ahora = () => dependencias.reloj.ahora();
     const hecho = { pedidas: [] as string[], rechazadas: [] as string[], aVendedor: [] as string[], recordadas: [] as string[] };
     if (!solicitudes) return hecho;
-    const candidatas = (await conversaciones.listar()).filter((c) => esperaARiesgo(c, ahora()) || pasoDeCorreccion(c, ahora()));
+    const candidatas = (await conversaciones.listar()).filter((c) => (!soloDe || c.ficha.negociacionId === soloDe) && (esperaARiesgo(c, ahora()) || pasoDeCorreccion(c, ahora())));
     for (const { id } of candidatas) {
       try {
         await this.enOrden(id, async () => {

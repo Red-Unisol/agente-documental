@@ -14,6 +14,8 @@ export interface Domicilio {
   calle: string;
   numero?: string;
   localidad: string;
+  // El ID en Vimarx, si se encontró: el préstamo se guarda con el ID, no con el nombre.
+  localidadId?: string;
 }
 
 export interface DatosParaLaSolicitud {
@@ -23,6 +25,8 @@ export interface DatosParaLaSolicitud {
   // Sólo si el CBU salió de una constancia: va adjunta a la solicitud.
   constanciaArchivoId?: string;
   domicilio?: Domicilio;
+  // El que dio con una localidad que no figura: se le preguntó por las parecidas, una sola vez. Si no contesta, va así.
+  domicilioAConfirmar?: Domicilio;
   email?: string;
   // Desde cuándo se esperan los datos (ISO), para el recordatorio y el tope de espera.
   desde: string;
@@ -41,6 +45,9 @@ export function emailValido(texto: string): string | undefined {
   const email = texto.trim().toLowerCase();
   return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(email) ? email : undefined;
 }
+
+// También lo usa la corrección de Riesgo.
+export const A_CONFIRMAR = "ya lo dio; falta que confirme la localidad entre las parecidas que le preguntaste. Con lo que conteste, llamá a anotar_domicilio";
 
 const PEDIDO: Record<DatoFaltante, string> = {
   cbu: "la constancia de CBU (o, si no la tiene a mano, que escriba los 22 números del CBU)",
@@ -108,7 +115,7 @@ export function textoDeDatos(datos: DatosParaLaSolicitud): string {
   const faltan = datosFaltantes(datos);
   return [
     `CBU: ${datos.cbu ? (datos.constanciaArchivoId ? "ya está (de la constancia)" : "ya está (lo escribió)") : "FALTA"}`,
-    `Domicilio: ${datos.domicilio ? "ya está" : "FALTA (calle, número y localidad)"}`,
+    `Domicilio: ${datos.domicilio ? "ya está" : datos.domicilioAConfirmar ? A_CONFIRMAR : "FALTA (calle, número y localidad)"}`,
     `Email: ${datos.email ? "ya está" : "FALTA"}`,
     faltan[0] ? `Pedí ahora: ${PEDIDO[faltan[0]]}. Una cosa por vez.` : "Ya están todos los datos.",
   ].join("\n");
