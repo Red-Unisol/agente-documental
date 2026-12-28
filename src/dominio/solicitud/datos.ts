@@ -123,7 +123,7 @@ export function textoDeDatos(datos: DatosParaLaSolicitud): string {
 
 // El mensaje que se le manda a las 4 horas si todavía falta algo.
 export function textoDeRecordatorio(nombre: string, datos: DatosParaLaSolicitud): string {
-  const faltan = datosFaltantes(datos).map((dato) => EN_EL_RECORDATORIO[dato]);
+  const faltan = datosFaltantes(datos).map((dato) => (dato === "domicilio" && datos.domicilioAConfirmar ? "que nos confirmes la localidad de tu domicilio" : EN_EL_RECORDATORIO[dato]));
   const lista = faltan.length > 1 ? `${faltan.slice(0, -1).join(", ")} y ${faltan.at(-1)}` : (faltan[0] ?? "");
   return `Hola ${nombre.split(" ")[0] || ""}, tenés una solicitud en curso con Red Unisol. Para poder avanzar necesitamos ${lista}. Podés mandarlo por este chat.`.replace("Hola ,", "Hola,");
 }

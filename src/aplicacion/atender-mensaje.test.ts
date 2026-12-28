@@ -6,6 +6,7 @@ import { usoVacio } from "../dominio/costos/uso.js";
 import type { EstadoDeNegociacion, LecturaDeDocumento, Liquidacion } from "../dominio/tipos.js";
 import type { EleccionDelModelo, ModeloConversacional, PeticionAlModelo, RespuestaDelModelo } from "../puertos/modelo-conversacional.js";
 import type { BusquedaDeLocalidad } from "../puertos/solicitudes.js";
+import { textoDeRecordatorio } from "../dominio/solicitud/datos.js";
 import { atenderMensaje } from "./atender-mensaje.js";
 import { completarDatos, datosVencidos, ESPERA_DE_DATOS_MS } from "./datos-de-la-solicitud.js";
 import { configuracionInicial } from "./configuracion-inicial.js";
@@ -374,6 +375,21 @@ describe("datos para la solicitud, después del recibo", () => {
     const { conversacion } = await atenderMensaje({ conversacionId: "c1", texto: "Belgrano 450, Andagala" }, dependencias);
     await completarDatos(conversacion, dependencias, "vencido");
     expect(crm.acciones.at(-1)).toMatchObject({ tipo: "solicitud_creada", domicilio: true });
+  });
+
+  it("si cambia el domicilio que ya dio por uno con una localidad que no figura, no queda el anterior", async () => {
+    const { crm, dependencias } = await armar([...conRecibo(), anota("ANDALGALA"), { tipo: "texto", texto: "Gracias." }, { tipo: "llamadas", llamadas: [{ id: "d", nombre: "anotar_domicilio", argumentos: { calle: "Mitre", numero: "9", localidad: "Belem" } }] }, { tipo: "texto", texto: "¿Es Andalgalá?" }]);
+    conLocalidades(dependencias, parecidas);
+    await atenderMensaje({ conversacionId: "c1", texto: "", archivos: [archivo] }, dependencias);
+    await atenderMensaje({ conversacionId: "c1", texto: "Belgrano 450, Andalgalá" }, dependencias);
+    const { conversacion } = await atenderMensaje({ conversacionId: "c1", texto: "no, me mudé a Mitre 9, Belem" }, dependencias);
+    expect(conversacion.solicitud?.domicilio).toBeUndefined();
+    expect(textoDeRecordatorio("Ana", conversacion.solicitud!)).toContain("que nos confirmes la localidad de tu domicilio");
+    expect(textoDeRecordatorio("Ana", conversacion.solicitud!)).not.toContain("calle, número");
+    const creadas: unknown[] = [];
+    crm.crearSolicitud = async (_id, pedido) => void creadas.push(pedido);
+    await completarDatos(conversacion, dependencias, "vencido");
+    expect(creadas).toMatchObject([{ domicilio: { calle: "Mitre", localidad: "Belem" } }]);
   });
 
   it("si Solicitudes Web no contesta, guarda el domicilio como lo escribió", async () => {

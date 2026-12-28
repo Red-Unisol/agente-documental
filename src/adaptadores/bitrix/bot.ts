@@ -376,7 +376,9 @@ export class BotDeBitrix {
     const loQueVio = dePrueba ? await this.estadoParaLaNota(previa.ficha.negociacionId) : undefined;
     const adjuntos = await this.archivosDelMensaje(rama(parametros, "FILES"), credencial);
     const texto = hoja(parametros, "MESSAGE") || adjuntos.marca || "";
-    const resultado = await atenderMensaje({ conversacionId: chatId, texto, ...(adjuntos.archivos.length > 0 && { archivos: adjuntos.archivos }) }, this.colaboradores.dependencias);
+    // Sólo lo trae el mensaje que ya estaba cuando el agente tomó el chat.
+    const enviado = hoja(parametros, "ENVIADO");
+    const resultado = await atenderMensaje({ conversacionId: chatId, texto, ...(enviado && { enviado: new Date(enviado) }), ...(adjuntos.archivos.length > 0 && { archivos: adjuntos.archivos }) }, this.colaboradores.dependencias);
     try {
       if (resultado.tipo === "respondio") await this.responder(dialogo, resultado.texto);
       if (dePrueba) await this.anotarLaPrueba(dialogo, previa, resultado.conversacion, loQueVio);
@@ -508,6 +510,7 @@ export class BotDeBitrix {
         CHAT_ENTITY_DATA_1: dialogo.entity_data_1 ?? "",
         MESSAGE: pendiente.texto,
         MESSAGE_ID: pendiente.id,
+        ENVIADO: pendiente.enviado,
       };
       this.contestadoAlTomar.set(chatId, Number(pendiente.id));
       return `contesta lo que escribió antes: ${await this.atenderMensajeDelChat(parametros, { IS_CONNECTOR: "Y" })}`;
@@ -519,7 +522,7 @@ export class BotDeBitrix {
 
   // El último mensaje del chat que no es de Bitrix, si lo mandó la persona (entra por un conector) dentro de la
   // ventana de WhatsApp. Si lo último es del bot o de alguien de Red Unisol, no hay nada que contestar.
-  private async mensajePendiente(chatId: string): Promise<{ id: string; texto: string; conArchivo: boolean } | undefined> {
+  private async mensajePendiente(chatId: string): Promise<{ id: string; texto: string; conArchivo: boolean; enviado: string } | undefined> {
     const historial = await this.colaboradores.cliente.llamar<{
       message?: Record<string, { id: string | number; senderid: string | number; date: string; text?: string; params?: { FILE_ID?: unknown[]; fileId?: unknown[] } }>;
       users?: Record<string, { connector?: boolean; bot?: boolean }>;
@@ -534,7 +537,7 @@ export class BotDeBitrix {
     if (!(edad <= VENTANA_PARA_CONTESTAR_MS)) return undefined;
     const conArchivo = Boolean((ultimo.params?.FILE_ID ?? ultimo.params?.fileId)?.length);
     const texto = ultimo.text?.trim() || (conArchivo ? "(mandó un archivo antes de que el agente entrara al chat; si hace falta, pedilo de nuevo)" : "");
-    return texto ? { id: String(ultimo.id), texto, conArchivo } : undefined;
+    return texto ? { id: String(ultimo.id), texto, conArchivo, enviado: ultimo.date } : undefined;
   }
 
   // La negociación del chat: la que le ató Bitrix. En modo asignación, si el chat no trae ninguna, aquella con la que el

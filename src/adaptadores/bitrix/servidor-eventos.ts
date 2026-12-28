@@ -37,10 +37,14 @@ export function crearServidorDeEventos(bot: BotDeBitrix, opciones: OpcionesDelSe
   });
 }
 
+// Un aviso son dos datos cortos. La ruta es pública: el tope se controla antes de juntar el cuerpo y de mirar la firma.
+const MAXIMO_DE_UN_AVISO = 4096;
+
 // Contesta antes de escribirle a la persona: Solicitudes Web no espera el resultado.
 async function atenderAviso(bot: BotDeBitrix, peticion: IncomingMessage, respuesta: ServerResponse, clave: string | undefined, registrar: (linea: string) => void): Promise<void> {
-  const cuerpo = await leerCuerpo(peticion);
-  if (!clave || peticion.method !== "POST") return void respuesta.writeHead(404).end();
+  if (!clave || peticion.method !== "POST") return void respuesta.writeHead(404, { connection: "close" }).end();
+  const cuerpo = await leerCuerpoCorto(peticion, MAXIMO_DE_UN_AVISO);
+  if (cuerpo === undefined) return void respuesta.writeHead(413, { connection: "close" }).end(() => peticion.destroy());
   const firma = peticion.headers["x-aviso-firma"];
   const negociacionId = negociacionDelAviso(cuerpo, typeof firma === "string" ? firma : undefined, clave, new Date());
   if (!negociacionId) return void respuesta.writeHead(401).end();
@@ -50,6 +54,21 @@ async function atenderAviso(bot: BotDeBitrix, peticion: IncomingMessage, respues
   } catch (error) {
     registrar(`error al atender el aviso de la negociación ${negociacionId}: ${error instanceof Error ? error.message : String(error)}`);
   }
+}
+
+// undefined si pasa el máximo: deja de leer ahí.
+function leerCuerpoCorto(peticion: IncomingMessage, maximo: number): Promise<string | undefined> {
+  return new Promise((resolver) => {
+    const trozos: Buffer[] = [];
+    let bytes = 0;
+    peticion.on("data", (trozo: Buffer) => {
+      bytes += trozo.length;
+      if (bytes <= maximo) return void trozos.push(trozo);
+      peticion.pause();
+      resolver(undefined);
+    });
+    peticion.on("end", () => resolver(Buffer.concat(trozos).toString()));
+  });
 }
 
 function leerCuerpo(peticion: IncomingMessage): Promise<string> {
