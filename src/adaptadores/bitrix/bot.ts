@@ -677,7 +677,7 @@ export class BotDeBitrix {
     if (!tipoMime) return { marca: `(mandó un archivo que no es foto ni PDF: ${extension || "tipo desconocido"})` };
     const id = hoja(adjunto, "id");
     try {
-      const bytes = await this.colaboradores.cliente.descargarArchivo(id, credencial);
+      const bytes = await this.colaboradores.cliente.descargarArchivo(this.opciones.botId, id, credencial);
       return { archivo: { id, nombre, tipoMime, bytes }, marca: "(archivo)" };
     } catch (error) {
       console.log(`  no se pudo bajar el archivo ${id}: ${error instanceof Error ? error.message : String(error)}`);
