@@ -107,14 +107,15 @@ export class BotDeBitrix {
     }
   }
 
-  // Un mensaje de la persona con id menor o igual al que se contestó al tomar el chat ya está respondido.
+  // Un mensaje de la persona con id menor o igual al que se contestó al tomar el chat ya está respondido. Si trae un
+  // archivo se atiende igual: en el historial no se puede abrir, y descartarlo sería perder el recibo.
   private yaContestado(parametros: Anidado, usuario: Anidado): boolean {
     const chatId = hoja(parametros, "CHAT_ID");
     const hasta = this.contestadoAlTomar.get(chatId);
     const id = Number(hoja(parametros, "MESSAGE_ID"));
     if (hasta === undefined || hoja(usuario, "IS_CONNECTOR") !== "Y" || !id) return false;
     if (id > hasta) this.contestadoAlTomar.delete(chatId);
-    return id <= hasta;
+    return id <= hasta && Object.keys(rama(parametros, "FILES")).length === 0;
   }
 
   // Los chats que esperan el CBU o el domicilio: a las 4 horas (en horario) se le recuerda lo que falta, una vez;
@@ -444,7 +445,7 @@ export class BotDeBitrix {
     if (otra && Number(otra) > Number(negociacionId)) return `${chatId} sigue con la negociación ${otra}`;
     await this.chatsTomados.guardar(chatId, negociacionId);
     const hecho = await this.colaboradores.sesiones.tomarChat(chatId, agente);
-    return `${chatId} ${hecho}, ${await this.contestarSiEspera(chatId, negociacionId)}`;
+    return `${chatId} ${hecho}, ${await this.contestarSiEspera(chatId, negociacionId, hecho === "ya estaba")}`;
   }
 
   // Recién tomado el chat: si la persona ya escribió y nadie le contestó, el agente le contesta como si acabara de
@@ -452,12 +453,14 @@ export class BotDeBitrix {
   // antes de que el chat pasara al agente, y ese mensaje no le llegó al bot. Si no escribió, espera como siempre.
   // También si el bot ya estaba adentro pero sin conversación: entró y se cortó antes de contestar.
   // Nunca falla hacia afuera: el chat ya quedó tomado.
-  private async contestarSiEspera(chatId: string, negociacionId: string): Promise<string> {
+  private async contestarSiEspera(chatId: string, negociacionId: string, yaEstaba: boolean): Promise<string> {
     try {
       const guardada = await this.colaboradores.dependencias.conversaciones.obtener(chatId);
       if (guardada && sigueVigente(guardada, negociacionId)) return "ya tenía conversación";
       const pendiente = await this.mensajePendiente(chatId);
       if (!pendiente) return "espera que la persona escriba";
+      // Con el bot adentro, el archivo llega con el evento de ese mensaje: ahí se lee.
+      if (yaEstaba && pendiente.conArchivo) return "espera el evento del archivo";
       const dialogo = await this.colaboradores.cliente.llamar<{ dialog_id?: string; entity_id?: string; entity_data_1?: string }>("imopenlines.dialog.get", { CHAT_ID: Number(chatId) });
       const parametros = {
         CHAT_ID: chatId,
@@ -477,7 +480,7 @@ export class BotDeBitrix {
 
   // El último mensaje del chat que no es de Bitrix, si lo mandó la persona (entra por un conector) dentro de la
   // ventana de WhatsApp. Si lo último es del bot o de alguien de Red Unisol, no hay nada que contestar.
-  private async mensajePendiente(chatId: string): Promise<{ id: string; texto: string } | undefined> {
+  private async mensajePendiente(chatId: string): Promise<{ id: string; texto: string; conArchivo: boolean } | undefined> {
     const historial = await this.colaboradores.cliente.llamar<{
       message?: Record<string, { id: string | number; senderid: string | number; date: string; text?: string; params?: { FILE_ID?: unknown[]; fileId?: unknown[] } }>;
       users?: Record<string, { connector?: boolean; bot?: boolean }>;
@@ -492,7 +495,7 @@ export class BotDeBitrix {
     if (!(edad <= VENTANA_PARA_CONTESTAR_MS)) return undefined;
     const conArchivo = Boolean((ultimo.params?.FILE_ID ?? ultimo.params?.fileId)?.length);
     const texto = ultimo.text?.trim() || (conArchivo ? "(mandó un archivo antes de que el agente entrara al chat; si hace falta, pedilo de nuevo)" : "");
-    return texto ? { id: String(ultimo.id), texto } : undefined;
+    return texto ? { id: String(ultimo.id), texto, conArchivo } : undefined;
   }
 
   // La negociación del chat: la que le ató Bitrix. En modo asignación, si el chat no trae ninguna, aquella con la que el
