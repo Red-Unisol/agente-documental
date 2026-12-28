@@ -132,6 +132,12 @@ describe("al tomar el chat", () => {
     }
   });
 
+  it("si el bot ya estaba y lo pendiente es un archivo, espera su evento en vez de pedirlo de nuevo", async () => {
+    const { instancia, atender } = alTomar({ hecho: "ya estaba", mensajes: [{ ...persona(10, 1, ""), params: { FILE_ID: [77] } }] });
+    expect(await instancia.atenderCambioDeNegociacion("903")).toContain("espera el evento del archivo");
+    expect(atender).not.toHaveBeenCalled();
+  });
+
   it("si el bot ya estaba pero nunca llegó a contestar, contesta", async () => {
     const { instancia, atender } = alTomar({ hecho: "ya estaba" });
     expect(await instancia.atenderCambioDeNegociacion("903")).toContain("55 ya estaba, contesta lo que escribió antes");
@@ -194,10 +200,10 @@ describe("al tomar el chat, con la persona escribiendo en ese momento", () => {
       sesiones: { chatsDeNegociacion: async () => ["55"], tomarChat: async () => "tomado" as const, soltarChat: async () => undefined },
     };
     const instancia = new BotDeBitrix({ botId: 1, negociacionDePrueba: undefined, modo: "asignacion", usuarioAgente: 127363 }, colaboradores as never);
-    const escribe = (id: string, texto: string) => instancia.atenderEvento({
+    const escribe = (id: string, texto: string, archivos?: Record<string, { id: string; name: string }>) => instancia.atenderEvento({
       event: "ONIMBOTMESSAGEADD",
       data: {
-        PARAMS: { CHAT_ID: "55", DIALOG_ID: "chat55", MESSAGE_ID: id, MESSAGE: texto, CHAT_ENTITY_ID: "whatsappbyedna|1|5493510000009@2423|123391", CHAT_ENTITY_DATA_1: "Y|DEAL|903|N|N|7001" },
+        PARAMS: { CHAT_ID: "55", DIALOG_ID: "chat55", MESSAGE_ID: id, MESSAGE: texto, ...(archivos && { FILES: archivos }), CHAT_ENTITY_ID: "whatsappbyedna|1|5493510000009@2423|123391", CHAT_ENTITY_DATA_1: "Y|DEAL|903|N|N|7001" },
         USER: { IS_CONNECTOR: "Y", IS_BOT: "N" },
       },
     });
@@ -223,6 +229,14 @@ describe("al tomar el chat, con la persona escribiendo en ese momento", () => {
     expect(await evento).toContain("respondió");
     expect(await tomar).toContain("ya tenía conversación");
     expect(enviados).toEqual(["Hola, respuesta a hola?"]);
+  });
+
+  it("un mensaje con archivo no se descarta aunque se haya contestado el siguiente al entrar", async () => {
+    const { instancia, escribe, enviados } = entrando();
+    await instancia.atenderCambioDeNegociacion("903");
+    expect(await escribe("11", "el recibo", { "77": { id: "77", name: "recibo.pdf" } })).toContain("respondió");
+    expect(await escribe("12", "hola?")).toBe("mensaje ya contestado al tomar el chat");
+    expect(enviados).toEqual(["Hola, respuesta a hola?", "Hola, respuesta a el recibo"]);
   });
 
   it("un mensaje posterior se atiende como siempre", async () => {
