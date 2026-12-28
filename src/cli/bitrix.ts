@@ -20,6 +20,7 @@ import { SesionesDeBitrix } from "../adaptadores/bitrix/sesiones-bitrix.js";
 import { crearServidorDeEventos } from "../adaptadores/bitrix/servidor-eventos.js";
 import { TokensEnArchivo } from "../adaptadores/bitrix/tokens.js";
 import { DevolucionANexo } from "../adaptadores/nexo/devolucion-nexo.js";
+import { claveDeAvisos } from "../adaptadores/solicitudes/avisos.js";
 import { SolicitudesWeb } from "../adaptadores/solicitudes/solicitudes-web.js";
 import { ChatsTomadosEnArchivos } from "../adaptadores/archivos/chats-tomados.js";
 import { ConversacionesEnArchivos } from "../adaptadores/archivos/conversaciones-en-archivos.js";
@@ -170,6 +171,11 @@ const comandos: Record<string, () => Promise<void>> = {
         ({ recordados, vencidos }) => (recordados.length || vencidos.length) && console.info(`Datos pendientes: ${recordados.length} recordatorio(s), ${vencidos.length} solicitud(es) creadas con lo que había.`),
         (error) => console.error(`Datos pendientes: ${error instanceof Error ? error.message : String(error)}`),
       );
+      // Las que todavía no mandaron el recibo.
+      bot.seguirRecibos().then(
+        (recordados) => recordados.length && console.info(`Recibos pendientes: ${recordados.length} recordatorio(s).`),
+        (error) => console.error(`Recibos pendientes: ${error instanceof Error ? error.message : String(error)}`),
+      );
       // Y las que Riesgo preaprobó: el enlace para elegir monto y cuotas, y su recordatorio.
       bot.seguirPreaprobadas().then(
         ({ enviados, recordados }) => (enviados.length || recordados.length) && console.info(`Préstamos preaprobados: ${enviados.length} enlace(s), ${recordados.length} recordatorio(s).`),
@@ -182,7 +188,7 @@ const comandos: Record<string, () => Promise<void>> = {
         (error) => console.error(`Devoluciones de Riesgo: ${error instanceof Error ? error.message : String(error)}`),
       );
     }, 10 * 60 * 1000);
-    crearServidorDeEventos(bot, { volcarEventosEn: entornoBitrix.AGENTE_VOLCAR_EVENTOS }).listen(entornoBitrix.BITRIX24_PUERTO_EVENTOS, () => console.log(`Agente escuchando eventos de Bitrix en :${entornoBitrix.BITRIX24_PUERTO_EVENTOS}${RUTA_DE_EVENTOS}`));
+    crearServidorDeEventos(bot, { volcarEventosEn: entornoBitrix.AGENTE_VOLCAR_EVENTOS, claveDeAvisos: solicitudes && entornoBitrix.SOLICITUDES_WEB_TOKEN && claveDeAvisos(entornoBitrix.SOLICITUDES_WEB_TOKEN) }).listen(entornoBitrix.BITRIX24_PUERTO_EVENTOS, () => console.log(`Agente escuchando eventos de Bitrix en :${entornoBitrix.BITRIX24_PUERTO_EVENTOS}${RUTA_DE_EVENTOS}`));
   },
 };
 

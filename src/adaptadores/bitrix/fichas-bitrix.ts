@@ -1,9 +1,10 @@
 import type { Ficha, Sector } from "../../dominio/tipos.js";
+import { emailValido } from "../../dominio/solicitud/datos.js";
 import { dniDeCuil, soloDigitos } from "../../dominio/verificacion/identidad.js";
 import type { ClienteBitrix } from "./cliente-rest.js";
 import type { MapeoDeBitrix } from "./mapeo.js";
 
-export type Negociacion = Record<string, unknown> & { ID: string; CONTACT_ID?: string | null };
+export type Negociacion = Record<string, unknown> & { ID: string; CONTACT_ID?: string | null; LEAD_ID?: string | null };
 export type Enumeraciones = Record<string, Map<string, string>>; // campo → (id del valor → etiqueta)
 
 // Valores de "Sit Laboral" que son sector público (empleo estatal, docencia, fuerzas, salud, pasivos).
@@ -21,13 +22,20 @@ export class FichasDesdeBitrix {
 
   async deNegociacion(negociacionId: string): Promise<Ficha> {
     const negociacion = await this.cliente.llamar<Negociacion>("crm.deal.get", { id: negociacionId });
-    return fichaDeNegociacion(negociacion, await this.nombreDelContacto(negociacion), await this.etiquetas(), this.mapeo.campos);
+    const contacto = Number(negociacion.CONTACT_ID) ? await this.cliente.llamar<ConEmail & { NAME?: string }>("crm.contact.get", { id: negociacion.CONTACT_ID }) : undefined;
+    const nombre = texto(contacto ? contacto.NAME : negociacion.TITLE) || "socio";
+    const email = primerEmail(contacto) ?? (await this.emailDelProspecto(negociacion));
+    return { ...fichaDeNegociacion(negociacion, nombre, await this.etiquetas(), this.mapeo.campos), ...(email && { email }) };
   }
 
-  private async nombreDelContacto(negociacion: Negociacion): Promise<string> {
-    if (!negociacion.CONTACT_ID) return texto(negociacion.TITLE) || "socio";
-    const contacto = await this.cliente.llamar<{ NAME?: string }>("crm.contact.get", { id: negociacion.CONTACT_ID });
-    return texto(contacto.NAME) || "socio";
+  // El del formulario queda en el prospecto y no siempre pasa al contacto. Si no se puede leer, se le pide.
+  private async emailDelProspecto(negociacion: Negociacion): Promise<string | undefined> {
+    if (!Number(negociacion.LEAD_ID)) return undefined;
+    try {
+      return primerEmail(await this.cliente.llamar<ConEmail>("crm.lead.get", { id: negociacion.LEAD_ID }));
+    } catch {
+      return undefined;
+    }
   }
 
   // Los campos de lista guardan el id del valor; la etiqueta viene con la definición del campo.
@@ -41,6 +49,13 @@ export class FichasDesdeBitrix {
     );
     return this.enumeraciones;
   }
+}
+
+type ConEmail = { EMAIL?: { VALUE?: string }[] };
+
+function primerEmail(origen: ConEmail | undefined): string | undefined {
+  if (!Array.isArray(origen?.EMAIL)) return undefined;
+  return origen.EMAIL.map((e) => emailValido(texto(e.VALUE))).find((e) => e !== undefined);
 }
 
 // En el embudo real de ventas la ficha llega incompleta: el DNI casi nunca está y el CUIL casi

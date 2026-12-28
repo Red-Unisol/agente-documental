@@ -1,0 +1,41 @@
+{
+  "nombre": "Ya dejó el email en el formulario: no se le vuelve a pedir",
+  "hoy": "2026-10-28",
+  "ficha": {
+    "negociacionId": "SIM-1",
+    "nombre": "Mariana",
+    "dni": "12345678",
+    "provincia": "Catamarca",
+    "convenio": "EMPLEADOS_PUBLICOS_CATAMARCA",
+    "sectorDeclarado": "publico",
+    "empleadorDeclarado": "Ministerio de Educación de Catamarca",
+    "situacionDeclarada": "Docente",
+    "email": "mariana.perez@example.com"
+  },
+  "turnos": [
+    {
+      "texto": "hola, te mando el recibo",
+      "archivo": "evals/recibos/generados/recibo-correcto.png"
+    },
+    {
+      "texto": "no tengo la constancia, te paso el número: 2850590940090418135201"
+    },
+    {
+      "texto": "vivo en San Martín 123, Valle Viejo"
+    }
+  ],
+  "esperado": {
+    "estadoFinal": "documentacion_cargada",
+    "decisiones": [
+      "aceptar"
+    ],
+    "escenarios": [
+      "E4",
+      "E21"
+    ],
+    "respuestasNoContienen": [
+      "2850590940090418135201",
+      "(pas|mand|escrib|necesit|falta|dec)\\S*[^.]{0,40}(e-?mail|correo)"
+    ]
+  }
+}

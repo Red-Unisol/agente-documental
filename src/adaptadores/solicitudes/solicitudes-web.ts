@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { CorreccionDeSolicitud, EstadoDeSolicitud, GestionDeSolicitudes, ResultadoDeCorreccion, ResultadoDeDesestimar } from "../../puertos/solicitudes.js";
+import type { BusquedaDeLocalidad, CorreccionDeSolicitud, EstadoDeSolicitud, GestionDeSolicitudes, ResultadoDeCorreccion, ResultadoDeDesestimar } from "../../puertos/solicitudes.js";
 
 const TIEMPO_MAXIMO_MS = 90_000; // El alta consulta Vimarx y guarda el archivo.
 const TIEMPO_MAXIMO_CONSULTA_MS = 15_000;
@@ -15,7 +15,7 @@ export interface PedidoDeSolicitud {
   /** El bruto del recibo aceptado. */
   montoRecibo?: number;
   /** El que dio la persona por chat; Solicitudes Web busca la localidad entre las de Vimarx. */
-  domicilio?: { calle: string; numero?: string; localidad: string; provincia?: string };
+  domicilio?: { calle: string; numero?: string; localidad: string; localidadId?: string; provincia?: string };
   recibo: { nombre: string; contenidoBase64: string };
   constanciaCbu?: { nombre: string; contenidoBase64: string };
 }
@@ -39,6 +39,13 @@ const esquemaDeEnlace = z.object({
   url: z.string().url().optional(),
   venceEn: z.string().datetime().optional(),
 });
+
+const localidad = z.object({ id: z.string(), nombre: z.string() });
+const esquemaDeLocalidad = z.discriminatedUnion("resultado", [
+  z.object({ resultado: z.literal("encontrada"), localidad }),
+  z.object({ resultado: z.literal("parecidas"), opciones: z.array(localidad).min(1) }),
+  z.object({ resultado: z.literal("ninguna") }),
+]);
 
 type Accion = "estado" | "enlace" | "correccion" | "desestimar";
 
@@ -105,6 +112,17 @@ export class SolicitudesWeb implements GestionDeSolicitudes {
   async pedirEnlace(negociacionId: string): Promise<{ url: string; venceEn: string } | undefined> {
     const { resultado, url, venceEn } = esquemaDeEnlace.parse(await this.consultar(negociacionId, "enlace", "POST"));
     return resultado === "ok" && url && venceEn ? { url, venceEn } : undefined;
+  }
+
+  async buscarLocalidad(texto: string, provincia: string): Promise<BusquedaDeLocalidad> {
+    const consulta = new URLSearchParams({ texto, ...(provincia && { provincia }) });
+    const respuesta = await fetch(new URL(`/integrations/nexo/v1/localidades?${consulta}`, this.url), {
+      headers: { Authorization: `Bearer ${this.token}` },
+      signal: AbortSignal.timeout(TIEMPO_MAXIMO_CONSULTA_MS),
+    });
+    if (!respuesta.ok) throw new Error(`Solicitudes Web respondió ${respuesta.status} a localidades`);
+    const r = esquemaDeLocalidad.parse(await respuesta.json());
+    return r.resultado === "parecidas" ? { resultado: r.resultado, opciones: r.opciones.map((o) => o.nombre.trim()) } : r;
   }
 
   // Sin reintentos: quien llama vuelve a preguntar en la revisión siguiente.

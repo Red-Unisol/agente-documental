@@ -1,4 +1,4 @@
-import type { Domicilio } from "./datos.js";
+import { A_CONFIRMAR, type Domicilio } from "./datos.js";
 
 // Riesgo devolvió la solicitud (Revisar) y pidió algo que la persona puede mandar por el chat: el agente se lo
 // pide, lo junta y, con todo, la solicitud vuelve a Riesgo.
@@ -25,6 +25,8 @@ export interface CorreccionEnCurso {
   celular?: string;
   email?: string;
   domicilio?: Domicilio;
+  // Como en DatosParaLaSolicitud: ya se le preguntó por las localidades parecidas.
+  domicilioAConfirmar?: Domicilio;
   // Fechas en ISO.
   desde: string;
   recordatorio?: string;
@@ -96,6 +98,7 @@ export function textoDeCorreccion(c: CorreccionEnCurso): string {
   return [
     "El equipo de análisis pidió algo más para esta solicitud y ya se le avisó por este chat.",
     `Pedí ahora: ${nombreDelPedido(siguiente, c.mes)}. Una cosa por vez.`,
+    ...(siguiente === "domicilio" && c.domicilioAConfirmar ? [`Domicilio: ${A_CONFIRMAR}.`] : []),
     ...(resto.length ? [`Después falta: ${resto.map((p) => nombreDelPedido(p, c.mes)).join("; ")}.`] : []),
   ].join("\n");
 }

@@ -60,7 +60,7 @@ function textoDeDatos(datos: DatoDeNegociacion[]): string {
   return datos.map((dato) => `${dato.etiqueta}: ${dato.valor}`).join("\n");
 }
 
-function esJubilado(ficha: Ficha): boolean {
+export function esJubilado(ficha: Ficha): boolean {
   return /jubilad|pensionad|haberes pasivos|caja de jubilaciones|anses/i.test(`${ficha.situacionDeclarada ?? ""} ${ficha.empleadorDeclarado ?? ""}`);
 }
 

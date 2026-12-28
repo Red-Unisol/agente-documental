@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CrmSimulado } from "../adaptadores/memoria/crm-simulado.js";
 import { ConfiguracionEnMemoria, ConversacionesEnMemoria, RelojFijo } from "../adaptadores/memoria/repositorios.js";
 import { nuevaConversacion } from "../dominio/conversacion/conversacion.js";
 import { usoVacio } from "../dominio/costos/uso.js";
 import type { EstadoDeNegociacion, LecturaDeDocumento, Liquidacion } from "../dominio/tipos.js";
 import type { EleccionDelModelo, ModeloConversacional, PeticionAlModelo, RespuestaDelModelo } from "../puertos/modelo-conversacional.js";
+import type { BusquedaDeLocalidad } from "../puertos/solicitudes.js";
 import { atenderMensaje } from "./atender-mensaje.js";
 import { completarDatos, datosVencidos, ESPERA_DE_DATOS_MS } from "./datos-de-la-solicitud.js";
 import { configuracionInicial } from "./configuracion-inicial.js";
@@ -330,6 +331,59 @@ describe("datos para la solicitud, después del recibo", () => {
       { tipo: "solicitud_creada", negociacionId: "N-1", recibo: "recibo.png", cbu: true, email: true, constancia: true, domicilio: true },
     ]);
     expect(crm.acciones.some((a) => a.tipo === "para_la_oferta")).toBe(false);
+  });
+
+  const anota = (localidad: string): EleccionDelModelo => ({ tipo: "llamadas", llamadas: [{ id: "d", nombre: "anotar_domicilio", argumentos: { calle: "Belgrano", numero: "450", localidad } }] });
+  const conLocalidades = (dependencias: Dependencias, buscar: (texto: string) => BusquedaDeLocalidad) => {
+    dependencias.solicitudes = { buscarLocalidad: async (texto: string) => buscar(texto) } as never;
+  };
+  const parecidas = (texto: string): BusquedaDeLocalidad => (texto === "ANDALGALA" ? { resultado: "encontrada", localidad: { id: "77", nombre: "ANDALGALA" } } : { resultado: "parecidas", opciones: ["ANDALGALA"] });
+
+  it("el email del formulario no se vuelve a pedir", async () => {
+    const { dependencias } = await armar(conRecibo());
+    const c = (await dependencias.conversaciones.obtener("c1"))!;
+    await dependencias.conversaciones.guardar({ ...c, ficha: { ...c.ficha, email: "ana@example.test" } });
+    const r = await atenderMensaje({ conversacionId: "c1", texto: "", archivos: [archivo] }, dependencias);
+    expect(r.conversacion.solicitud?.email).toBe("ana@example.test");
+  });
+
+  it("si la localidad no figura pregunta por las parecidas y guarda la confirmada con su ID", async () => {
+    const { dependencias } = await armar([...conRecibo(), anota("Andagala"), { tipo: "texto", texto: "¿Es Andalgalá?" }, anota("ANDALGALA"), { tipo: "texto", texto: "Listo." }]);
+    conLocalidades(dependencias, parecidas);
+    await atenderMensaje({ conversacionId: "c1", texto: "", archivos: [archivo] }, dependencias);
+    const pregunta = await atenderMensaje({ conversacionId: "c1", texto: "Belgrano 450, Andagala" }, dependencias);
+    expect(pregunta.conversacion.solicitud?.domicilio).toBeUndefined();
+    const confirmada = await atenderMensaje({ conversacionId: "c1", texto: "sí" }, dependencias);
+    expect(confirmada.conversacion.solicitud?.domicilio).toEqual({ calle: "Belgrano", numero: "450", localidad: "ANDALGALA", localidadId: "77" });
+    expect(confirmada.conversacion.solicitud?.domicilioAConfirmar).toBeUndefined();
+  });
+
+  it("pregunta por la localidad una sola vez: si no es ninguna, queda como la escribió", async () => {
+    const { dependencias } = await armar([...conRecibo(), anota("Andagala"), { tipo: "texto", texto: "¿Es Andalgalá?" }, anota("Andagala"), { tipo: "texto", texto: "Listo." }]);
+    conLocalidades(dependencias, parecidas);
+    await atenderMensaje({ conversacionId: "c1", texto: "", archivos: [archivo] }, dependencias);
+    await atenderMensaje({ conversacionId: "c1", texto: "Belgrano 450, Andagala" }, dependencias);
+    const r = await atenderMensaje({ conversacionId: "c1", texto: "no, Andagala" }, dependencias);
+    expect(r.conversacion.solicitud?.domicilio).toEqual({ calle: "Belgrano", numero: "450", localidad: "Andagala" });
+  });
+
+  it("si no contesta por la localidad, a las 24 horas la solicitud va con el domicilio que dio", async () => {
+    const { crm, dependencias } = await armar([...conRecibo(), anota("Andagala"), { tipo: "texto", texto: "¿Es Andalgalá?" }]);
+    conLocalidades(dependencias, parecidas);
+    await atenderMensaje({ conversacionId: "c1", texto: "", archivos: [archivo] }, dependencias);
+    const { conversacion } = await atenderMensaje({ conversacionId: "c1", texto: "Belgrano 450, Andagala" }, dependencias);
+    await completarDatos(conversacion, dependencias, "vencido");
+    expect(crm.acciones.at(-1)).toMatchObject({ tipo: "solicitud_creada", domicilio: true });
+  });
+
+  it("si Solicitudes Web no contesta, guarda el domicilio como lo escribió", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { dependencias } = await armar([...conRecibo(), anota("Belén"), { tipo: "texto", texto: "Gracias." }]);
+    conLocalidades(dependencias, () => { throw new Error("503"); });
+    await atenderMensaje({ conversacionId: "c1", texto: "", archivos: [archivo] }, dependencias);
+    const r = await atenderMensaje({ conversacionId: "c1", texto: "Belgrano 450, Belén" }, dependencias);
+    expect(r.conversacion.solicitud?.domicilio?.localidad).toBe("Belén");
+    error.mockRestore();
   });
 
   it("el CBU escrito lo toma el sistema y no lo deja en lo que responde el agente", async () => {

@@ -210,3 +210,12 @@ respeta a los receptores como dueños del chat y lo repartiría a un vendedor.
 Nexo deja en DOCUMENTACION las negociaciones que le asigna al agente (`NEXO_AGENTE_VENDEDOR_ETAPA`). El agente
 nunca escribe en una negociación de otro embudo que el de su mapeo, y sólo mueve la etapa cuando la negociación
 está en una de sus cuatro etapas de documentación.
+
+### Recordatorios y aviso de Riesgo
+
+- **Recibo pendiente:** si la persona no manda el recibo, se lo recuerda a las 4 horas de su último mensaje y otra vez una
+  hora antes de que cierren las 24 horas de WhatsApp. Si a esa hora no se escribe (de 21 a 9), sale a las 20:30 anteriores.
+- **Aviso de Riesgo:** Solicitudes Web hace `POST /solicitudes/avisos` cuando Riesgo preaprueba, devuelve o rechaza, y el
+  agente sigue esa negociación en el momento. Va firmado con el SHA-256 de `SOLICITUDES_WEB_TOKEN`; no hay otra clave que
+  cargar. Hace falta que el servidor web publique esa ruta y que Solicitudes Web tenga `AGENTE_AVISOS_URL`. Sin eso, o si un
+  aviso se pierde, lo encuentra la revisión de cada 10 minutos.

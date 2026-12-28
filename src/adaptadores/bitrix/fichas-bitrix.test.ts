@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Enumeraciones, fichaDeNegociacion } from "./fichas-bitrix.js";
+import { type Enumeraciones, FichasDesdeBitrix, fichaDeNegociacion } from "./fichas-bitrix.js";
 import { mapeoDelEmbudoDePrueba } from "./mapeo.js";
 
 const { campos } = mapeoDelEmbudoDePrueba(1);
@@ -43,5 +43,30 @@ describe("fichaDeNegociacion", () => {
 
   it("sin DNI ni CUIL la ficha queda sin documento, y la verificación deriva", () => {
     expect(fichaDeNegociacion({ ID: "10" }, "Juan", etiquetas, campos).dni).toBe("");
+  });
+});
+
+describe("email que ya dejó", () => {
+  const leer = (contacto: unknown, prospecto?: unknown) => {
+    const pedidos: string[] = [];
+    const cliente = { llamar: async (metodo: string) => {
+      pedidos.push(metodo);
+      if (metodo === "crm.deal.get") return { ID: "7", CONTACT_ID: "1", LEAD_ID: "2" };
+      if (metodo === "crm.contact.get") return contacto;
+      if (metodo === "crm.lead.get") { if (!prospecto) throw new Error("no existe"); return prospecto; }
+      return {};
+    } };
+    return { ficha: new FichasDesdeBitrix(cliente as never, mapeoDelEmbudoDePrueba(1)).deNegociacion("7"), pedidos };
+  };
+
+  it("lo toma del contacto y, si no está, del prospecto", async () => {
+    const delContacto = leer({ NAME: "Ana", EMAIL: [{ VALUE: "sin arroba" }, { VALUE: " Ana@Example.test " }] });
+    expect(await delContacto.ficha).toMatchObject({ nombre: "Ana", email: "ana@example.test" });
+    expect(delContacto.pedidos).not.toContain("crm.lead.get");
+    expect((await leer({ NAME: "Ana" }, { EMAIL: [{ VALUE: "ana@example.test" }] }).ficha).email).toBe("ana@example.test");
+  });
+
+  it("sin email, o si el prospecto no se puede leer, la ficha va sin él", async () => {
+    expect(await leer({ NAME: "Ana" }).ficha).not.toHaveProperty("email");
   });
 });
