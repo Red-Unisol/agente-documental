@@ -10,8 +10,10 @@ import type { FichasDesdeBitrix } from "./fichas-bitrix.js";
 import type { SesionesDeBitrix } from "./sesiones-bitrix.js";
 import { type Anidado, hoja, rama } from "./formulario.js";
 import { type Decision, type ListaBlanca, type ModoDeAtencion, decidirAtencion, entradaDeListaBlanca, origenDelChat } from "./politica-de-atencion.js";
+import type { SolicitudesWeb } from "../solicitudes/solicitudes-web.js";
 import { tokensDesdeEvento } from "./tokens.js";
 import { completarDatos, conRecordatorio, datosVencidos, tocaRecordatorio } from "../../aplicacion/datos-de-la-solicitud.js";
+import { conEnlace, conRecordatorioDelEnlace, pasoDelEnlace } from "../../aplicacion/enlace-del-prestamo.js";
 import { textoDeRecordatorio } from "../../dominio/solicitud/datos.js";
 
 export interface OpcionesDelBot {
@@ -37,6 +39,8 @@ interface Colaboradores {
   sesiones: SesionesDeBitrix;
   copias: CopiaDeNegociacion;
   dependencias: Dependencias;
+  // Solicitudes Web, para saber si Riesgo preaprobó y pedir el enlace. Sin esto no se sigue el préstamo.
+  prestamos?: Pick<SolicitudesWeb, "estaPreaprobada" | "pedirEnlace"> | undefined;
 }
 
 const AVISO_DEL_RECIBO: Record<ReciboDeLaCopia["estado"], string> = {
@@ -130,6 +134,45 @@ export class BotDeBitrix {
         });
       } catch (error) {
         console.error(`Seguimiento de datos del chat ${id}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    return hecho;
+  }
+
+  // Las solicitudes que creó el agente y Riesgo preaprobó: manda el enlace para elegir monto y cuotas y, a las 4
+  // horas, lo recuerda una vez. Sólo si la negociación sigue a nombre del agente: si la tiene un vendedor, sigue él.
+  async seguirPreaprobadas(): Promise<{ enviados: string[]; recordados: string[] }> {
+    const { dependencias, prestamos, crm } = this.colaboradores;
+    const ahora = () => dependencias.reloj.ahora();
+    const hecho = { enviados: [] as string[], recordados: [] as string[] };
+    if (!prestamos) return hecho;
+    const candidatas = (await dependencias.conversaciones.listar()).filter((c) => pasoDelEnlace(c, ahora()));
+    for (const { id } of candidatas) {
+      try {
+        await this.enOrden(id, async () => {
+          const conversacion = await dependencias.conversaciones.obtener(id);
+          const paso = conversacion && pasoDelEnlace(conversacion, ahora());
+          if (!conversacion || !paso) return;
+          const { negociacionId } = conversacion.ficha;
+          if (!(await prestamos.estaPreaprobada(negociacionId))) return;
+          const { responsableId, esDelEmbudo } = await crm.asignacion(negociacionId);
+          if (!esDelEmbudo || responsableId !== this.opciones.usuarioAgente) return;
+          const enlace = paso === "enviar" ? await prestamos.pedirEnlace(negociacionId) : undefined;
+          const mensaje = paso === "enviar" ? enlace && conEnlace(conversacion, enlace, ahora()) : conRecordatorioDelEnlace(conversacion, ahora());
+          if (!mensaje) return;
+          // Se guarda antes de mandarlo, para no repetirlo si fallara el guardado; si falla el envío, se deshace y
+          // la revisión siguiente lo vuelve a intentar.
+          await dependencias.conversaciones.guardar(mensaje.conversacion);
+          try {
+            await this.responder(`chat${conversacion.chatId}`, mensaje.texto);
+          } catch (error) {
+            await dependencias.conversaciones.guardar(conversacion);
+            throw error;
+          }
+          (paso === "enviar" ? hecho.enviados : hecho.recordados).push(conversacion.chatId);
+        });
+      } catch (error) {
+        console.error(`Seguimiento del préstamo del chat ${id}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
     return hecho;

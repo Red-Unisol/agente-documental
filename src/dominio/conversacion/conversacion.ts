@@ -46,6 +46,15 @@ export interface ResumenDelHistorial {
   texto: string;
 }
 
+// El enlace para elegir monto y cuotas que se le mandó cuando Riesgo preaprobó. Fechas en ISO.
+export interface EnlaceDelPrestamo {
+  url: string;
+  venceEn: string;
+  enviado: string;
+  // Se recuerda una sola vez.
+  recordatorio?: string;
+}
+
 export interface Conversacion {
   id: string;
   chatId: string;
@@ -55,6 +64,7 @@ export interface Conversacion {
   archivos: Archivo[];
   ultimaVerificacion?: Verificacion;
   solicitud?: DatosParaLaSolicitud;
+  enlace?: EnlaceDelPrestamo;
   resumen?: ResumenDelHistorial;
   auditoria: EventoDeAuditoria[];
 }

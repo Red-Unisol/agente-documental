@@ -5,6 +5,7 @@ import { omitirIdentificadores } from "../dominio/conversacion/datos-sensibles.j
 import type { ConfiguracionDelAgente } from "../puertos/repositorios.js";
 import type { Dependencias } from "./dependencias.js";
 import { conCbuDelTexto } from "./datos-de-la-solicitud.js";
+import { textoDelEnlace } from "./enlace-del-prestamo.js";
 import { ejecutarHerramienta } from "./ejecutar-herramienta.js";
 import { textoDeDatos } from "../dominio/solicitud/datos.js";
 import { conHistorialResumidoSiHaceFalta, historialParaElModelo } from "./historial.js";
@@ -49,7 +50,9 @@ async function conversar(inicial: Conversacion, configuracion: ConfiguracionDelA
     ficha: inicial.ficha,
     negociacion: await estadoDeLaNegociacion(inicial, dependencias),
     ...(inicial.solicitud && {
-      datosDeLaSolicitud: inicial.estado === "juntando_datos" ? textoDeDatos(inicial.solicitud) : "Ya están (o se dejaron de esperar): la solicitud pasó a análisis. No pidas más datos.",
+      datosDeLaSolicitud: inicial.estado === "juntando_datos"
+        ? textoDeDatos(inicial.solicitud)
+        : inicial.enlace ? textoDelEnlace(inicial.enlace, dependencias.reloj.ahora()) : "Ya están (o se dejaron de esperar): la solicitud pasó a análisis. No pidas más datos.",
     }),
     hoy: dependencias.reloj.ahora(),
     diaDeGracia: configuracion.reglas.diaDeGracia,

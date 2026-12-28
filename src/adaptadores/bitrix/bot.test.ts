@@ -475,3 +475,86 @@ describe("datos pendientes", () => {
     expect(llamadas).toContain("crear N2");
   });
 });
+
+describe("préstamo preaprobado", () => {
+  const tarde = new Date("2026-12-22T18:00:00Z"); // 15:00 en Argentina
+  const hace = (horas: number) => new Date(tarde.getTime() - horas * 3_600_000);
+  const URL_NUEVA = "https://solicitudes.test/prestamo/nuevo";
+  const enlace = (horas: number, cambios = {}) => ({ url: "https://solicitudes.test/prestamo/abc", enviado: hace(horas).toISOString(), venceEn: hace(horas - 72).toISOString(), ...cambios });
+  const cargada = (cambios: Record<string, unknown> = {}, escribioHace = 2) => ({
+    id: "1", chatId: "1", estado: "documentacion_cargada", archivos: [], auditoria: [] as unknown[],
+    mensajes: [{ direccion: "entrante", texto: "listo", at: hace(escribioHace) }, { direccion: "saliente", texto: "Gracias", at: hace(escribioHace) }],
+    ficha: { negociacionId: "N1", nombre: "Mariana Pérez", provincia: "Catamarca" }, solicitud: { reciboArchivoId: "a1", recibo: {}, desde: hace(30).toISOString() }, ...cambios,
+  });
+  function armar(guardada: Record<string, unknown>, { ahora = tarde, preaprobada = true, responsable = 127363, fallaElEnvio = false } = {}) {
+    const mensajes: string[] = [];
+    const estado = { guardada, consultas: 0, enlaces: 0, fallaElEnvio };
+    const colaboradores = {
+      cliente: { llamar: async (_metodo: string, p: { MESSAGE: string }) => { if (estado.fallaElEnvio) throw new Error("Bitrix 503"); mensajes.push(p.MESSAGE); } },
+      crm: { asignacion: async () => ({ responsableId: responsable, esDelEmbudo: true }) },
+      prestamos: {
+        estaPreaprobada: async () => { estado.consultas++; return preaprobada; },
+        pedirEnlace: async () => { estado.enlaces++; return { url: URL_NUEVA, venceEn: new Date(ahora.getTime() + 72 * 3_600_000).toISOString() }; },
+      },
+      dependencias: { reloj: { ahora: () => ahora }, conversaciones: {
+        listar: async () => [estado.guardada], obtener: async () => estado.guardada, guardar: async (c: Record<string, unknown>) => { estado.guardada = c; },
+      } },
+    };
+    const instancia = new BotDeBitrix({ botId: 1, negociacionDePrueba: undefined, modo: "asignacion", usuarioAgente: 127363 }, colaboradores as never);
+    return { instancia, mensajes, estado };
+  }
+  const NADA = { enviados: [], recordados: [] };
+
+  it("manda el enlace una sola vez", async () => {
+    const { instancia, mensajes } = armar(cargada());
+    expect(await instancia.seguirPreaprobadas()).toEqual({ enviados: ["1"], recordados: [] });
+    expect(mensajes[0]).toContain("Hola Mariana");
+    expect(mensajes[0]).toContain(URL_NUEVA);
+    expect(await instancia.seguirPreaprobadas()).toEqual(NADA);
+    expect(mensajes).toHaveLength(1);
+  });
+
+  it("a las 4 horas recuerda el mismo enlace, una vez; si ya eligió, no", async () => {
+    const { instancia, mensajes, estado } = armar(cargada({ enlace: enlace(5) }));
+    expect(await instancia.seguirPreaprobadas()).toEqual({ enviados: [], recordados: ["1"] });
+    expect(mensajes[0]).toContain("https://solicitudes.test/prestamo/abc");
+    expect(estado.enlaces).toBe(0);
+    expect(await instancia.seguirPreaprobadas()).toEqual(NADA);
+    const yaEligio = armar(cargada({ enlace: enlace(5) }), { preaprobada: false });
+    expect(await yaEligio.instancia.seguirPreaprobadas()).toEqual(NADA);
+  });
+
+  it("si el enlace venció y sigue preaprobada, manda uno nuevo", async () => {
+    const { instancia, mensajes } = armar(cargada({ enlace: enlace(73, { recordatorio: hace(69).toISOString() }) }));
+    expect(await instancia.seguirPreaprobadas()).toEqual({ enviados: ["1"], recordados: [] });
+    expect(mensajes[0]).toContain(URL_NUEVA);
+  });
+
+  it("fuera de las 24 horas de WhatsApp o de noche no escribe ni consulta", async () => {
+    for (const { instancia, estado } of [armar(cargada({}, 24)), armar(cargada(), { ahora: new Date("2026-12-23T00:30:00Z") })]) {
+      expect(await instancia.seguirPreaprobadas()).toEqual(NADA);
+      expect(estado.consultas).toBe(0);
+    }
+  });
+
+  it("no toca la que no está preaprobada, la que ya tiene un vendedor, una derivada ni una de prueba", async () => {
+    const casos = [
+      armar(cargada(), { preaprobada: false }), armar(cargada(), { responsable: 68579 }), armar(cargada({ estado: "derivada" })),
+      armar(cargada({ auditoria: [{ at: tarde, tipo: "modo_de_prueba", detalle: {} }] })),
+    ];
+    for (const { instancia, mensajes, estado } of casos) {
+      expect(await instancia.seguirPreaprobadas()).toEqual(NADA);
+      expect(mensajes).toEqual([]);
+      expect(estado.enlaces).toBe(0);
+    }
+  });
+
+  it("si falla el envío, lo vuelve a intentar en la revisión siguiente", async () => {
+    const { instancia, estado } = armar(cargada(), { fallaElEnvio: true });
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(await instancia.seguirPreaprobadas()).toEqual(NADA);
+    error.mockRestore();
+    estado.fallaElEnvio = false;
+    expect(await instancia.seguirPreaprobadas()).toEqual({ enviados: ["1"], recordados: [] });
+  });
+});

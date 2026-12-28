@@ -58,3 +58,31 @@ describe("alta en Solicitudes Web", () => {
     expect(fetchFalso).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("préstamo preaprobado", () => {
+  it("está preaprobada sólo con el estado y el cupo", async () => {
+    const { solicitudes, fetchFalso } = servidor(
+      Response.json({ resultado: "ok", solicitudId: "s-1", estado: "PreAprobada", cupo: true }),
+      Response.json({ resultado: "ok", solicitudId: "s-1", estado: "PreAprobada", cupo: false }),
+      Response.json({ resultado: "ok", solicitudId: "s-1", estado: "RevisionRiesgo", cupo: true }),
+      Response.json({ resultado: "sin_solicitud" }),
+    );
+    const respuestas = [];
+    for (let i = 0; i < 4; i++) respuestas.push(await solicitudes.estaPreaprobada("903"));
+    expect(respuestas).toEqual([true, false, false, false]);
+    const [url, opciones] = fetchFalso.mock.calls[0]!;
+    expect(String(url)).toBe("https://solicitudes.test/integrations/nexo/v1/solicitudes/903/estado");
+    expect(opciones).toMatchObject({ method: "GET", headers: { Authorization: "Bearer clave" } });
+  });
+
+  it("pide el enlace; si ya no está para elegir, no hay enlace; si falla, lo dice", async () => {
+    const venceEn = "2026-12-25T18:00:00.000Z";
+    const { solicitudes, fetchFalso } = servidor(
+      Response.json({ resultado: "ok", url: "https://web.test/prestamo/abc", venceEn }), Response.json({ resultado: "no_preaprobada" }), new Response("", { status: 503 }),
+    );
+    expect(await solicitudes.pedirEnlace("903")).toEqual({ url: "https://web.test/prestamo/abc", venceEn });
+    expect(fetchFalso.mock.calls[0]![1].method).toBe("POST");
+    expect(await solicitudes.pedirEnlace("903")).toBeUndefined();
+    await expect(solicitudes.pedirEnlace("903")).rejects.toThrow("503");
+  });
+});

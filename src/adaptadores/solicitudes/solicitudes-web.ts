@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 const TIEMPO_MAXIMO_MS = 90_000; // El alta consulta Vimarx y guarda el archivo.
+const TIEMPO_MAXIMO_CONSULTA_MS = 15_000;
 const ESPERAS_MS = [10_000, 60_000];
 
 export interface PedidoDeSolicitud {
@@ -27,6 +28,13 @@ const esquemaDeRespuesta = z.object({
   solicitudId: z.string().optional(),
 });
 
+const esquemaDeEstado = z.object({ resultado: z.enum(["ok", "sin_solicitud"]), estado: z.string().optional(), cupo: z.boolean().optional() });
+const esquemaDeEnlace = z.object({
+  resultado: z.enum(["ok", "sin_solicitud", "no_preaprobada", "sin_cupo"]),
+  url: z.string().url().optional(),
+  venceEn: z.string().datetime().optional(),
+});
+
 /**
  * Alta de la solicitud en Solicitudes Web (redunisol-platform, módulo nexo-integration). Repetir el pedido es
  * seguro: hay una sola solicitud por negociación, así que lo que falla por un rato se reintenta.
@@ -47,6 +55,29 @@ export class SolicitudesWeb {
       await this.esperar(espera);
     }
     throw new Error("sin respuesta");
+  }
+
+  /** Si Riesgo ya preaprobó la solicitud que creó el agente y cargó el cupo: se le puede mandar el enlace. */
+  async estaPreaprobada(negociacionId: string): Promise<boolean> {
+    const { resultado, estado, cupo } = esquemaDeEstado.parse(await this.consultar(negociacionId, "estado", "GET"));
+    return resultado === "ok" && estado === "PreAprobada" && cupo === true;
+  }
+
+  /** Un enlace nuevo para que la persona elija monto y cuotas; los anteriores dejan de valer. */
+  async pedirEnlace(negociacionId: string): Promise<{ url: string; venceEn: string } | undefined> {
+    const { resultado, url, venceEn } = esquemaDeEnlace.parse(await this.consultar(negociacionId, "enlace", "POST"));
+    return resultado === "ok" && url && venceEn ? { url, venceEn } : undefined;
+  }
+
+  // Sin reintentos: quien llama vuelve a preguntar en la revisión siguiente.
+  private async consultar(negociacionId: string, que: "estado" | "enlace", method: "GET" | "POST"): Promise<unknown> {
+    const respuesta = await fetch(new URL(`/integrations/nexo/v1/solicitudes/${encodeURIComponent(negociacionId)}/${que}`, this.url), {
+      method,
+      headers: { Authorization: `Bearer ${this.token}` },
+      signal: AbortSignal.timeout(TIEMPO_MAXIMO_CONSULTA_MS),
+    });
+    if (!respuesta.ok) throw new Error(`Solicitudes Web respondió ${respuesta.status} a ${que}`);
+    return respuesta.json();
   }
 
   private async intentar(pedido: PedidoDeSolicitud): Promise<{ solicitudId: string } | { motivo: string; reintentar: boolean }> {

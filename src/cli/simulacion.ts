@@ -5,6 +5,7 @@ import { CrmSimulado } from "../adaptadores/memoria/crm-simulado.js";
 import { ConfiguracionEnMemoria, ConversacionesEnMemoria, RelojDelSistema, RelojFijo } from "../adaptadores/memoria/repositorios.js";
 import { atenderMensaje, type ResultadoDeAtencion } from "../aplicacion/atender-mensaje.js";
 import { configuracionInicial } from "../aplicacion/configuracion-inicial.js";
+import { conEnlace } from "../aplicacion/enlace-del-prestamo.js";
 import type { Dependencias } from "../aplicacion/dependencias.js";
 import { leerEntorno } from "../configuracion/entorno.js";
 import { type Archivo, type Conversacion, nuevaConversacion } from "../dominio/conversacion/conversacion.js";
@@ -19,7 +20,7 @@ export interface Simulacion {
   conversacion(): Promise<Conversacion>;
 }
 
-export async function iniciarSimulacion(ficha: Ficha, hoy?: Date, negociacion?: EstadoDeNegociacion): Promise<Simulacion> {
+export async function iniciarSimulacion(ficha: Ficha, hoy?: Date, negociacion?: EstadoDeNegociacion, conEnlaceDelPrestamo = false): Promise<Simulacion> {
   const entorno = leerEntorno();
   const crm = new CrmSimulado(negociacion);
   const conversaciones = new ConversacionesEnMemoria();
@@ -31,7 +32,8 @@ export async function iniciarSimulacion(ficha: Ficha, hoy?: Date, negociacion?: 
     reloj: hoy ? new RelojFijo(hoy) : new RelojDelSistema(),
   };
   const conversacionId = "simulada";
-  await conversaciones.guardar(nuevaConversacion(conversacionId, "chat-simulado", ficha));
+  const nueva = nuevaConversacion(conversacionId, "chat-simulado", ficha);
+  await conversaciones.guardar(conEnlaceDelPrestamo ? preaprobada(nueva, dependencias.reloj.ahora()) : nueva);
 
   return {
     conversacionId,
@@ -46,6 +48,11 @@ export async function iniciarSimulacion(ficha: Ficha, hoy?: Date, negociacion?: 
       return actual;
     },
   };
+}
+
+function preaprobada(nueva: Conversacion, ahora: Date): Conversacion {
+  const cargada: Conversacion = { ...nueva, estado: "documentacion_cargada", solicitud: { reciboArchivoId: "recibo", recibo: {}, desde: ahora.toISOString() } };
+  return conEnlace(cargada, { url: "https://solicitudes.example.test/prestamo/enlace-de-prueba", venceEn: new Date(ahora.getTime() + 72 * 60 * 60 * 1000).toISOString() }, ahora).conversacion;
 }
 
 export async function cargarArchivo(ruta: string): Promise<Archivo> {

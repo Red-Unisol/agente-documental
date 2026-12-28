@@ -68,8 +68,13 @@ export function datosVencidos(conversacion: Conversacion, ahora: Date): boolean 
 // Las que esperan datos desde hace 4 horas, sin recordatorio todavía, y es horario de escribirle (9 a 21, Argentina).
 export function tocaRecordatorio(conversacion: Conversacion, ahora: Date): boolean {
   if (conversacion.estado !== "juntando_datos" || !conversacion.solicitud || conversacion.solicitud.recordatorio) return false;
+  return ahora.getTime() - new Date(conversacion.solicitud.desde).getTime() >= RECORDATORIO_DE_DATOS_MS && esHorarioDeEscribir(ahora);
+}
+
+// De 9 a 21, hora de Argentina.
+export function esHorarioDeEscribir(ahora: Date): boolean {
   const hora = (ahora.getUTCHours() + 21) % 24;
-  return ahora.getTime() - new Date(conversacion.solicitud.desde).getTime() >= RECORDATORIO_DE_DATOS_MS && hora >= 9 && hora < 21;
+  return hora >= 9 && hora < 21;
 }
 
 // El recordatorio queda en la conversación como un mensaje del agente.
