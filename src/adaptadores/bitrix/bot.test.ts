@@ -226,6 +226,84 @@ describe("al tomar el chat, con la persona escribiendo en ese momento", () => {
   });
 });
 
+// Quien ya era contacto y vuelve: Bitrix deja el chat atado al contacto aunque la negociación nueva sea del agente.
+describe("chat atado al contacto y no a la negociación", () => {
+  const CONTACTO = "Y|CONTACT|193441|N|N|7001";
+  function conContacto({ guardada, responsable = 127363 }: { guardada?: { estado: string; ficha: { negociacionId: string }; auditoria: unknown[]; mensajes: unknown[] }; responsable?: number } = {}) {
+    const llamadas: string[] = [];
+    const guardadas = new Map<string, unknown>(guardada ? [["55", guardada]] : []);
+    vi.mocked(atenderMensaje).mockReset().mockImplementation(async (entrante) =>
+      ({ tipo: "respondio", texto: `respuesta a ${entrante.texto}`, conversacion: guardadas.get(entrante.conversacionId) }) as never);
+    const colaboradores = {
+      cliente: {
+        llamar: async (metodo: string, parametros: { MESSAGE?: string; USER_ID?: number }) => {
+          if (metodo === "imopenlines.session.history.get") return { message: { "10": { id: "10", senderid: "9", date: "2026-12-28T14:25:00Z", text: "Hola" } }, users: { "9": { connector: true } } };
+          if (metodo === "imopenlines.dialog.get") return { dialog_id: "chat55", entity_id: "whatsappbyedna|1|5493510000009@2423|9", entity_data_1: CONTACTO };
+          llamadas.push(`${metodo} ${parametros.MESSAGE ?? parametros.USER_ID ?? ""}`.trim());
+          return 1;
+        },
+      },
+      dependencias: {
+        reloj: { ahora: () => new Date("2026-12-28T14:27:00Z") },
+        conversaciones: { obtener: async (id: string) => guardadas.get(id), guardar: async (c: { chatId: string }) => { guardadas.set(c.chatId, c); } },
+      },
+      crm: {
+        asignacion: async () => ({ responsableId: responsable, esDelEmbudo: true }),
+        vincularChat: () => undefined, completarTransferencia: async () => undefined, descartarTransferencia: () => undefined,
+        copiarConversacion: async () => { llamadas.push("copiar"); },
+        pasarNegociacion: async (id: string, usuario: number) => { llamadas.push(`pasar ${id} ${usuario}`); responsable = usuario; },
+        avisarQueLaTomoUnaPersona: async (chat: string, id: string) => { llamadas.push(`nexo ${chat} ${id}`); },
+      },
+      fichas: { deNegociacion: async (negociacionId: string) => ({ negociacionId }) },
+      sesiones: { chatsDeNegociacion: async () => ["55"], tomarChat: async () => "tomado" as const, soltarChat: async () => undefined },
+    };
+    const instancia = new BotDeBitrix({ botId: 1, negociacionDePrueba: undefined, modo: "asignacion", usuarioAgente: 127363 }, colaboradores as never);
+    const escribe = (texto: string, persona?: number) => instancia.atenderEvento({
+      event: "ONIMBOTMESSAGEADD",
+      data: {
+        PARAMS: { CHAT_ID: "55", DIALOG_ID: "chat55", MESSAGE_ID: "20", MESSAGE: texto, FROM_USER_ID: String(persona ?? 9), CHAT_ENTITY_ID: "whatsappbyedna|1|5493510000009@2423|9", CHAT_ENTITY_DATA_1: CONTACTO },
+        USER: { IS_CONNECTOR: persona ? "N" : "Y", IS_BOT: "N" },
+      },
+    });
+    return { instancia, escribe, llamadas, guardadas };
+  }
+  const deLa = (negociacionId: string, estado = "activa") => ({ estado, ficha: { negociacionId }, auditoria: [], mensajes: [] });
+
+  it("al tomarlo contesta, y los mensajes siguientes también, sin ceder el chat", async () => {
+    const { instancia, escribe, llamadas } = conContacto();
+    expect(await instancia.atenderCambioDeNegociacion("903")).toContain("contesta lo que escribió antes: respondió");
+    expect(await escribe("va el recibo")).toContain("respondió");
+    expect(llamadas).toEqual(["imbot.message.add respuesta a Hola", "imbot.message.add respuesta a va el recibo"]);
+  });
+
+  it("si la conversación guardada era de otra negociación, arranca una nueva con la que tomó", async () => {
+    const { instancia, guardadas } = conContacto({ guardada: deLa("800", "derivada") });
+    await instancia.atenderCambioDeNegociacion("903");
+    expect(guardadas.get("55")).toMatchObject({ ficha: { negociacionId: "903" } });
+  });
+
+  it("tras un reinicio sigue con la negociación de la conversación guardada", async () => {
+    const { escribe, llamadas } = conContacto({ guardada: deLa("903") });
+    expect(await escribe("va el recibo")).toContain("respondió");
+    expect(llamadas).toEqual(["imbot.message.add respuesta a va el recibo"]);
+  });
+
+  it("si la guardada ya no es del agente, o no hay ninguna, cede a la cola como antes", async () => {
+    for (const prueba of [conContacto({ guardada: deLa("903"), responsable: 20 }), conContacto()]) {
+      expect(await prueba.escribe("hola")).toContain("el chat no tiene negociación");
+      expect(prueba.llamadas).toEqual(["imopenlines.bot.session.operator"]);
+    }
+  });
+
+  it("si escribe una persona de Red Unisol, se queda con el chat y con la negociación", async () => {
+    const { instancia, escribe, llamadas } = conContacto();
+    await instancia.atenderCambioDeNegociacion("903");
+    llamadas.length = 0;
+    expect(await escribe("Te escribo yo", 20)).toContain("el agente se retira");
+    expect(llamadas).toEqual(["imopenlines.bot.session.transfer 20", "pasar 903 20", "nexo 55 903"]);
+  });
+});
+
 describe("conversación guardada de un chat", () => {
   const guardada = (negociacionId: string, auditoria: { tipo: string }[] = []) => ({ ficha: { negociacionId }, auditoria }) as never;
 
