@@ -46,6 +46,18 @@ describe("avisos de Solicitudes Web", () => {
     });
   });
 
+  it("corta un cuerpo de más de 4 KB, aunque venga firmado", async () => {
+    await conServidor(CLAVE, async (pedir, atendidas) => {
+      const largo = " ".repeat(4097) + aviso();
+      expect(await pedir(largo, firmar(largo))).toBe(413);
+      // Con un cuerpo enorme puede cortar la conexión antes de que termine de mandarlo.
+      expect([413, "cortado"]).toContain(await pedir("x".repeat(20_000_000), "").catch(() => "cortado"));
+      const cuerpo = aviso();
+      expect(await pedir(cuerpo, firmar(cuerpo))).toBe(202);
+      expect(atendidas).toEqual(["4321"]);
+    });
+  });
+
   it("sin Solicitudes Web configurado o con otro método, la ruta no existe", async () => {
     const cuerpo = aviso();
     await conServidor(undefined, async (pedir, atendidas) => {

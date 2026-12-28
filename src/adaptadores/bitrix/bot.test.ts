@@ -97,7 +97,7 @@ describe("al tomar el chat", () => {
     const { instancia, atender } = alTomar();
     expect(await instancia.atenderCambioDeNegociacion("903")).toContain("contesta lo que escribió antes");
     expect(atender).toHaveBeenCalledWith(
-      { CHAT_ID: "55", DIALOG_ID: "chat55", CHAT_ENTITY_ID: "whatsappbyedna|1|5493510000009@2423|123391", CHAT_ENTITY_DATA_1: "Y|DEAL|903|N|N|7001", MESSAGE: "Sí, quiero asesoramiento", MESSAGE_ID: "10" },
+      { CHAT_ID: "55", DIALOG_ID: "chat55", CHAT_ENTITY_ID: "whatsappbyedna|1|5493510000009@2423|123391", CHAT_ENTITY_DATA_1: "Y|DEAL|903|N|N|7001", MESSAGE: "Sí, quiero asesoramiento", MESSAGE_ID: "10", ENVIADO: "2026-12-22T12:31:00.000Z" },
       { IS_CONNECTOR: "Y" },
     );
   });

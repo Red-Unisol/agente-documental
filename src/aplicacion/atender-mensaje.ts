@@ -18,6 +18,8 @@ export interface MensajeEntrante {
   texto: string;
   // Un mensaje puede traer más de un archivo (el DNI por un lado y el recibo por otro).
   archivos?: Archivo[];
+  // Cuándo lo escribió, si el agente lo atiende más tarde: de ahí corren las 24 horas de WhatsApp.
+  enviado?: Date;
 }
 
 export type ResultadoDeAtencion =
@@ -30,7 +32,7 @@ export async function atenderMensaje(entrante: MensajeEntrante, dependencias: De
   if (existente.estado === "derivada") return { tipo: "silencio", motivo: "La conversación ya fue derivada a una persona", conversacion: existente };
 
   const configuracion = await dependencias.configuracion.obtener();
-  const registrada = await conCbuDelTexto(registrarEntrante(existente, entrante, dependencias.reloj.ahora()), entrante.texto, dependencias);
+  const registrada = await conCbuDelTexto(registrarEntrante(existente, entrante, entrante.enviado ?? dependencias.reloj.ahora()), entrante.texto, dependencias);
   const conversacion = await conHistorialResumidoSiHaceFalta(registrada, dependencias);
   const resultado = await conversar(conversacion, configuracion, dependencias);
   await dependencias.conversaciones.guardar(resultado.conversacion);

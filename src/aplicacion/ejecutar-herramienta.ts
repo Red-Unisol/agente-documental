@@ -232,7 +232,10 @@ async function anotarDomicilio({ conversacion, dependencias }: Contexto, { calle
 
   const busqueda = await buscarLocalidad(escrito.localidad, conversacion, dependencias);
   if (busqueda.resultado === "parecidas" && !yaPreguntada) {
-    const pendiente = correccion ? { correccion: { ...correccion, domicilioAConfirmar: escrito } } : { solicitud: { ...solicitud!, domicilioAConfirmar: escrito } };
+    // Si ya había dado otro domicilio, deja de valer: si no, la solicitud saldría con el anterior.
+    const { domicilio: _anterior, ...sinDomicilio } = datos as Partial<DatosParaLaSolicitud>;
+    const conPendiente = { ...sinDomicilio, domicilioAConfirmar: escrito };
+    const pendiente = correccion ? { correccion: conPendiente as unknown as CorreccionEnCurso } : { solicitud: conPendiente as DatosParaLaSolicitud };
     return { conversacion: { ...conversacion, ...pendiente }, resultado: { localidad: "a_confirmar", opciones: busqueda.opciones, efecto: EFECTO_DE_LOCALIDAD_PARECIDA } };
   }
   const domicilio: Domicilio = busqueda.resultado === "encontrada" ? { ...escrito, localidad: busqueda.localidad.nombre.trim(), localidadId: busqueda.localidad.id } : escrito;
