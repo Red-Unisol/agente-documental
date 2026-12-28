@@ -305,8 +305,7 @@ export class BotDeBitrix {
       }
       const tocarElCaso = await this.terminarConversacion(chatId, negociacionId, persona);
       this.negociacionesDelBot.delete(negociacionId);
-      // Si falla el disco, el chat se cede igual.
-      await this.chatsTomados.borrar(chatId).catch((error: unknown) => console.error(`No se pudo olvidar el chat ${chatId}: ${error instanceof Error ? error.message : String(error)}`));
+      await this.olvidarChat(chatId);
       await this.cederChat(chatId, persona);
       if (tocarElCaso) await this.dejarleElCaso(chatId, negociacionId, persona);
       return "una persona escribió en el chat: el agente se retira";
@@ -410,10 +409,13 @@ export class BotDeBitrix {
     if (responsableId !== agente) {
       let sueltos = 0;
       for (const chatId of chats) {
-        if (await this.otraDelAgente(chatId, negociacionId)) continue;
-        await this.colaboradores.sesiones.soltarChat(chatId, responsableId || undefined);
-        await this.chatsTomados.borrar(chatId);
-        sueltos++;
+        // En la cola del chat: otra negociación de la persona puede estar tomándolo a la vez.
+        await this.enOrden(chatId, async () => {
+          if (await this.otraDelAgente(chatId, negociacionId)) return;
+          await this.colaboradores.sesiones.soltarChat(chatId, responsableId || undefined);
+          await this.olvidarChat(chatId);
+          sueltos++;
+        });
       }
       this.negociacionesDelBot.delete(negociacionId);
       return `negociación ${negociacionId} asignada a ${responsableId}: el agente suelta ${sueltos} chat(s)`;
@@ -428,19 +430,21 @@ export class BotDeBitrix {
     for (const chatId of chats) if (!(await this.yaTerminado(chatId, negociacionId))) pendientes.push(chatId);
     if (!pendientes.length) return `negociación ${negociacionId} asignada al agente: ya la terminó, no retoma sus chats`;
     this.negociacionesDelBot.add(negociacionId);
-    const hechos = await Promise.all(pendientes.map(async (chatId) => {
-      // Entre dos negociaciones del agente manda la más nueva. En la cola del chat: pueden cambiar las dos a la vez.
-      const otra = await this.enOrden(chatId, async () => {
-        const actual = await this.otraDelAgente(chatId, negociacionId);
-        if (actual && Number(actual) > Number(negociacionId)) return actual;
-        await this.chatsTomados.guardar(chatId, negociacionId);
-        return undefined;
-      });
-      if (otra) return `${chatId} sigue con la negociación ${otra}`;
-      const hecho = await this.colaboradores.sesiones.tomarChat(chatId, agente);
-      return `${chatId} ${hecho}, ${await this.enOrden(chatId, () => this.contestarSiEspera(chatId, negociacionId))}`;
-    }));
+    const hechos = await Promise.all(pendientes.map((chatId) => this.enOrden(chatId, () => this.tomarYContestar(chatId, negociacionId, agente))));
     return `negociación ${negociacionId} asignada al agente: ${hechos.join(", ")}`;
+  }
+
+  // Va entero en la cola del chat, para que no se intercale un mensaje ni otra negociación de la misma persona. Mientras
+  // esperaba su turno, alguien del equipo pudo quedarse con el chat: se vuelve a mirar antes de tomarlo.
+  private async tomarYContestar(chatId: string, negociacionId: string, agente: number): Promise<string> {
+    const { responsableId } = await this.colaboradores.crm.asignacion(negociacionId);
+    if (responsableId !== agente || (await this.yaTerminado(chatId, negociacionId))) return `${chatId} ya no es del agente`;
+    // Entre dos negociaciones del agente manda la más nueva.
+    const otra = await this.otraDelAgente(chatId, negociacionId);
+    if (otra && Number(otra) > Number(negociacionId)) return `${chatId} sigue con la negociación ${otra}`;
+    await this.chatsTomados.guardar(chatId, negociacionId);
+    const hecho = await this.colaboradores.sesiones.tomarChat(chatId, agente);
+    return `${chatId} ${hecho}, ${await this.contestarSiEspera(chatId, negociacionId)}`;
   }
 
   // Recién tomado el chat: si la persona ya escribió y nadie le contestó, el agente le contesta como si acabara de
@@ -450,8 +454,6 @@ export class BotDeBitrix {
   // Nunca falla hacia afuera: el chat ya quedó tomado.
   private async contestarSiEspera(chatId: string, negociacionId: string): Promise<string> {
     try {
-      const tomada = await this.chatsTomados.obtener(chatId);
-      if (tomada && tomada !== negociacionId) return `sigue con la negociación ${tomada}`;
       const guardada = await this.colaboradores.dependencias.conversaciones.obtener(chatId);
       if (guardada && sigueVigente(guardada, negociacionId)) return "ya tenía conversación";
       const pendiente = await this.mensajePendiente(chatId);
@@ -498,6 +500,15 @@ export class BotDeBitrix {
   private async negociacionDe(chatId: string, datosDeEntidad: string): Promise<string | undefined> {
     const atada = vinculoDelChat(datosDeEntidad).negociacionId;
     return atada || this.opciones.modo !== "asignacion" ? atada : this.negociacionConLaQueEsta(chatId);
+  }
+
+  // Si falla el disco, el chat se cede o se suelta igual.
+  private async olvidarChat(chatId: string): Promise<void> {
+    try {
+      await this.chatsTomados.borrar(chatId);
+    } catch (error) {
+      console.error(`No se pudo olvidar el chat ${chatId}: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   // Aquella por la que el bot entró o, si no quedó anotada, la de la conversación guardada.
