@@ -29,6 +29,13 @@ describe("alta en Solicitudes Web", () => {
     expect(JSON.parse(String(opciones.body))).toEqual(pedido);
   });
 
+  it("enviada a Riesgo, o un Solicitudes Web que no informa el envío, es éxito", async () => {
+    for (const cuerpo of [{ resultado: "creada", solicitudId: "s-1", enviada: true }, { resultado: "ya_existe", solicitudId: "s-1" }]) {
+      const { solicitudes } = servidor(Response.json(cuerpo));
+      await expect(solicitudes.crear(pedido)).resolves.toBe("s-1");
+    }
+  });
+
   it("reintenta las fallas pasajeras", async () => {
     const { solicitudes, esperas } = servidor(new Error("red"), new Response("", { status: 503 }), Response.json({ resultado: "ya_existe", solicitudId: "s-1" }));
     expect(await solicitudes.crear(pedido)).toBe("s-1");
@@ -44,6 +51,7 @@ describe("alta en Solicitudes Web", () => {
   it.each([
     [() => new Response("", { status: 401 }), "respondió 401"],
     [() => Response.json({ resultado: "no_creada", motivo: "vendedor_sin_mapeo" }), "vendedor_sin_mapeo"],
+    [() => Response.json({ resultado: "creada", solicitudId: "s-1", enviada: false, motivoEnvio: "SolicitudReciboSueldoAdjuntoRequiredError" }), "cargada pero no enviada a Riesgo: SolicitudReciboSueldoAdjuntoRequiredError"],
   ])("lo que no se arregla solo no se reintenta", async (respuesta, motivo) => {
     const { solicitudes, fetchFalso } = servidor(respuesta());
     await expect(solicitudes.crear(pedido)).rejects.toThrow(motivo);

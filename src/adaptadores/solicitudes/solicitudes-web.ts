@@ -21,6 +21,9 @@ export interface PedidoDeSolicitud {
 const esquemaDeRespuesta = z.object({
   resultado: z.enum(["creada", "ya_existe", "no_creada", "en_proceso"]),
   motivo: z.string().optional(),
+  // Si quedó enviada a Riesgo; un Solicitudes Web sin el envío no lo manda.
+  enviada: z.boolean().optional(),
+  motivoEnvio: z.string().optional(),
   solicitudId: z.string().optional(),
 });
 
@@ -61,7 +64,9 @@ export class SolicitudesWeb {
     if (!respuesta.ok) return { motivo: `respondió ${respuesta.status}`, reintentar: respuesta.status >= 500 };
     const cuerpo = esquemaDeRespuesta.safeParse(await respuesta.json().catch(() => undefined));
     if (!cuerpo.success) return { motivo: "respuesta inválida", reintentar: false };
-    const { resultado, motivo, solicitudId } = cuerpo.data;
+    const { resultado, motivo, solicitudId, enviada, motivoEnvio } = cuerpo.data;
+    // Cargada pero sin enviar a Riesgo: es una falla para el agente (pasa el caso a un vendedor), sin reintento.
+    if (solicitudId && enviada === false) return { motivo: `cargada pero no enviada a Riesgo: ${motivoEnvio ?? "sin motivo"}`, reintentar: false };
     if (solicitudId && (resultado === "creada" || resultado === "ya_existe")) return { solicitudId };
     return { motivo: motivo ?? resultado, reintentar: resultado === "en_proceso" };
   }
