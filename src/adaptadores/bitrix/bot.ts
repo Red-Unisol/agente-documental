@@ -3,6 +3,7 @@ import type { Dependencias } from "../../aplicacion/dependencias.js";
 import { type Archivo, type Conversacion, conEvento, conMensaje, nuevaConversacion } from "../../dominio/conversacion/conversacion.js";
 import { esDePrueba, notaDeConversacionDerivada, notaDeLoQueTiene, notaDelTurno } from "../../dominio/conversacion/nota-de-prueba.js";
 import type { EstadoDeNegociacion } from "../../dominio/tipos.js";
+import { type ChatsTomados, ChatsTomadosEnMemoria } from "../archivos/chats-tomados.js";
 import type { ClienteBitrix } from "./cliente-rest.js";
 import { AVISO_DE_PEDIDO_RECHAZADO, type CopiaDeNegociacion, type ReciboDeLaCopia, pareceUnPedidoDePrueba, pedidoDePrueba, pedidoDePruebaRechazado } from "./copia-de-negociacion.js";
 import type { CrmBitrix } from "./crm-bitrix.js";
@@ -41,6 +42,8 @@ interface Colaboradores {
   sesiones: SesionesDeBitrix;
   copias: CopiaDeNegociacion;
   dependencias: Dependencias;
+  // Con qué negociación tiene cada chat. Sin esto se recuerda sólo hasta el próximo reinicio.
+  chatsTomados?: ChatsTomados | undefined;
   // Solicitudes Web, para saber si Riesgo preaprobó y pedir el enlace. Sin esto no se sigue el préstamo.
   prestamos?: Pick<SolicitudesWeb, "estaPreaprobada" | "pedirEnlace"> | undefined;
 }
@@ -72,12 +75,14 @@ export class BotDeBitrix {
   private readonly contestadoAlTomar = new Map<string, number>();
   // Por chat, la negociación por la que el bot entró. Bitrix puede tener el chat atado al contacto y no a la
   // negociación (quien ya era contacto y vuelve): el mensaje no dice de qué negociación es, y sin esto se cedería.
-  private readonly negociacionTomada = new Map<string, string>();
+  private readonly chatsTomados: ChatsTomados;
 
   constructor(
     private readonly opciones: OpcionesDelBot,
     private readonly colaboradores: Colaboradores,
-  ) {}
+  ) {
+    this.chatsTomados = colaboradores.chatsTomados ?? new ChatsTomadosEnMemoria();
+  }
 
   // Devuelve una línea corta de lo que hizo, para el registro del servidor.
   async atenderEvento(evento: Anidado): Promise<string> {
@@ -284,7 +289,11 @@ export class BotDeBitrix {
     if (hoja(usuario, "IS_CONNECTOR") === "N" && hoja(usuario, "IS_BOT") !== "Y") {
       // Escribió una persona de Red Unisol en el chat (no el socio, que entra por un conector): el agente se lo deja y se va.
       const persona = Number(hoja(parametros, "FROM_USER_ID")) || undefined;
-      const negociacionId = await this.negociacionDe(chatId, hoja(parametros, "CHAT_ENTITY_DATA_1"));
+      // Si falla el disco, el chat se cede igual.
+      const negociacionId = await this.negociacionDe(chatId, hoja(parametros, "CHAT_ENTITY_DATA_1")).catch((error: unknown) => {
+        console.error(`No se pudo saber la negociación del chat ${chatId}: ${error instanceof Error ? error.message : String(error)}`);
+        return undefined;
+      });
       // Un número de la lista blanca con negociación propia viene atado a una negociación real que no se toca.
       const deListaBlanca = this.negociacionDeListaBlanca(origenDelChat(hoja(parametros, "CHAT_ENTITY_ID")).telefono) !== undefined;
       const conElCaso = this.opciones.modo === "asignacion" && persona !== undefined && persona !== this.opciones.usuarioAgente && !deListaBlanca && negociacionId;
@@ -296,7 +305,8 @@ export class BotDeBitrix {
       }
       const tocarElCaso = await this.terminarConversacion(chatId, negociacionId, persona);
       this.negociacionesDelBot.delete(negociacionId);
-      this.negociacionTomada.delete(chatId);
+      // Si falla el disco, el chat se cede igual.
+      await this.chatsTomados.borrar(chatId).catch((error: unknown) => console.error(`No se pudo olvidar el chat ${chatId}: ${error instanceof Error ? error.message : String(error)}`));
       await this.cederChat(chatId, persona);
       if (tocarElCaso) await this.dejarleElCaso(chatId, negociacionId, persona);
       return "una persona escribió en el chat: el agente se retira";
@@ -398,12 +408,15 @@ export class BotDeBitrix {
     const chats = await this.colaboradores.sesiones.chatsDeNegociacion(negociacionId);
     if (!chats.length) return `negociación ${negociacionId}: sin chats abiertos`;
     if (responsableId !== agente) {
+      let sueltos = 0;
       for (const chatId of chats) {
+        if (await this.otraDelAgente(chatId, negociacionId)) continue;
         await this.colaboradores.sesiones.soltarChat(chatId, responsableId || undefined);
-        this.negociacionTomada.delete(chatId);
+        await this.chatsTomados.borrar(chatId);
+        sueltos++;
       }
       this.negociacionesDelBot.delete(negociacionId);
-      return `negociación ${negociacionId} asignada a ${responsableId}: el agente suelta ${chats.length} chat(s)`;
+      return `negociación ${negociacionId} asignada a ${responsableId}: el agente suelta ${sueltos} chat(s)`;
     }
     if (this.opciones.listaBlanca && ![...this.opciones.listaBlanca.telefonos.values()].includes(negociacionId)) {
       return `negociación ${negociacionId} asignada al agente pero fuera de la lista blanca: no se toma`;
@@ -416,9 +429,15 @@ export class BotDeBitrix {
     if (!pendientes.length) return `negociación ${negociacionId} asignada al agente: ya la terminó, no retoma sus chats`;
     this.negociacionesDelBot.add(negociacionId);
     const hechos = await Promise.all(pendientes.map(async (chatId) => {
-      this.negociacionTomada.set(chatId, negociacionId);
+      // Entre dos negociaciones del agente manda la más nueva. En la cola del chat: pueden cambiar las dos a la vez.
+      const otra = await this.enOrden(chatId, async () => {
+        const actual = await this.otraDelAgente(chatId, negociacionId);
+        if (actual && Number(actual) > Number(negociacionId)) return actual;
+        await this.chatsTomados.guardar(chatId, negociacionId);
+        return undefined;
+      });
+      if (otra) return `${chatId} sigue con la negociación ${otra}`;
       const hecho = await this.colaboradores.sesiones.tomarChat(chatId, agente);
-      if (hecho !== "tomado") return `${chatId} ${hecho}`;
       return `${chatId} ${hecho}, ${await this.enOrden(chatId, () => this.contestarSiEspera(chatId, negociacionId))}`;
     }));
     return `negociación ${negociacionId} asignada al agente: ${hechos.join(", ")}`;
@@ -427,9 +446,12 @@ export class BotDeBitrix {
   // Recién tomado el chat: si la persona ya escribió y nadie le contestó, el agente le contesta como si acabara de
   // escribir. Pasa cuando Nexo reparte con el chat ya abierto: la persona tocó el botón del recordatorio, o escribió,
   // antes de que el chat pasara al agente, y ese mensaje no le llegó al bot. Si no escribió, espera como siempre.
+  // También si el bot ya estaba adentro pero sin conversación: entró y se cortó antes de contestar.
   // Nunca falla hacia afuera: el chat ya quedó tomado.
   private async contestarSiEspera(chatId: string, negociacionId: string): Promise<string> {
     try {
+      const tomada = await this.chatsTomados.obtener(chatId);
+      if (tomada && tomada !== negociacionId) return `sigue con la negociación ${tomada}`;
       const guardada = await this.colaboradores.dependencias.conversaciones.obtener(chatId);
       if (guardada && sigueVigente(guardada, negociacionId)) return "ya tenía conversación";
       const pendiente = await this.mensajePendiente(chatId);
@@ -471,22 +493,31 @@ export class BotDeBitrix {
     return texto ? { id: String(ultimo.id), texto } : undefined;
   }
 
-  // La negociación del chat: la que le ató Bitrix. En modo asignación, si el chat no trae ninguna, la negociación por la
-  // que el bot entró o, tras un reinicio, la de la conversación guardada mientras siga a nombre del agente.
+  // La negociación del chat: la que le ató Bitrix. En modo asignación, si el chat no trae ninguna, aquella con la que el
+  // agente lo tiene. De quién es la negociación lo controla después decidir, como con cualquier otra.
   private async negociacionDe(chatId: string, datosDeEntidad: string): Promise<string | undefined> {
     const atada = vinculoDelChat(datosDeEntidad).negociacionId;
-    if (atada || this.opciones.modo !== "asignacion") return atada;
-    const tomada = this.negociacionTomada.get(chatId);
+    return atada || this.opciones.modo !== "asignacion" ? atada : this.negociacionConLaQueEsta(chatId);
+  }
+
+  // Aquella por la que el bot entró o, si no quedó anotada, la de la conversación guardada.
+  private async negociacionConLaQueEsta(chatId: string): Promise<string | undefined> {
+    const tomada = await this.chatsTomados.obtener(chatId);
     if (tomada) return tomada;
-    try {
-      const guardada = await this.colaboradores.dependencias.conversaciones.obtener(chatId);
-      if (!guardada || esDePrueba(guardada)) return undefined;
-      const { negociacionId } = guardada.ficha;
-      return (await this.colaboradores.crm.asignacion(negociacionId)).responsableId === this.opciones.usuarioAgente ? negociacionId : undefined;
-    } catch (error) {
-      console.error(`No se pudo saber la negociación del chat ${chatId}: ${error instanceof Error ? error.message : String(error)}`);
-      return undefined;
-    }
+    const guardada = await this.colaboradores.dependencias.conversaciones.obtener(chatId);
+    return guardada && !esDePrueba(guardada) ? guardada.ficha.negociacionId : undefined;
+  }
+
+  // Bitrix puede devolver el mismo chat para varias negociaciones de la persona. Si el agente lo tiene con otra que
+  // sigue a su nombre, devuelve esa: un cambio en una negociación no le saca ni le cambia el chat a la otra. Una que ya
+  // derivó no cuenta: ahí el agente no contesta más.
+  private async otraDelAgente(chatId: string, negociacionId: string): Promise<string | undefined> {
+    const actual = await this.negociacionConLaQueEsta(chatId);
+    if (!actual || actual === negociacionId) return undefined;
+    const guardada = await this.colaboradores.dependencias.conversaciones.obtener(chatId);
+    if (guardada?.ficha.negociacionId === actual && guardada.estado === "derivada") return undefined;
+    const { responsableId, esDelEmbudo } = await this.colaboradores.crm.asignacion(actual);
+    return esDelEmbudo && responsableId === this.opciones.usuarioAgente ? actual : undefined;
   }
 
   private negociacionDeListaBlanca(telefono: string | undefined): string | undefined {
