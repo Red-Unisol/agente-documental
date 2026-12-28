@@ -10,6 +10,8 @@ import { cuilCorrespondeADni, cuilDeLiquidacion } from "../dominio/verificacion/
 import type { DatosDelRecibo } from "../puertos/cliente-crm.js";
 import { type RevisionDeArchivo, revisarArchivo } from "./revisar-archivo.js";
 import { cbuEsValido, type DatosParaLaSolicitud, emailValido, textoDeDatos } from "../dominio/solicitud/datos.js";
+import { celularValido, type CorreccionEnCurso, MESES, pedidosPendientes, type PedidoDeRiesgo, textoDeCorreccion, type TipoDeDocumento } from "../dominio/solicitud/correccion.js";
+import { conCorreccion, pasarAVendedor } from "./correccion-de-riesgo.js";
 import { conDatos } from "./datos-de-la-solicitud.js";
 
 interface Contexto {
@@ -37,6 +39,10 @@ export async function ejecutarHerramienta(llamada: LlamadaAHerramienta, contexto
       return anotarDomicilio(contexto, argumentos.data as ArgumentosDe<"anotar_domicilio">);
     case "anotar_email":
       return anotarEmail(contexto, argumentos.data as ArgumentosDe<"anotar_email">);
+    case "anotar_celular":
+      return anotarCelular(contexto, argumentos.data as ArgumentosDe<"anotar_celular">);
+    case "desestimar_solicitud":
+      return desestimarSolicitud(contexto, argumentos.data as ArgumentosDe<"desestimar_solicitud">);
     case "marcar_falta_documentacion":
       return marcarFaltaDocumentacion(contexto, argumentos.data as ArgumentosDe<"marcar_falta_documentacion">);
     case "derivar":
@@ -66,6 +72,7 @@ const MAXIMO_DE_ARCHIVOS_POR_REVISION = 5;
 async function revisarRecibo({ conversacion, configuracion, dependencias }: Contexto): Promise<ResultadoDeHerramienta> {
   if (conversacion.archivos.length === 0) return { conversacion, resultado: { error: "El socio todavía no mandó ningún archivo." } };
   if (conversacion.estado === "juntando_datos" && conversacion.solicitud) return revisarConstancia({ conversacion, configuracion, dependencias }, conversacion.solicitud);
+  if (conversacion.estado === "corrigiendo" && conversacion.correccion) return revisarParaCorreccion({ conversacion, configuracion, dependencias }, conversacion.correccion);
   if (conversacion.estado === "documentacion_cargada") {
     return { conversacion, resultado: { yaCargado: true, efecto: "Esta solicitud ya tiene un recibo aceptado y cargado. No se revisa otro archivo: confirmale que ya está y que lo va a contactar una persona de Red Unisol." } };
   }
@@ -101,7 +108,7 @@ async function revisarRecibo({ conversacion, configuracion, dependencias }: Cont
 }
 
 function archivosSinRevisar(conversacion: Conversacion): Archivo[] {
-  const revisados = new Set(conversacion.auditoria.filter((e) => e.tipo === "verificacion" || e.tipo === "lectura_de_constancia").map((e) => e.detalle.archivoId));
+  const revisados = new Set(conversacion.auditoria.filter((e) => e.tipo === "verificacion" || e.tipo === "lectura_de_constancia" || e.tipo === "lectura_de_correccion").map((e) => e.detalle.archivoId));
   return conversacion.archivos.filter((archivo) => !revisados.has(archivo.id));
 }
 
@@ -216,18 +223,113 @@ async function revisarConstancia({ conversacion, dependencias }: Contexto, datos
 }
 
 async function anotarDomicilio({ conversacion, dependencias }: Contexto, { calle, numero, localidad }: ArgumentosDe<"anotar_domicilio">): Promise<ResultadoDeHerramienta> {
+  const domicilio = { calle: calle.trim(), localidad: localidad.trim(), ...(numero?.trim() && { numero: numero.trim() }) };
+  const correccion = correccionQuePide(conversacion, "domicilio");
+  if (correccion) return conCorreccion(conversacion, { ...correccion, domicilio }, dependencias, "Domicilio guardado.");
   if (conversacion.estado !== "juntando_datos" || !conversacion.solicitud) {
     return { conversacion, resultado: { error: "Ahora no hace falta el domicilio: se pide recién después de aceptar el recibo." } };
   }
-  const domicilio = { calle: calle.trim(), localidad: localidad.trim(), ...(numero?.trim() && { numero: numero.trim() }) };
   return conDatos(conversacion, { ...conversacion.solicitud, domicilio }, dependencias, "Domicilio guardado.");
 }
 
 async function anotarEmail({ conversacion, dependencias }: Contexto, { email }: ArgumentosDe<"anotar_email">): Promise<ResultadoDeHerramienta> {
-  if (conversacion.estado !== "juntando_datos" || !conversacion.solicitud) {
+  const correccion = correccionQuePide(conversacion, "email");
+  if (!correccion && (conversacion.estado !== "juntando_datos" || !conversacion.solicitud)) {
     return { conversacion, resultado: { error: "Ahora no hace falta el email: se pide recién después de aceptar el recibo." } };
   }
   const valido = emailValido(email);
   if (!valido) return { conversacion, resultado: { email: "invalido", efecto: "Eso no parece un email (tiene que ser como nombre@dominio.com). Pedíselo de nuevo." } };
+  if (correccion) return conCorreccion(conversacion, { ...correccion, email: valido }, dependencias, "Email guardado.");
+  if (!conversacion.solicitud) return { conversacion, resultado: { error: "No hay una solicitud en curso." } };
   return conDatos(conversacion, { ...conversacion.solicitud, email: valido }, dependencias, "Email guardado.");
+}
+
+function correccionQuePide(conversacion: Conversacion, pedido: PedidoDeRiesgo): CorreccionEnCurso | undefined {
+  const { correccion } = conversacion;
+  return conversacion.estado === "corrigiendo" && correccion && pedidosPendientes(correccion).includes(pedido) ? correccion : undefined;
+}
+
+async function anotarCelular({ conversacion, dependencias }: Contexto, { celular }: ArgumentosDe<"anotar_celular">): Promise<ResultadoDeHerramienta> {
+  const correccion = correccionQuePide(conversacion, "celular");
+  if (!correccion) return { conversacion, resultado: { error: "Ahora no hace falta el celular: no lo pidas." } };
+  const valido = celularValido(celular);
+  if (!valido) return { conversacion, resultado: { celular: "invalido", efecto: "No son 10 números con el código de área. Pedíselo de nuevo, sin 0 ni 15." } };
+  return conCorreccion(conversacion, { ...correccion, celular: valido }, dependencias, "Celular guardado.");
+}
+
+// La persona no quiere seguir con una solicitud ya creada: se desestima en Solicitudes Web. Si ahí no se puede
+// (la está mirando Riesgo o ya eligió monto y cuotas), la cierra un vendedor.
+async function desestimarSolicitud({ conversacion, dependencias }: Contexto, { motivo }: ArgumentosDe<"desestimar_solicitud">): Promise<ResultadoDeHerramienta> {
+  if (conversacion.cierre) return { conversacion, resultado: { ok: true, nota: "La solicitud ya estaba cerrada." } };
+  const creada = conversacion.solicitud && (conversacion.estado === "documentacion_cargada" || conversacion.estado === "corrigiendo");
+  if (!creada) return { conversacion, resultado: { error: "Todavía no hay una solicitud creada. Llamá a derivar al vendedor con motivo «no lo quiere» y lo que dijo." } };
+  const { negociacionId } = conversacion.ficha;
+  const efecto = "Listo. Mandale sólo el texto de E18 para quien ya contó el motivo; no digas que lo va a contactar una persona.";
+  let falla = "Solicitudes Web no está configurado";
+  try {
+    const respuesta = await dependencias.solicitudes?.desestimar(negociacionId);
+    if (respuesta?.resultado === "desestimada") {
+      await dependencias.crm.anotar(negociacionId, `Agente documental: el socio no quiere seguir (${motivo}). La solicitud quedó desestimada en Solicitudes Web (negativa del cliente).`);
+      const at = dependencias.reloj.ahora();
+      const { correccion: _yaNo, enlace: _tampoco, ...resto } = conversacion;
+      const evento = { at, tipo: "accion_crm" as const, detalle: { accion: "solicitud_desestimada", motivo } };
+      return { conversacion: { ...conEvento(resto, evento), estado: "documentacion_cargada", cierre: { motivo: "no_quiere_seguir", at: at.toISOString() } }, resultado: { ok: true, efecto } };
+    }
+    if (respuesta) falla = respuesta.motivo;
+  } catch (error) {
+    falla = error instanceof Error ? error.message : String(error);
+  }
+  return { conversacion: await pasarAVendedor(conversacion, dependencias, `El socio no quiere seguir (${motivo}). No se pudo desestimar en Solicitudes Web (${falla}): cerrala a mano.`), resultado: { ok: true, efecto } };
+}
+
+// Lo que manda después de una devolución de Riesgo. El recibo se verifica como el primero; el resto sólo tiene que
+// leerse, y lo mira Riesgo: si no era eso, la devuelve otra vez y sigue un vendedor.
+async function revisarParaCorreccion({ conversacion, configuracion, dependencias }: Contexto, inicial: CorreccionEnCurso): Promise<ResultadoDeHerramienta> {
+  const nuevos = new Set(conversacion.archivos.slice(inicial.archivosPrevios).map((a) => a.id));
+  const pendientes = archivosSinRevisar(conversacion).filter((a) => nuevos.has(a.id)).slice(-MAXIMO_DE_ARCHIVOS_POR_REVISION);
+  if (pendientes.length === 0) return { conversacion, resultado: { yaRevisado: true, efecto: textoDeCorreccion(inicial) } };
+  const ahora = dependencias.reloj.ahora();
+  let actualizada = conversacion;
+  let correccion = inicial;
+  const problemas: string[] = [];
+  for (const archivo of pendientes) {
+    const faltan = pedidosPendientes(correccion);
+    if (faltan.length === 0) break;
+    let hecho: Coincidencia;
+    try {
+      const revision = await revisarArchivo(archivo, { lector: dependencias.lector, ...(faltan.includes("recibo") && { lectorDeRespaldo: dependencias.lectorDeRespaldo }), ficha: conversacion.ficha, reglas: configuracion.reglas, hoy: ahora });
+      for (const uso of revision.usos) actualizada = conEvento(actualizada, { at: ahora, tipo: "uso_de_modelo", detalle: { proposito: "lectura", ...uso } });
+      hecho = coincidencia(revision, archivo, correccion, faltan);
+    } catch {
+      hecho = { problema: "no se pudo leer" };
+    }
+    if ("derivar" in hecho) {
+      actualizada = conEvento(actualizada, { at: ahora, tipo: "lectura_de_correccion", detalle: { archivoId: archivo.id, archivo: archivo.nombre, resultado: "lo revisa una persona" } });
+      return { conversacion: await pasarAVendedor({ ...actualizada, correccion }, dependencias, `Mandó el recibo que pidió Riesgo, pero hay algo para revisar: ${hecho.derivar}.`), resultado: { decision: "derivar", efecto: "La conversación ya fue derivada. Mandá un solo mensaje de cierre sin explicar el motivo interno." } };
+    }
+    if ("problema" in hecho) problemas.push(hecho.problema);
+    else correccion = hecho.correccion;
+    actualizada = conEvento(actualizada, { at: ahora, tipo: "lectura_de_correccion", detalle: { archivoId: archivo.id, archivo: archivo.nombre, resultado: "problema" in hecho ? `no sirvió (${hecho.problema})` : `sirvió (${hecho.pedido})` } });
+  }
+  if (correccion === inicial) return { conversacion: actualizada, resultado: { decision: "pedir_de_nuevo", motivos: problemas, efecto: `Lo que mandó no sirve. Explicale en una frase qué falló y pedíselo de nuevo.\n${textoDeCorreccion(inicial)}` } };
+  return conCorreccion(actualizada, correccion, dependencias, `Se guardó lo que mandó.${problemas.length ? ` Otro archivo no sirvió: ${problemas.join("; ")}.` : ""}`);
+}
+
+type Coincidencia = { pedido: PedidoDeRiesgo; correccion: CorreccionEnCurso } | { problema: string } | { derivar: string };
+
+function coincidencia({ lectura, liquidacion, verificacion }: RevisionDeArchivo, archivo: Archivo, c: CorreccionEnCurso, faltan: PedidoDeRiesgo[]): Coincidencia {
+  const con = (pedido: PedidoDeRiesgo, tipo: TipoDeDocumento, cambios: Partial<CorreccionEnCurso> = {}): Coincidencia =>
+    ({ pedido, correccion: { ...c, ...cambios, documentos: [...c.documentos, { pedido, tipo, archivoId: archivo.id }] } });
+  if (lectura.liquidaciones.length > 0) {
+    if (!faltan.includes("recibo")) return { problema: "es un recibo, y no es lo que falta" };
+    if (verificacion.decision === "derivar") return { derivar: verificacion.motivos.join("; ") };
+    if (verificacion.decision === "pedir_de_nuevo") return { problema: verificacion.motivos.join("; ") };
+    if (c.mes && liquidacion?.periodo && MESES[liquidacion.periodo.mes - 1] !== c.mes) return { problema: `el recibo no es de ${c.mes}` };
+    return con("recibo", "recibo", liquidacion?.bruto !== undefined ? { bruto: liquidacion.bruto } : {});
+  }
+  if (!lectura.legible) return { problema: "no se lee bien" };
+  if (faltan.includes("cbu") && lectura.cbu && cbuEsValido(lectura.cbu)) return con("cbu", "constancia_cbu", { cbu: lectura.cbu });
+  if (lectura.otrosDocumentos.includes("dni")) return faltan.includes("dni") ? con("dni", "dni") : { problema: "es un DNI, y no es lo que falta" };
+  const adicional = faltan.find((p) => p === "movimientos" || p === "certificado");
+  return adicional ? con(adicional, "adicional") : { problema: "no es lo que se pidió" };
 }

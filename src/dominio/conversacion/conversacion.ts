@@ -1,3 +1,4 @@
+import type { CorreccionEnCurso } from "../solicitud/correccion.js";
 import type { DatosParaLaSolicitud } from "../solicitud/datos.js";
 import type { Ficha } from "../tipos.js";
 import type { Verificacion } from "../verificacion/verificar.js";
@@ -5,7 +6,9 @@ import type { Verificacion } from "../verificacion/verificar.js";
 export type Etapa = "DOCUMENTACION" | "REVISION_DOCUMENTAL" | "DOCU_RECIBIDA" | "FALTA_DOCUMENTACION";
 
 // juntando_datos: el recibo ya se aceptó y el agente pide el CBU y el domicilio para la solicitud.
-export type EstadoDeConversacion = "activa" | "derivada" | "juntando_datos" | "documentacion_cargada";
+// corrigiendo: Riesgo devolvió la solicitud y el agente le pide a la persona lo que falta.
+export const ESTADOS_DE_CONVERSACION = ["activa", "derivada", "juntando_datos", "documentacion_cargada", "corrigiendo"] as const;
+export type EstadoDeConversacion = (typeof ESTADOS_DE_CONVERSACION)[number];
 
 export interface Archivo {
   id: string;
@@ -28,6 +31,8 @@ export interface EventoDeAuditoria {
     | "lectura_de_recibo"
     // Un archivo que mandó después del recibo, leído para sacar el CBU de la constancia.
     | "lectura_de_constancia"
+    // Un archivo que mandó para contestar una devolución de Riesgo.
+    | "lectura_de_correccion"
     | "verificacion"
     | "accion_crm"
     | "derivacion"
@@ -65,6 +70,9 @@ export interface Conversacion {
   ultimaVerificacion?: Verificacion;
   solicitud?: DatosParaLaSolicitud;
   enlace?: EnlaceDelPrestamo;
+  correccion?: CorreccionEnCurso;
+  // La solicitud terminó y ya se le avisó: Riesgo la rechazó o la persona no quiso seguir. Fecha en ISO.
+  cierre?: { motivo: "rechazada" | "no_quiere_seguir"; at: string };
   resumen?: ResumenDelHistorial;
   auditoria: EventoDeAuditoria[];
 }

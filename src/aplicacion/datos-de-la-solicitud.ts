@@ -1,6 +1,8 @@
 import { type Conversacion, conEvento } from "../dominio/conversacion/conversacion.js";
 import { esDePrueba } from "../dominio/conversacion/nota-de-prueba.js";
 import { cbuEnTexto, cbusEnTexto, type DatosParaLaSolicitud, datosFaltantes, ocultarCbus, textoDeDatos } from "../dominio/solicitud/datos.js";
+import { pedidosPendientes } from "../dominio/solicitud/correccion.js";
+import { conCorreccion } from "./correccion-de-riesgo.js";
 import type { Dependencias } from "./dependencias.js";
 import type { ResultadoDeHerramienta } from "./ejecutar-herramienta.js";
 
@@ -45,9 +47,16 @@ export async function conDatos(conversacion: Conversacion, datos: DatosParaLaSol
 // En el mensaje guardado el CBU se reemplaza por una marca: no viaja al modelo en los mensajes siguientes.
 export async function conCbuDelTexto(conversacion: Conversacion, texto: string, dependencias: Dependencias): Promise<Conversacion> {
   const datos = conversacion.solicitud;
-  if (conversacion.estado !== "juntando_datos" || !datos || cbusEnTexto(texto).length === 0) return conversacion;
+  const pidiendo = conversacion.estado === "juntando_datos" || conversacion.estado === "corrigiendo";
+  if (!pidiendo || !datos || cbusEnTexto(texto).length === 0) return conversacion;
   const oculta = conUltimoMensaje(conversacion, ocultarCbus(texto));
   const cbu = cbuEnTexto(texto);
+  if (conversacion.estado === "corrigiendo") {
+    const { correccion } = conversacion;
+    if (!cbu || !correccion || !pedidosPendientes(correccion).includes("cbu")) return oculta;
+    const tomado = { at: dependencias.reloj.ahora(), tipo: "accion_crm" as const, detalle: { accion: "cbu_escrito" } };
+    return (await conCorreccion(conEvento(oculta, tomado), { ...correccion, cbu }, dependencias, "")).conversacion;
+  }
   if (!cbu || datos.cbu) return oculta;
   const evento = { at: dependencias.reloj.ahora(), tipo: "accion_crm" as const, detalle: { accion: "cbu_escrito" } };
   return (await conDatos(conEvento(oculta, evento), { ...datos, cbu }, dependencias, "")).conversacion;

@@ -267,7 +267,7 @@ export class CrmBitrix implements ClienteCrm {
   }
 
   // Best effort: si tampoco se puede comentar, queda sólo el log.
-  private async anotar(negociacionId: string, texto: string): Promise<void> {
+  async anotar(negociacionId: string, texto: string): Promise<void> {
     try {
       await this.comentar(negociacionId, texto);
     } catch (error) {

@@ -47,6 +47,8 @@ function lineaDeEvento(evento: EventoDeAuditoria): string {
       return `- Leyó \`${evento.detalle.archivo}\`: ${resumenDeLectura(evento.detalle)}`;
     case "lectura_de_constancia":
       return `- Leyó \`${evento.detalle.archivo}\` buscando la constancia de CBU: CBU ${evento.detalle.cbu}`;
+    case "lectura_de_correccion":
+      return `- Leyó \`${evento.detalle.archivo}\` para lo que pidió Riesgo: ${evento.detalle.resultado}`;
     case "verificacion":
       return `- Verificación → **${evento.detalle.decision}**\n${chequeos(evento.detalle.chequeos)}`;
     case "accion_crm":
@@ -93,6 +95,8 @@ function lineaDeAccion(accion: AccionSimulada): string {
       return `- Negociación ${accion.negociacionId} → etapa ${accion.etapa}`;
     case "transferencia":
       return `- Chat transferido a ${accion.destino}: ${accion.motivo}`;
+    case "nota":
+      return `- Comentario en la negociación ${accion.negociacionId}: ${accion.texto}`;
     case "para_la_oferta":
       return "- Chat para un vendedor, para la oferta (en VENTAS lo reparte Nexo)";
     case "solicitud_creada":

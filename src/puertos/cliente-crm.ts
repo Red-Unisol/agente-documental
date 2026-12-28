@@ -32,6 +32,8 @@ export interface ClienteCrm {
   // Crea la solicitud con todo lo que juntó el agente, sin esperarla: nunca falla hacia afuera. Si no se puede
   // crear, queda anotado en la negociación y el chat pasa a un vendedor.
   crearSolicitud(negociacionId: string, pedido: PedidoDelAgente): Promise<void>;
+  // Deja un comentario interno en la negociación. Nunca falla hacia afuera.
+  anotar(negociacionId: string, texto: string): Promise<void>;
   // Lo que la negociación tiene cargado hoy y el socio puede saber (etapa, línea, créditos activos, oferta...)
   // y si corresponde pedirle el recibo. Se lee en cada mensaje: si alguien cambia la negociación en el CRM,
   // el agente lo ve en el siguiente.

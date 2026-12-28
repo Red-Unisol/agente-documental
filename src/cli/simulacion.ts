@@ -5,6 +5,8 @@ import { CrmSimulado } from "../adaptadores/memoria/crm-simulado.js";
 import { ConfiguracionEnMemoria, ConversacionesEnMemoria, RelojDelSistema, RelojFijo } from "../adaptadores/memoria/repositorios.js";
 import { atenderMensaje, type ResultadoDeAtencion } from "../aplicacion/atender-mensaje.js";
 import { configuracionInicial } from "../aplicacion/configuracion-inicial.js";
+import { clasificarRevision, conAvisoDeRechazo, conCorreccionPedida, pasarAVendedor } from "../aplicacion/correccion-de-riesgo.js";
+import type { GestionDeSolicitudes } from "../puertos/solicitudes.js";
 import { conEnlace } from "../aplicacion/enlace-del-prestamo.js";
 import type { Dependencias } from "../aplicacion/dependencias.js";
 import { leerEntorno } from "../configuracion/entorno.js";
@@ -20,20 +22,21 @@ export interface Simulacion {
   conversacion(): Promise<Conversacion>;
 }
 
-export async function iniciarSimulacion(ficha: Ficha, hoy?: Date, negociacion?: EstadoDeNegociacion, conEnlaceDelPrestamo = false): Promise<Simulacion> {
+export async function iniciarSimulacion(ficha: Ficha, hoy?: Date, negociacion?: EstadoDeNegociacion, conEnlaceDelPrestamo = false, riesgo?: DecisionDeRiesgo): Promise<Simulacion> {
   const entorno = leerEntorno();
   const crm = new CrmSimulado(negociacion);
   const conversaciones = new ConversacionesEnMemoria();
   const dependencias: Dependencias = {
     ...crearModelos(entorno),
     crm,
+    solicitudes: solicitudesSimuladas,
     conversaciones,
     configuracion: new ConfiguracionEnMemoria(configuracionInicial),
     reloj: hoy ? new RelojFijo(hoy) : new RelojDelSistema(),
   };
   const conversacionId = "simulada";
   const nueva = nuevaConversacion(conversacionId, "chat-simulado", ficha);
-  await conversaciones.guardar(conEnlaceDelPrestamo ? preaprobada(nueva, dependencias.reloj.ahora()) : nueva);
+  await conversaciones.guardar(conEnlaceDelPrestamo ? preaprobada(nueva, dependencias.reloj.ahora()) : riesgo ? await conDecision(nueva, riesgo, dependencias) : nueva);
 
   return {
     conversacionId,
@@ -48,6 +51,24 @@ export async function iniciarSimulacion(ficha: Ficha, hoy?: Date, negociacion?: 
       return actual;
     },
   };
+}
+
+// La charla arranca con la solicitud ya decidida por Riesgo: devuelta con ese comentario, o rechazada.
+export type DecisionDeRiesgo = { decision: "revisar"; comentario: string } | { decision: "rechazada" } | { decision: "en_analisis" };
+
+const solicitudesSimuladas: GestionDeSolicitudes = {
+  estado: async () => undefined,
+  corregir: async () => ({ resultado: "reenviada" }),
+  desestimar: async () => ({ resultado: "desestimada" }),
+};
+
+async function conDecision(nueva: Conversacion, riesgo: DecisionDeRiesgo, dependencias: Dependencias): Promise<Conversacion> {
+  const ahora = dependencias.reloj.ahora();
+  const cargada: Conversacion = { ...nueva, estado: "documentacion_cargada", solicitud: { reciboArchivoId: "recibo", recibo: {}, desde: ahora.toISOString() } };
+  if (riesgo.decision === "en_analisis") return cargada;
+  if (riesgo.decision === "rechazada") return conAvisoDeRechazo(cargada, ahora).conversacion;
+  const pedido = await clasificarRevision(riesgo.comentario, dependencias);
+  return pedido ? conCorreccionPedida(cargada, "revision-simulada", pedido, ahora).conversacion : pasarAVendedor(cargada, dependencias, `Riesgo pidió: ${riesgo.comentario}`);
 }
 
 function preaprobada(nueva: Conversacion, ahora: Date): Conversacion {

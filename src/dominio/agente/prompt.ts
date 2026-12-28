@@ -20,6 +20,8 @@ interface Entrada {
   diaDeGracia: number;
   // Qué falta para la solicitud, después de aceptar el recibo.
   datosDeLaSolicitud?: string | undefined;
+  // Riesgo pidió algo más: lo que se pide, recibo incluido, sale sólo de esos datos.
+  corrigiendo?: boolean;
 }
 
 export function armarPromptDelSistema(entrada: Entrada): string {
@@ -39,7 +41,7 @@ function seccion(titulo: string, cuerpo: string): string {
   return `${titulo}:\n${cuerpo}`;
 }
 
-function textoDeFicha({ ficha, hoy, diaDeGracia, negociacion }: Entrada): string {
+function textoDeFicha({ ficha, hoy, diaDeGracia, negociacion, corrigiendo }: Entrada): string {
   const admitidos = periodosAdmitidos(hoy, diaDeGracia).map(nombreDePeriodo).join(" o ");
   return [
     `Nombre: ${ficha.nombre}`,
@@ -47,7 +49,7 @@ function textoDeFicha({ ficha, hoy, diaDeGracia, negociacion }: Entrada): string
     `Convenio: ${ficha.convenio}`,
     `Situación declarada: ${ficha.situacionDeclarada ?? (ficha.sectorDeclarado === "publico" ? "empleo público" : "empleo privado")}${ficha.empleadorDeclarado ? `, en ${ficha.empleadorDeclarado}` : ""}`,
     esJubilado(ficha) ? "Es jubilado/a o pensionado/a: hablá de «recibo de haberes», no de «recibo de sueldo» ni de «empleador» ni de «trabajás en»." : "Es personal activo.",
-    negociacion?.hayQuePedirElRecibo === false
+    corrigiendo ? "Recibo: pedilo sólo si DATOS PARA LA SOLICITUD lo pide, y del mes que diga ahí." : negociacion?.hayQuePedirElRecibo === false
       ? `Recibo: hoy NO hay que pedírselo (ya está cargado o su solicitud está en una etapa posterior a la documentación; esto es para vos, no se lo expliques). No lo pidas ni en el saludo ni al cerrar un mensaje, aunque un escenario lo indique: saludá y respondé lo que pregunta. Sólo si pregunta qué sigue, o si no pregunta nada, decile que su solicitud sigue con el equipo de Red Unisol. Si manda un recibo por su cuenta, revisalo igual; el que sirve es el de ${admitidos}.`
       : `Recibo que necesitamos: el de ${admitidos}`,
     "El DNI y el CUIL los verifica el sistema, no vos: nunca los pidas ni los repitas. El CBU sólo se pide cuando DATOS PARA LA SOLICITUD lo marca como faltante, y nunca lo repetís.",

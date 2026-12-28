@@ -27,6 +27,8 @@ const esquemaDeEval = z.object({
   negociacion: z.object({ hayQuePedirElRecibo: z.boolean().default(true), datos: z.array(z.object({ etiqueta: z.string(), valor: z.string() })).default([]) }).optional(),
   // La charla arranca con la solicitud ya preaprobada y el enlace para elegir monto y cuotas recién mandado.
   conEnlaceDelPrestamo: z.boolean().default(false),
+  // La charla arranca con la solicitud ya enviada: en análisis, devuelta por Riesgo con ese comentario, o rechazada.
+  riesgo: z.discriminatedUnion("decision", [z.object({ decision: z.literal("revisar"), comentario: z.string() }), z.object({ decision: z.literal("rechazada") }), z.object({ decision: z.literal("en_analisis") })]).optional(),
   turnos: z.array(z.object({ texto: z.string(), archivo: z.string().optional() })),
   esperado: esquemaDeEsperado,
 });
@@ -55,7 +57,7 @@ async function correr(archivo: string): Promise<CasoCorrido> {
   const evaluacion = esquemaDeEval.parse(JSON.parse(await readFile(join(CARPETA_DE_CASOS, archivo), "utf8")));
   const { situacionDeclarada, ...resto } = evaluacion.ficha;
   const ficha = { ...resto, ...(situacionDeclarada && { situacionDeclarada }) };
-  const simulacion = await iniciarSimulacion(ficha, evaluacion.hoy ? new Date(`${evaluacion.hoy}T12:00:00`) : undefined, evaluacion.negociacion, evaluacion.conEnlaceDelPrestamo);
+  const simulacion = await iniciarSimulacion(ficha, evaluacion.hoy ? new Date(`${evaluacion.hoy}T12:00:00`) : undefined, evaluacion.negociacion, evaluacion.conEnlaceDelPrestamo, evaluacion.riesgo);
   for (const turno of evaluacion.turnos) await simulacion.enviar(turno.texto, turno.archivo);
 
   const conversacion = await simulacion.conversacion();
