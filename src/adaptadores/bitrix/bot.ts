@@ -305,8 +305,7 @@ export class BotDeBitrix {
       }
       const tocarElCaso = await this.terminarConversacion(chatId, negociacionId, persona);
       this.negociacionesDelBot.delete(negociacionId);
-      // Si falla el disco, el chat se cede igual.
-      await this.chatsTomados.borrar(chatId).catch((error: unknown) => console.error(`No se pudo olvidar el chat ${chatId}: ${error instanceof Error ? error.message : String(error)}`));
+      await this.olvidarChat(chatId);
       await this.cederChat(chatId, persona);
       if (tocarElCaso) await this.dejarleElCaso(chatId, negociacionId, persona);
       return "una persona escribió en el chat: el agente se retira";
@@ -410,10 +409,13 @@ export class BotDeBitrix {
     if (responsableId !== agente) {
       let sueltos = 0;
       for (const chatId of chats) {
-        if (await this.otraDelAgente(chatId, negociacionId)) continue;
-        await this.colaboradores.sesiones.soltarChat(chatId, responsableId || undefined);
-        await this.chatsTomados.borrar(chatId);
-        sueltos++;
+        // En la cola del chat: otra negociación de la persona puede estar tomándolo a la vez.
+        await this.enOrden(chatId, async () => {
+          if (await this.otraDelAgente(chatId, negociacionId)) return;
+          await this.colaboradores.sesiones.soltarChat(chatId, responsableId || undefined);
+          await this.olvidarChat(chatId);
+          sueltos++;
+        });
       }
       this.negociacionesDelBot.delete(negociacionId);
       return `negociación ${negociacionId} asignada a ${responsableId}: el agente suelta ${sueltos} chat(s)`;
@@ -451,7 +453,9 @@ export class BotDeBitrix {
   private async contestarSiEspera(chatId: string, negociacionId: string): Promise<string> {
     try {
       const tomada = await this.chatsTomados.obtener(chatId);
-      if (tomada && tomada !== negociacionId) return `sigue con la negociación ${tomada}`;
+      // Siempre se anota antes de llegar acá: si ya no está, una persona escribió mientras el agente entraba y es suyo.
+      if (!tomada) return "lo tomó una persona";
+      if (tomada !== negociacionId) return `sigue con la negociación ${tomada}`;
       const guardada = await this.colaboradores.dependencias.conversaciones.obtener(chatId);
       if (guardada && sigueVigente(guardada, negociacionId)) return "ya tenía conversación";
       const pendiente = await this.mensajePendiente(chatId);
@@ -498,6 +502,15 @@ export class BotDeBitrix {
   private async negociacionDe(chatId: string, datosDeEntidad: string): Promise<string | undefined> {
     const atada = vinculoDelChat(datosDeEntidad).negociacionId;
     return atada || this.opciones.modo !== "asignacion" ? atada : this.negociacionConLaQueEsta(chatId);
+  }
+
+  // Si falla el disco, el chat se cede o se suelta igual.
+  private async olvidarChat(chatId: string): Promise<void> {
+    try {
+      await this.chatsTomados.borrar(chatId);
+    } catch (error) {
+      console.error(`No se pudo olvidar el chat ${chatId}: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   // Aquella por la que el bot entró o, si no quedó anotada, la de la conversación guardada.

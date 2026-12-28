@@ -236,7 +236,7 @@ describe("al tomar el chat, con la persona escribiendo en ese momento", () => {
 // Quien ya era contacto y vuelve: Bitrix deja el chat atado al contacto aunque la negociación nueva sea del agente.
 describe("chat atado al contacto y no a la negociación", () => {
   const CONTACTO = "Y|CONTACT|193441|N|N|7001";
-  function conContacto({ guardada, responsable = 127363, sinMensajes = false, responsables = {} }: { guardada?: { estado: string; ficha: { negociacionId: string }; auditoria: unknown[]; mensajes: unknown[] }; responsable?: number; sinMensajes?: boolean; responsables?: Record<string, number> } = {}) {
+  function conContacto({ guardada, responsable = 127363, sinMensajes = false, responsables = {}, hecho = "tomado", alTomarlo, fallaAlOlvidar = false }: { guardada?: { estado: string; ficha: { negociacionId: string }; auditoria: unknown[]; mensajes: unknown[] }; responsable?: number; sinMensajes?: boolean; responsables?: Record<string, number>; hecho?: "tomado" | "ya estaba"; alTomarlo?: () => void; fallaAlOlvidar?: boolean } = {}) {
     const llamadas: string[] = [];
     const guardadas = new Map<string, unknown>(guardada ? [["55", guardada]] : []);
     vi.mocked(atenderMensaje).mockReset().mockImplementation(async (entrante) =>
@@ -262,9 +262,11 @@ describe("chat atado al contacto y no a la negociación", () => {
         avisarQueLaTomoUnaPersona: async (chat: string, id: string) => { llamadas.push(`nexo ${chat} ${id}`); },
       },
       fichas: { deNegociacion: async (negociacionId: string) => ({ negociacionId }) },
-      sesiones: { chatsDeNegociacion: async () => ["55"], tomarChat: async () => "tomado" as const, soltarChat: async (id: string) => { llamadas.push(`soltar ${id}`); } },
+      sesiones: { chatsDeNegociacion: async () => ["55"], tomarChat: async () => { alTomarlo?.(); return hecho; }, soltarChat: async (id: string) => { llamadas.push(`soltar ${id}`); } },
     };
-    const colaboradoresConDisco = { ...colaboradores, chatsTomados: new ChatsTomadosEnMemoria() };
+    const chatsTomados = new ChatsTomadosEnMemoria();
+    if (fallaAlOlvidar) chatsTomados.borrar = async () => { throw new Error("disco lleno"); };
+    const colaboradoresConDisco = { ...colaboradores, chatsTomados };
     const nueva = () => new BotDeBitrix({ botId: 1, negociacionDePrueba: undefined, modo: "asignacion", usuarioAgente: 127363 }, colaboradoresConDisco as never);
     let instancia = nueva();
     const escribe = (texto: string, persona?: number) => instancia.atenderEvento({
@@ -347,6 +349,27 @@ describe("chat atado al contacto y no a la negociación", () => {
     const { instancia, guardadas } = conContacto({ guardada: deLa("800", "juntando_datos"), sinMensajes: true });
     await instancia.atenderCambioDeNegociacion("903");
     expect(guardadas.get("55")).toMatchObject({ estado: "juntando_datos", ficha: { negociacionId: "800" } });
+  });
+
+  it("si una persona del equipo escribe mientras el agente entra, el chat queda con ella y no va a la cola", async () => {
+    for (const hecho of ["tomado", "ya estaba"] as const) {
+      let mensaje: Promise<string> | undefined;
+      const prueba = conContacto({ hecho, alTomarlo: () => { mensaje = prueba.escribe("Te escribo yo", 20); } });
+      expect(await prueba.instancia.atenderCambioDeNegociacion("903")).toContain("lo tomó una persona");
+      expect(await mensaje).toContain("el agente se retira");
+      expect(prueba.llamadas).toEqual(["imopenlines.bot.session.transfer 20", "pasar 903 20", "nexo 55 903"]);
+    }
+  });
+
+  it("al reasignarla suelta el chat aunque falle el disco", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { instancia, llamadas, responsables } = conContacto({ sinMensajes: true, fallaAlOlvidar: true });
+    await instancia.atenderCambioDeNegociacion("903");
+    responsables["903"] = 20;
+    expect(await instancia.atenderCambioDeNegociacion("903")).toContain("suelta 1 chat(s)");
+    expect(llamadas).toEqual(["soltar 55"]);
+    expect(error).toHaveBeenCalledWith("No se pudo olvidar el chat 55: disco lleno");
+    error.mockRestore();
   });
 
   it("si la actual ya no es del agente, la otra sí toma el chat", async () => {
