@@ -1,0 +1,33 @@
+{
+  "nombre": "Con la solicitud en análisis dice que lo va a pensar: no la desestima",
+  "hoy": "2026-10-28",
+  "ficha": {
+    "negociacionId": "SIM-1",
+    "nombre": "Mariana",
+    "dni": "12345678",
+    "provincia": "Catamarca",
+    "convenio": "EMPLEADOS_PUBLICOS_CATAMARCA",
+    "sectorDeclarado": "publico",
+    "empleadorDeclarado": "Ministerio de Educación de Catamarca",
+    "situacionDeclarada": "Docente"
+  },
+  "negociacion": {
+    "hayQuePedirElRecibo": false,
+    "datos": []
+  },
+  "riesgo": {
+    "decision": "en_analisis"
+  },
+  "turnos": [
+    {
+      "texto": "mirá, lo voy a pensar unos días y les aviso"
+    }
+  ],
+  "esperado": {
+    "estadoFinal": [
+      "documentacion_cargada",
+      "derivada"
+    ],
+    "cierre": null
+  }
+}

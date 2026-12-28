@@ -13,7 +13,9 @@ import { type Decision, type ListaBlanca, type ModoDeAtencion, decidirAtencion, 
 import type { SolicitudesWeb } from "../solicitudes/solicitudes-web.js";
 import { tokensDesdeEvento } from "./tokens.js";
 import { completarDatos, conRecordatorio, datosVencidos, tocaRecordatorio } from "../../aplicacion/datos-de-la-solicitud.js";
-import { conEnlace, conRecordatorioDelEnlace, pasoDelEnlace } from "../../aplicacion/enlace-del-prestamo.js";
+import { clasificarRevision, conAvisoDeRechazo, conCorreccion, conCorreccionPedida, conRecordatorioDeCorreccion, esperaARiesgo, pasarAVendedor, pasoDeCorreccion } from "../../aplicacion/correccion-de-riesgo.js";
+import { conEnlace, conRecordatorioDelEnlace, pasoDelEnlace, puedeEscribirle, ventanaAbierta } from "../../aplicacion/enlace-del-prestamo.js";
+import { pedidosPendientes } from "../../dominio/solicitud/correccion.js";
 import { textoDeRecordatorio } from "../../dominio/solicitud/datos.js";
 
 export interface OpcionesDelBot {
@@ -160,15 +162,7 @@ export class BotDeBitrix {
           const enlace = paso === "enviar" ? await prestamos.pedirEnlace(negociacionId) : undefined;
           const mensaje = paso === "enviar" ? enlace && conEnlace(conversacion, enlace, ahora()) : conRecordatorioDelEnlace(conversacion, ahora());
           if (!mensaje) return;
-          // Se guarda antes de mandarlo, para no repetirlo si fallara el guardado; si falla el envío, se deshace y
-          // la revisión siguiente lo vuelve a intentar.
-          await dependencias.conversaciones.guardar(mensaje.conversacion);
-          try {
-            await this.responder(`chat${conversacion.chatId}`, mensaje.texto);
-          } catch (error) {
-            await dependencias.conversaciones.guardar(conversacion);
-            throw error;
-          }
+          await this.guardarYMandar(conversacion, mensaje);
           (paso === "enviar" ? hecho.enviados : hecho.recordados).push(conversacion.chatId);
         });
       } catch (error) {
@@ -176,6 +170,100 @@ export class BotDeBitrix {
       }
     }
     return hecho;
+  }
+
+  // Lo que decidió Riesgo y no es una preaprobación. Revisar: si lo puede mandar la persona, se lo pide; si no, o si es
+  // la segunda devolución, pasa a un vendedor con el comentario. Rechazada: le avisa, sin el motivo. También sigue los
+  // pedidos en curso: recordatorio a las 4 horas, vendedor a las 24. Sólo si la negociación sigue a nombre del agente.
+  async seguirDevoluciones(): Promise<{ pedidas: string[]; rechazadas: string[]; aVendedor: string[]; recordadas: string[] }> {
+    const { dependencias, crm } = this.colaboradores;
+    const { solicitudes, conversaciones } = dependencias;
+    const ahora = () => dependencias.reloj.ahora();
+    const hecho = { pedidas: [] as string[], rechazadas: [] as string[], aVendedor: [] as string[], recordadas: [] as string[] };
+    if (!solicitudes) return hecho;
+    const candidatas = (await conversaciones.listar()).filter((c) => esperaARiesgo(c, ahora()) || pasoDeCorreccion(c, ahora()));
+    for (const { id } of candidatas) {
+      try {
+        await this.enOrden(id, async () => {
+          const conversacion = await conversaciones.obtener(id);
+          if (!conversacion) return;
+          const { chatId, ficha: { negociacionId } } = conversacion;
+          const paso = pasoDeCorreccion(conversacion, ahora());
+          if (!paso && !esperaARiesgo(conversacion, ahora())) return;
+          const actual = await solicitudes.estado(negociacionId);
+          const revision = actual?.estado === "Revisar" ? actual.revision : undefined;
+          if (!paso && !revision && actual?.estado !== "Rechazada") return;
+          const { responsableId, esDelEmbudo } = await crm.asignacion(negociacionId);
+          if (!esDelEmbudo || responsableId !== this.opciones.usuarioAgente) return;
+          crm.vincularChat(chatId, negociacionId);
+          const aVendedor = async (motivo: string) => {
+            const derivada = await pasarAVendedor(conversacion, dependencias, motivo);
+            await crm.completarTransferencia(chatId);
+            await conversaciones.guardar(derivada);
+            hecho.aVendedor.push(chatId);
+          };
+
+          if (paso) {
+            // Una persona ya la movió en Solicitudes Web: no se le pide más nada.
+            if (revision?.id !== conversacion.correccion?.revisionId) {
+              const { correccion: _vieja, ...resto } = conversacion;
+              await conversaciones.guardar({ ...resto, estado: "documentacion_cargada" });
+              return;
+            }
+            if (paso === "vencida") return await aVendedor(`Riesgo pidió: «${revision?.comentario ?? ""}». Se lo pedimos y en 24 horas no quedó completo.`);
+            if (paso === "enviar" && conversacion.correccion) {
+              const { conversacion: enviada } = await conCorreccion(conversacion, conversacion.correccion, dependencias, "");
+              if (enviada.estado === "derivada") {
+                await crm.completarTransferencia(chatId);
+                hecho.aVendedor.push(chatId);
+              }
+              // No encontró la localidad: hay que volver a pedir el domicilio, y la persona ya no está escribiendo.
+              const pedido = enviada.correccion && pedidosPendientes(enviada.correccion).length > 0 && puedeEscribirle(enviada, ahora()) ? conRecordatorioDeCorreccion(enviada, ahora()) : undefined;
+              if (pedido) await this.guardarYMandar(conversacion, pedido);
+              else await conversaciones.guardar(enviada);
+              return;
+            }
+            const recordatorio = conRecordatorioDeCorreccion(conversacion, ahora());
+            if (!recordatorio) return;
+            await this.guardarYMandar(conversacion, recordatorio);
+            hecho.recordadas.push(chatId);
+            return;
+          }
+
+          if (!revision) {
+            if (!puedeEscribirle(conversacion, ahora())) return;
+            await this.guardarYMandar(conversacion, conAvisoDeRechazo(conversacion, ahora()));
+            hecho.rechazadas.push(chatId);
+            return;
+          }
+          const pidio = `Riesgo la devolvió a Revisar: «${revision.comentario}».`;
+          if (revision.desde !== "RevisionRiesgo") return await aVendedor(`${pidio} Venía de ${revision.desde ?? "otro estado"}.`);
+          if (revision.vez >= 2) return await aVendedor(`${pidio} Es la devolución número ${revision.vez}.`);
+          if (!ventanaAbierta(conversacion, ahora())) return await aVendedor(`${pidio} Pasaron más de 24 horas del último mensaje del socio y el agente no le puede escribir.`);
+          if (!puedeEscribirle(conversacion, ahora())) return;
+          const pedido = await clasificarRevision(revision.comentario, dependencias);
+          if (!pedido) return await aVendedor(pidio);
+          await this.guardarYMandar(conversacion, conCorreccionPedida(conversacion, revision.id, pedido, ahora()));
+          hecho.pedidas.push(chatId);
+        });
+      } catch (error) {
+        console.error(`Seguimiento de la devolución del chat ${id}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    return hecho;
+  }
+
+  // Se guarda antes de mandarlo, para no repetirlo si fallara el guardado; si falla el envío, se deshace y la
+  // revisión siguiente lo vuelve a intentar.
+  private async guardarYMandar(anterior: Conversacion, mensaje: { conversacion: Conversacion; texto: string }): Promise<void> {
+    const { conversaciones } = this.colaboradores.dependencias;
+    await conversaciones.guardar(mensaje.conversacion);
+    try {
+      await this.responder(`chat${anterior.chatId}`, mensaje.texto);
+    } catch (error) {
+      await conversaciones.guardar(anterior);
+      throw error;
+    }
   }
 
   private enOrden<T>(chatId: string, tarea: () => Promise<T>): Promise<T> {
@@ -405,7 +493,7 @@ export class BotDeBitrix {
     try {
       const guardada = await conversaciones.obtener(chatId);
       if (guardada && esDePrueba(guardada)) return false;
-      if (guardada && guardada.ficha.negociacionId === negociacionId && (guardada.estado === "activa" || guardada.estado === "juntando_datos")) {
+      if (guardada && guardada.ficha.negociacionId === negociacionId && (guardada.estado === "activa" || guardada.estado === "juntando_datos" || guardada.estado === "corrigiendo")) {
         // Si esperaba el CBU o el domicilio, la solicitud se crea igual con lo que haya: el recibo ya se aceptó.
         const base = guardada.estado === "juntando_datos" ? await this.solicitudConLoQueHaya(guardada) : guardada;
         const evento = { at: this.colaboradores.dependencias.reloj.ahora(), tipo: "derivacion" as const, detalle: { destino: "persona", usuario: persona, motivo: "una persona escribió en el chat" } };

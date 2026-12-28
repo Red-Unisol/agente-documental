@@ -1,4 +1,4 @@
-import type { NombreDeHerramienta, NombreDeHerramientaDelPedido } from "../dominio/agente/herramientas.js";
+import type { todasLasHerramientas } from "../dominio/agente/herramientas.js";
 import type { UsoDelModelo } from "../dominio/costos/uso.js";
 
 export interface LlamadaAHerramienta {
@@ -18,11 +18,13 @@ export type EleccionDelModelo = { tipo: "texto"; texto: string } | { tipo: "llam
 
 export type RespuestaDelModelo = EleccionDelModelo & { uso: UsoDelModelo };
 
+type HerramientaDelModelo = keyof typeof todasLasHerramientas;
+
 export interface PeticionAlModelo {
   sistema: string;
   mensajes: MensajeParaElModelo[];
-  herramientas: (NombreDeHerramienta | NombreDeHerramientaDelPedido)[];
-  herramientaObligatoria?: NombreDeHerramienta | NombreDeHerramientaDelPedido;
+  herramientas: HerramientaDelModelo[];
+  herramientaObligatoria?: HerramientaDelModelo;
 }
 
 export interface ModeloConversacional {

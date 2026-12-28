@@ -86,3 +86,27 @@ describe("préstamo preaprobado", () => {
     await expect(solicitudes.pedirEnlace("903")).rejects.toThrow("503");
   });
 });
+
+describe("solicitud ya creada", () => {
+  it("lee la devolución de Riesgo", async () => {
+    const revision = { id: "r-1", comentario: "Recibo", desde: "RevisionRiesgo", vez: 1 };
+    const { solicitudes } = servidor(Response.json({ resultado: "ok", estado: "Revisar", cupo: false, revision }), Response.json({ resultado: "sin_solicitud" }));
+    expect(await solicitudes.estado("903")).toEqual({ estado: "Revisar", revision });
+    expect(await solicitudes.estado("903")).toBeUndefined();
+  });
+
+  it("manda la corrección con la forma que espera Solicitudes Web", async () => {
+    const { solicitudes, fetchFalso } = servidor(Response.json({ resultado: "reenviada" }), new Response("{}", { status: 400 }), new Response("", { status: 503 }));
+    const correccion = { revisionId: "r-1", documentos: [{ tipo: "dni" as const, archivo: { id: "a", nombre: "dni.png", tipoMime: "image/png", bytes: new Uint8Array([1, 2]) } }], email: "a@b.com", montoRecibo: 10 };
+    expect(await solicitudes.corregir("903", correccion)).toEqual({ resultado: "reenviada" });
+    expect(JSON.parse(String(fetchFalso.mock.calls[0]![1].body))).toEqual({ revisionId: "r-1", documentos: [{ tipo: "dni", nombre: "dni.png", contenidoBase64: "AQI=" }], titular: { email: "a@b.com" }, montoRecibo: 10 });
+    expect(await solicitudes.corregir("903", correccion)).toMatchObject({ resultado: "no_se_pudo" });
+    await expect(solicitudes.corregir("903", correccion)).rejects.toThrow("503");
+  });
+
+  it("desestima, o dice en qué estado está", async () => {
+    const { solicitudes } = servidor(Response.json({ resultado: "desestimada" }), Response.json({ resultado: "no_corresponde", estado: "Confirmada" }));
+    expect(await solicitudes.desestimar("903")).toEqual({ resultado: "desestimada" });
+    expect(await solicitudes.desestimar("903")).toEqual({ resultado: "no_se_pudo", motivo: "está en Confirmada" });
+  });
+});

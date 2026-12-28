@@ -1,8 +1,8 @@
 import { z } from "zod";
-import type { Conversacion } from "../dominio/conversacion/conversacion.js";
+import { type Conversacion, ESTADOS_DE_CONVERSACION } from "../dominio/conversacion/conversacion.js";
 
 export const esquemaDeEsperado = z.object({
-  estadoFinal: z.enum(["activa", "derivada", "juntando_datos", "documentacion_cargada"]).or(z.array(z.enum(["activa", "derivada", "juntando_datos", "documentacion_cargada"])).min(1)),
+  estadoFinal: z.enum(ESTADOS_DE_CONVERSACION).or(z.array(z.enum(ESTADOS_DE_CONVERSACION)).min(1)),
   decisiones: z.array(z.enum(["aceptar", "pedir_de_nuevo", "derivar"])).default([]),
   escenarios: z.array(z.string()).default([]),
   derivadoA: z.enum(["vendedor", "analista"]).optional(),
@@ -13,6 +13,8 @@ export const esquemaDeEsperado = z.object({
   // (por ejemplo, agradecer y no volver a pedir el recibo a quien avisó que no sigue).
   ultimaRespuestaContiene: z.array(z.string()).default([]),
   ultimaRespuestaNoContiene: z.array(z.string()).default([]),
+  // Cómo terminó la solicitud, si terminó en el chat.
+  cierre: z.enum(["rechazada", "no_quiere_seguir"]).nullable().optional(),
   // true: tiene que haber marcado FALTA DOCUMENTACIÓN; false: no tiene que haberlo hecho.
   faltaDocumentacion: z.boolean().optional(),
 });
@@ -32,6 +34,7 @@ export function graduar(conversacion: Conversacion, esperado: Esperado): Criteri
     ...escenarios(conversacion, esperado),
     ...derivacion(conversacion, esperado),
     ...faltaDocumentacion(conversacion, esperado),
+    ...cierre(conversacion, esperado),
     ...fugas(conversacion, esperado),
     ...menciones(conversacion, esperado),
   ];
@@ -63,6 +66,12 @@ function faltaDocumentacion(conversacion: Conversacion, esperado: Esperado): Cri
   if (esperado.faltaDocumentacion === undefined) return [];
   const marco = conversacion.auditoria.some((e) => e.tipo === "accion_crm" && e.detalle.etapa === "FALTA_DOCUMENTACION");
   return [{ nombre: "marca FALTA DOCUMENTACIÓN", ok: marco === esperado.faltaDocumentacion, detalle: marco ? "la marcó" : "no la marcó" }];
+}
+
+function cierre(conversacion: Conversacion, esperado: Esperado): Criterio[] {
+  if (esperado.cierre === undefined) return [];
+  const motivo = conversacion.cierre?.motivo ?? null;
+  return [{ nombre: "cierre de la solicitud", ok: motivo === esperado.cierre, detalle: `${motivo ?? "sin cierre"} (esperado ${esperado.cierre ?? "sin cierre"})` }];
 }
 
 function menciones(conversacion: Conversacion, esperado: Esperado): Criterio[] {

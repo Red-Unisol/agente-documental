@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MESES, PEDIDOS_DE_RIESGO } from "../solicitud/correccion.js";
 import { BANCOS, ORGANISMOS, PROVINCIAS, SITUACIONES_DECLARABLES } from "../pedido/catalogos.js";
 
 export const HERRAMIENTA_CARGAR_ESCENARIO = "cargar_escenario";
@@ -23,6 +24,14 @@ export const definicionesDeHerramientas = {
   anotar_email: {
     descripcion: "Guarda el email que escribió el socio para su solicitud. Sólo cuando DATOS PARA LA SOLICITUD lo pide. Si no tiene forma de email, te lo dice: pedíselo de nuevo. Te devuelve qué falta todavía.",
     argumentos: z.object({ email: z.string().min(1).describe("El email, como lo escribió") }),
+  },
+  anotar_celular: {
+    descripcion: "Guarda el celular de contacto que escribió el socio. Sólo cuando DATOS PARA LA SOLICITUD lo pide. Si no tiene 10 números con el código de área, te lo dice: pedíselo de nuevo. Te devuelve qué falta todavía.",
+    argumentos: z.object({ celular: z.string().min(1).describe("El número, como lo escribió") }),
+  },
+  desestimar_solicitud: {
+    descripcion: "Cierra la solicitud porque el socio dijo con claridad que ya no quiere el crédito. Sólo si DATOS PARA LA SOLICITUD dice que ya está en análisis, preaprobada o que el equipo pidió algo más. Que lo quiera pensar, que lo posponga, que se queje o que pregunte NO alcanza. No le escribe al socio: después mandale el cierre de E18.",
+    argumentos: z.object({ motivo: z.string().describe("Lo que dijo, en pocas palabras") }),
   },
   marcar_falta_documentacion: {
     descripcion: "Marca la negociación como FALTA DOCUMENTACION sólo cuando el socio dice con sus palabras que no puede mandar el recibo ahora (lo manda otro día, no lo tiene, lo tiene otra persona). Que pregunte qué es o de dónde se baja, o que avise que lo está mandando, NO es motivo para marcarla.",
@@ -69,4 +78,16 @@ export type NombreDeHerramientaDelPedido = keyof typeof herramientasDelPedido;
 
 export const nombresDeHerramientasDelPedido = Object.keys(herramientasDelPedido) as NombreDeHerramientaDelPedido[];
 
-export const todasLasHerramientas = { ...definicionesDeHerramientas, ...herramientasDelPedido };
+// Para entender qué pide Riesgo en una devolución. Va aparte: no es parte de la charla.
+export const herramientaDeClasificacion = {
+  clasificar_devolucion: {
+    descripcion: "Registra qué pide el comentario del analista.",
+    argumentos: z.object({
+      resoluble: z.boolean().describe("true sólo si todo lo que pide lo puede mandar la persona por chat"),
+      pedidos: z.array(z.enum(PEDIDOS_DE_RIESGO)).describe("Vacío si no es resoluble"),
+      mes: z.enum(MESES).nullable().describe("El mes del recibo, sólo si lo dice; si no, null"),
+    }),
+  },
+} as const;
+
+export const todasLasHerramientas = { ...definicionesDeHerramientas, ...herramientasDelPedido, ...herramientaDeClasificacion };

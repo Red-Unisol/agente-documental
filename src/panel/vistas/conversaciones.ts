@@ -8,6 +8,7 @@ const ETIQUETA_DE_ESTADO: Record<CasoCorrido["estadoFinal"], Html> = {
   derivada: chip("violeta", "Derivada"),
   juntando_datos: chip("alerta", "Pidiendo datos"),
   documentacion_cargada: chip("ok", "Cargada"),
+  corrigiendo: chip("alerta", "Pidió algo Riesgo"),
 };
 
 export function vistaDeConversaciones(corrida: Corrida | undefined, seleccionado: string | undefined): { cuerpo: Html; subtitulo: string } {
@@ -69,6 +70,8 @@ function paso(evento: EventoDeAuditoria, numero: number): Html {
       return bloque(n, "Leyó el archivo", resumenDeLectura(d));
     case "lectura_de_constancia":
       return bloque(n, "Leyó la constancia de CBU", `CBU ${escapar(d.cbu)}`);
+    case "lectura_de_correccion":
+      return bloque(n, "Leyó lo que pidió Riesgo", escapar(d.resultado));
     case "verificacion":
       return `<div class="paso"><span class="n">${n}</span><div><h4>Verificó · decide el sistema, no el modelo</h4><ul>${(d.chequeos as { ok: boolean; nombre: string; detalle: string }[]).map((c) => `<li class="${c.ok ? "" : "no"}"><b>${escapar(c.nombre)}</b> · ${escapar(c.detalle)}</li>`).join("")}</ul><p class="pie">Decisión: ${chipDeDecision(String(d.decision))}</p></div></div>`;
     case "accion_crm":

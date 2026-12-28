@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { CorreccionDeSolicitud, EstadoDeSolicitud, GestionDeSolicitudes, ResultadoDeCorreccion, ResultadoDeDesestimar } from "../../puertos/solicitudes.js";
 
 const TIEMPO_MAXIMO_MS = 90_000; // El alta consulta Vimarx y guarda el archivo.
 const TIEMPO_MAXIMO_CONSULTA_MS = 15_000;
@@ -28,18 +29,24 @@ const esquemaDeRespuesta = z.object({
   solicitudId: z.string().optional(),
 });
 
-const esquemaDeEstado = z.object({ resultado: z.enum(["ok", "sin_solicitud"]), estado: z.string().optional(), cupo: z.boolean().optional() });
+const esquemaDeEstado = z.object({ resultado: z.enum(["ok", "sin_solicitud"]), estado: z.string().optional(), cupo: z.boolean().optional(),
+  revision: z.object({ id: z.string(), comentario: z.string(), desde: z.string().nullable(), vez: z.number() }).optional(),
+});
+const esquemaDeCorreccion = z.object({ resultado: z.enum(["reenviada", "en_proceso", "no_corresponde", "localidad_no_encontrada", "sin_solicitud", "no_se_pudo"]), motivo: z.string().optional() });
+const esquemaDeDesestimar = z.object({ resultado: z.enum(["desestimada", "en_proceso", "no_corresponde", "sin_solicitud", "no_se_pudo"]), motivo: z.string().optional(), estado: z.string().optional() });
 const esquemaDeEnlace = z.object({
   resultado: z.enum(["ok", "sin_solicitud", "no_preaprobada", "sin_cupo"]),
   url: z.string().url().optional(),
   venceEn: z.string().datetime().optional(),
 });
 
+type Accion = "estado" | "enlace" | "correccion" | "desestimar";
+
 /**
  * Alta de la solicitud en Solicitudes Web (redunisol-platform, módulo nexo-integration). Repetir el pedido es
  * seguro: hay una sola solicitud por negociación, así que lo que falla por un rato se reintenta.
  */
-export class SolicitudesWeb {
+export class SolicitudesWeb implements GestionDeSolicitudes {
   constructor(
     private readonly url: string,
     private readonly token: string,
@@ -63,6 +70,37 @@ export class SolicitudesWeb {
     return resultado === "ok" && estado === "PreAprobada" && cupo === true;
   }
 
+  /** En qué está la solicitud que creó el agente y, si Riesgo la devolvió, qué pidió. */
+  async estado(negociacionId: string): Promise<EstadoDeSolicitud | undefined> {
+    const { resultado, estado, revision } = esquemaDeEstado.parse(await this.consultar(negociacionId, "estado", "GET"));
+    return resultado === "ok" && estado ? { estado, ...(revision && { revision }) } : undefined;
+  }
+
+  /** Carga lo que mandó la persona y la devuelve a Riesgo. Repetirlo es seguro: no duplica archivos ni reenvíos. */
+  async corregir(negociacionId: string, c: CorreccionDeSolicitud): Promise<ResultadoDeCorreccion> {
+    const { revisionId, documentos, montoRecibo, domicilio, cbu, celular, email } = c;
+    const cuerpo = {
+      revisionId,
+      documentos: documentos.map(({ tipo, archivo }) => ({ tipo, nombre: archivo.nombre, contenidoBase64: Buffer.from(archivo.bytes).toString("base64") })),
+      titular: { ...(cbu && { cbu }), ...(celular && { celular }), ...(email && { email }) },
+      ...(domicilio && { domicilio }),
+      ...(montoRecibo !== undefined && { montoRecibo }),
+    };
+    const respuesta = await this.pedir(negociacionId, "correccion", "POST", cuerpo);
+    // Un dato o archivo que no aceptó: repetirlo da lo mismo.
+    if (respuesta.status === 400) return { resultado: "no_se_pudo", motivo: "no aceptó un dato o un archivo" };
+    const { resultado, motivo } = esquemaDeCorreccion.parse(await this.cuerpoDe(respuesta, "correccion"));
+    if (resultado === "no_se_pudo") return { resultado, motivo: motivo ?? "sin motivo" };
+    if (resultado === "sin_solicitud") return { resultado: "no_se_pudo", motivo: "no encontró la solicitud" };
+    return { resultado };
+  }
+
+  /** La persona no quiere seguir. */
+  async desestimar(negociacionId: string): Promise<ResultadoDeDesestimar> {
+    const { resultado, motivo, estado } = esquemaDeDesestimar.parse(await this.consultar(negociacionId, "desestimar", "POST"));
+    return resultado === "desestimada" ? { resultado } : { resultado: "no_se_pudo", motivo: motivo ?? (estado ? `está en ${estado}` : resultado) };
+  }
+
   /** Un enlace nuevo para que la persona elija monto y cuotas; los anteriores dejan de valer. */
   async pedirEnlace(negociacionId: string): Promise<{ url: string; venceEn: string } | undefined> {
     const { resultado, url, venceEn } = esquemaDeEnlace.parse(await this.consultar(negociacionId, "enlace", "POST"));
@@ -70,12 +108,20 @@ export class SolicitudesWeb {
   }
 
   // Sin reintentos: quien llama vuelve a preguntar en la revisión siguiente.
-  private async consultar(negociacionId: string, que: "estado" | "enlace", method: "GET" | "POST"): Promise<unknown> {
-    const respuesta = await fetch(new URL(`/integrations/nexo/v1/solicitudes/${encodeURIComponent(negociacionId)}/${que}`, this.url), {
+  private async consultar(negociacionId: string, que: Accion, method: "GET" | "POST"): Promise<unknown> {
+    return this.cuerpoDe(await this.pedir(negociacionId, que, method), que);
+  }
+
+  private pedir(negociacionId: string, que: Accion, method: "GET" | "POST", cuerpo?: unknown): Promise<Response> {
+    return fetch(new URL(`/integrations/nexo/v1/solicitudes/${encodeURIComponent(negociacionId)}/${que}`, this.url), {
       method,
-      headers: { Authorization: `Bearer ${this.token}` },
-      signal: AbortSignal.timeout(TIEMPO_MAXIMO_CONSULTA_MS),
+      headers: { Authorization: `Bearer ${this.token}`, ...(cuerpo !== undefined && { "Content-Type": "application/json" }) },
+      ...(cuerpo !== undefined && { body: JSON.stringify(cuerpo) }),
+      signal: AbortSignal.timeout(que === "correccion" ? TIEMPO_MAXIMO_MS : TIEMPO_MAXIMO_CONSULTA_MS),
     });
+  }
+
+  private async cuerpoDe(respuesta: Response, que: Accion): Promise<unknown> {
     if (!respuesta.ok) throw new Error(`Solicitudes Web respondió ${respuesta.status} a ${que}`);
     return respuesta.json();
   }

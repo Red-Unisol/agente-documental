@@ -6,6 +6,7 @@ export type AccionSimulada =
   | { tipo: "recibo_cargado"; negociacionId: string; archivo: string }
   | { tipo: "etapa"; negociacionId: string; etapa: Etapa }
   | { tipo: "transferencia"; chatId: string; destino: DestinoDeDerivacion; motivo: string }
+  | { tipo: "nota"; negociacionId: string; texto: string }
   | { tipo: "para_la_oferta"; chatId: string }
   | { tipo: "solicitud_creada"; negociacionId: string; recibo: string; cbu: boolean; email: boolean; constancia: boolean; domicilio: boolean };
 
@@ -30,6 +31,10 @@ export class CrmSimulado implements ClienteCrm {
 
   async transferirConversacion(chatId: string, destino: DestinoDeDerivacion, motivo: string): Promise<void> {
     this.acciones.push({ tipo: "transferencia", chatId, destino, motivo });
+  }
+
+  async anotar(negociacionId: string, texto: string): Promise<void> {
+    this.acciones.push({ tipo: "nota", negociacionId, texto });
   }
 
   async pasarParaLaOferta(chatId: string): Promise<void> {

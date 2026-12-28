@@ -7,7 +7,8 @@ import type { Dependencias } from "./dependencias.js";
 import { conCbuDelTexto } from "./datos-de-la-solicitud.js";
 import { textoDelEnlace } from "./enlace-del-prestamo.js";
 import { ejecutarHerramienta } from "./ejecutar-herramienta.js";
-import { textoDeDatos } from "../dominio/solicitud/datos.js";
+import { textoDeCorreccion } from "../dominio/solicitud/correccion.js";
+import { type DatosParaLaSolicitud, textoDeDatos } from "../dominio/solicitud/datos.js";
 import { conHistorialResumidoSiHaceFalta, historialParaElModelo } from "./historial.js";
 
 const MAXIMO_DE_VUELTAS = 6;
@@ -50,10 +51,9 @@ async function conversar(inicial: Conversacion, configuracion: ConfiguracionDelA
     ficha: inicial.ficha,
     negociacion: await estadoDeLaNegociacion(inicial, dependencias),
     ...(inicial.solicitud && {
-      datosDeLaSolicitud: inicial.estado === "juntando_datos"
-        ? textoDeDatos(inicial.solicitud)
-        : inicial.enlace ? textoDelEnlace(inicial.enlace, dependencias.reloj.ahora()) : "Ya están (o se dejaron de esperar): la solicitud pasó a análisis. No pidas más datos.",
+      datosDeLaSolicitud: situacionDeLaSolicitud(inicial, inicial.solicitud, dependencias.reloj.ahora()),
     }),
+    corrigiendo: inicial.estado === "corrigiendo",
     hoy: dependencias.reloj.ahora(),
     diaDeGracia: configuracion.reglas.diaDeGracia,
   });
@@ -79,6 +79,16 @@ async function conversar(inicial: Conversacion, configuracion: ConfiguracionDelA
     }
   }
   return { tipo: "silencio", motivo: "El modelo no llegó a una respuesta", conversacion };
+}
+
+function situacionDeLaSolicitud(conversacion: Conversacion, solicitud: DatosParaLaSolicitud, ahora: Date): string {
+  if (conversacion.estado === "derivada") return "La solicitud ya la sigue una persona de Red Unisol. Mandá un solo mensaje de cierre: que recibiste lo que mandó y que lo va a contactar una persona. No pidas nada.";
+  if (conversacion.estado === "juntando_datos") return textoDeDatos(solicitud);
+  if (conversacion.estado === "corrigiendo" && conversacion.correccion) return textoDeCorreccion(conversacion.correccion);
+  if (conversacion.cierre?.motivo === "rechazada") return "El equipo de análisis no aprobó la solicitud y ya se le avisó por este chat. Terminó: no pidas nada (E23).";
+  if (conversacion.cierre) return "El socio avisó que no quería seguir y la solicitud quedó cerrada. No pidas nada. Si ahora dice que sí la quiere, derivá al vendedor.";
+  if (conversacion.enlace) return textoDelEnlace(conversacion.enlace, ahora);
+  return "Ya están (o se dejaron de esperar): la solicitud pasó a análisis. No pidas más datos.";
 }
 
 // Si el CRM no contesta, el agente sigue atendiendo con la ficha: sólo no puede responder consultas sobre la negociación.

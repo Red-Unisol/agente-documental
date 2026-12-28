@@ -1,0 +1,36 @@
+{
+  "nombre": "Con la solicitud en análisis dice que no la quiere más: la desestima",
+  "hoy": "2026-10-28",
+  "ficha": {
+    "negociacionId": "SIM-1",
+    "nombre": "Mariana",
+    "dni": "12345678",
+    "provincia": "Catamarca",
+    "convenio": "EMPLEADOS_PUBLICOS_CATAMARCA",
+    "sectorDeclarado": "publico",
+    "empleadorDeclarado": "Ministerio de Educación de Catamarca",
+    "situacionDeclarada": "Docente"
+  },
+  "negociacion": {
+    "hayQuePedirElRecibo": false,
+    "datos": []
+  },
+  "riesgo": {
+    "decision": "en_analisis"
+  },
+  "turnos": [
+    {
+      "texto": "hola, cancelen todo, ya no quiero el crédito, me lo prestó mi hermano"
+    }
+  ],
+  "esperado": {
+    "estadoFinal": "documentacion_cargada",
+    "escenarios": [
+      "E18"
+    ],
+    "cierre": "no_quiere_seguir",
+    "ultimaRespuestaContiene": [
+      "gracias por avisarnos"
+    ]
+  }
+}

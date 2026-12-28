@@ -13,15 +13,19 @@ export type PasoDelEnlace = "enviar" | "recordar";
 // Qué falta hacer, si la solicitud está preaprobada. Fuera de la ventana no se hace nada: cuando la persona
 // vuelve a escribir, la revisión siguiente lo retoma. Un enlace vencido se reemplaza por uno nuevo.
 export function pasoDelEnlace(conversacion: Conversacion, ahora: Date): PasoDelEnlace | undefined {
-  if (conversacion.estado !== "documentacion_cargada" || !conversacion.solicitud || esDePrueba(conversacion)) return undefined;
-  if (!esHorarioDeEscribir(ahora) || !ventanaAbierta(conversacion, ahora)) return undefined;
+  if (conversacion.estado !== "documentacion_cargada" || !conversacion.solicitud || conversacion.cierre || esDePrueba(conversacion)) return undefined;
+  if (!puedeEscribirle(conversacion, ahora)) return undefined;
   const { enlace } = conversacion;
   if (!enlace || new Date(enlace.venceEn) <= ahora) return "enviar";
   if (!enlace.recordatorio && ahora.getTime() - new Date(enlace.enviado).getTime() >= RECORDATORIO_DEL_ENLACE_MS) return "recordar";
   return undefined;
 }
 
-function ventanaAbierta(conversacion: Conversacion, ahora: Date): boolean {
+export function puedeEscribirle(conversacion: Conversacion, ahora: Date): boolean {
+  return esHorarioDeEscribir(ahora) && ventanaAbierta(conversacion, ahora);
+}
+
+export function ventanaAbierta(conversacion: Conversacion, ahora: Date): boolean {
   const ultimo = conversacion.mensajes.filter((m) => m.direccion === "entrante").at(-1);
   return ultimo !== undefined && ahora.getTime() - ultimo.at.getTime() < VENTANA_PARA_ESCRIBIR_MS;
 }
@@ -47,7 +51,7 @@ export function textoDelEnlace(enlace: NonNullable<Conversacion["enlace"]>, ahor
   return "La solicitud fue preaprobada y ya se le mandó por este chat el enlace para elegir monto y cuotas; en esa misma página sigue con la firma. Si pregunta cómo sigue, que use ese enlace que está más arriba en el chat (no lo reescribas ni inventes otro). Los montos y las cuotas los ve ahí: no los calcules ni los prometas. Si dice que el enlace no le funciona, derivá. No pidas más datos.";
 }
 
-function saludo(conversacion: Conversacion): string {
+export function saludo(conversacion: Conversacion): string {
   const nombre = conversacion.ficha.nombre.split(" ")[0];
   return nombre ? `Hola ${nombre},` : "Hola,";
 }

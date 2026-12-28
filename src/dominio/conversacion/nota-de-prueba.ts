@@ -59,6 +59,8 @@ function paso(evento: EventoDeAuditoria): string[] {
       return [`Leyó el archivo ${detalle.archivo}: ${resumenDeLectura(detalle)}`];
     case "lectura_de_constancia":
       return [`Leyó el archivo ${detalle.archivo} buscando la constancia de CBU: CBU ${detalle.cbu}`];
+    case "lectura_de_correccion":
+      return [`Leyó el archivo ${detalle.archivo} para lo que pidió Riesgo: ${detalle.resultado}`];
     case "verificacion":
       return [`Verificación del sistema: ${detalle.decision}${chequeosFallidos(detalle.chequeos)}`];
     case "accion_crm":

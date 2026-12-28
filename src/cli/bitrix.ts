@@ -160,7 +160,7 @@ const comandos: Record<string, () => Promise<void>> = {
         claveDePruebas: entornoBitrix.AGENTE_CLAVE_DE_PRUEBAS,
         receptoresDeNexo: entornoBitrix.NEXO_RECEPTORES?.split(",").map(Number),
       },
-      { cliente, crm, fichas: new FichasDesdeBitrix(cliente, mapeo), sesiones: new SesionesDeBitrix(cliente, botId), copias, dependencias: armarDependencias(crm), prestamos: solicitudes?.web },
+      { cliente, crm, fichas: new FichasDesdeBitrix(cliente, mapeo), sesiones: new SesionesDeBitrix(cliente, botId), copias, dependencias: { ...armarDependencias(crm), ...(solicitudes && { solicitudes: solicitudes.web }) }, prestamos: solicitudes?.web },
     );
     // Cada 10 minutos, los chats que esperan el CBU o el domicilio: recordatorio a las 4 horas y solicitud a las 24.
     setInterval(() => {
@@ -172,6 +172,12 @@ const comandos: Record<string, () => Promise<void>> = {
       bot.seguirPreaprobadas().then(
         ({ enviados, recordados }) => (enviados.length || recordados.length) && console.info(`Préstamos preaprobados: ${enviados.length} enlace(s), ${recordados.length} recordatorio(s).`),
         (error) => console.error(`Préstamos preaprobados: ${error instanceof Error ? error.message : String(error)}`),
+      );
+      // Las que Riesgo devolvió o rechazó.
+      bot.seguirDevoluciones().then(
+        ({ pedidas, rechazadas, aVendedor, recordadas }) => (pedidas.length || rechazadas.length || aVendedor.length || recordadas.length)
+          && console.info(`Devoluciones de Riesgo: ${pedidas.length} pedida(s) al socio, ${recordadas.length} recordatorio(s), ${aVendedor.length} a un vendedor, ${rechazadas.length} rechazo(s) avisado(s).`),
+        (error) => console.error(`Devoluciones de Riesgo: ${error instanceof Error ? error.message : String(error)}`),
       );
     }, 10 * 60 * 1000);
     crearServidorDeEventos(bot, { volcarEventosEn: entornoBitrix.AGENTE_VOLCAR_EVENTOS }).listen(entornoBitrix.BITRIX24_PUERTO_EVENTOS, () => console.log(`Agente escuchando eventos de Bitrix en :${entornoBitrix.BITRIX24_PUERTO_EVENTOS}${RUTA_DE_EVENTOS}`));
