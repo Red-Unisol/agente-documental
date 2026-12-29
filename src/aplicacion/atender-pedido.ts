@@ -27,6 +27,7 @@ const CIERRE = "Gracias, ya tengo todo. Vamos a revisar tus datos y te respondem
 const CIERRE_SIN_TODO = "Gracias. Vamos a revisar tu consulta y te respondemos por este chat.";
 // Que no tenga un dato no es un rechazo: eso lo decide una persona.
 const CIERRE_SIN_UN_DATO = "Gracias por contarme. Una persona del equipo de Red Unisol va a revisar tu consulta y te escribe por este chat.";
+const SIN_UN_DATO = new Set<unknown>(["no_puede_dar_un_dato", "sin_recibo", "solo_asignaciones"] satisfies CausaDePase[]);
 const SALUDO = "Hola, te escribimos de Red Unisol.";
 // El chat ya siguió sin el agente.
 const TERMINADOS = new Set<PedidoDeDatos["estado"]>(["derivado", "recibido", "ajeno"]);
@@ -99,7 +100,7 @@ export async function atenderPedido(previo: PedidoDeDatos, entrante: { texto: st
       const cierre = pedido.auditoria.at(-1)?.tipo === "derivacion" ? CIERRE_SIN_TODO : CIERRE;
       return cerrar(pedido, presentado(pedido, cierre), undefined, dependencias);
     }
-    if (pedido.estado === "derivado" && pedido.auditoria.at(-1)?.detalle.causa === "no_puede_dar_un_dato") {
+    if (pedido.estado === "derivado" && SIN_UN_DATO.has(pedido.auditoria.at(-1)?.detalle.causa)) {
       return cerrar(pedido, presentado(pedido, CIERRE_SIN_UN_DATO), undefined, dependencias);
     }
   }

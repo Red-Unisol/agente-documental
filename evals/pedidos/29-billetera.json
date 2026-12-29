@@ -1,0 +1,1 @@
+{"nombre": "Pregunta por la billetera: beneficios", "turnos": ["hola, queria activar la billetera que me ofrecieron"], "esperado": {"estado": "derivado", "causa": "beneficios"}}

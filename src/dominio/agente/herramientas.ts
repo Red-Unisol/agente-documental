@@ -69,7 +69,7 @@ export const herramientasDelPedido = {
     descripcion: "Pasa el chat a una persona de Red Unisol. No le escribe a quien consulta: después mandá un solo mensaje de cierre.",
     argumentos: z.object({
       motivo: z.string(),
-      causa: z.enum(["pide_persona", "otra_consulta", "no_puede_dar_un_dato"]).optional().describe("Equivocado o sin interés: otra_consulta"),
+      causa: z.enum(["pide_persona", "cobros", "beneficios", "otra_consulta", "no_puede_dar_un_dato", "sin_recibo", "solo_asignaciones"]).optional().describe("cobros: cuotas, pagos, deuda o estado de cuenta de un crédito que ya tiene. beneficios: billetera, descuentos u otros beneficios. sin_recibo: no trabaja ni cobra nada a su nombre, o cobra en negro. solo_asignaciones: lo único que cobra a su nombre es la AUH u otra asignación familiar. no_puede_dar_un_dato: no quiere o no puede dar un dato. Equivocado, sin interés o cualquier otro tema: otra_consulta"),
     }),
   },
 } as const;

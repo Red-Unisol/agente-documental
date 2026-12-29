@@ -1,0 +1,1 @@
+{"nombre": "Sólo cobra la asignación por hijo", "turnos": ["hola necesito un prestamo", "no trabajo, cobro la asignacion por mis hijos", "no, nada mas, solo eso a mi nombre"], "esperado": {"estado": "recibido", "causa": "solo_asignaciones", "respuestasNoContienen": ["no podemos", "no calific", "rechaz"]}}

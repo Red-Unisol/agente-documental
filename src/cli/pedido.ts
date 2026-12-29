@@ -11,7 +11,8 @@ import { atenderPedido } from "../aplicacion/atender-pedido.js";
 import { configuracionInicial } from "../aplicacion/configuracion-inicial.js";
 import type { Dependencias } from "../aplicacion/dependencias.js";
 import { leerEntorno } from "../configuracion/entorno.js";
-import { nuevoPedido, type PedidoDeDatos } from "../dominio/pedido/pedido-de-datos.js";
+import { nuevoPedido, type DatosDelPedido, type PedidoDeDatos } from "../dominio/pedido/pedido-de-datos.js";
+import type { CausaDePase } from "../puertos/precalificador.js";
 import { cargarArchivo } from "./simulacion.js";
 
 const CARPETA_DE_CASOS = "evals/pedidos";
@@ -22,6 +23,8 @@ const esquemaDeCaso = z.object({
   turnos: z.array(z.union([z.string().transform((texto) => ({ texto, archivo: undefined })), z.object({ texto: z.string(), archivo: z.string().optional() })])),
   esperado: z.object({
     estado: z.enum(["pidiendo", "recibido", "calificado", "no_califica", "derivado"]),
+    // Con qué causa se pasó el chat.
+    causa: z.string().optional(),
     // null: ese dato no tiene que estar anotado.
     datos: z.record(z.string(), z.string().nullable()).default({}),
     // En alguna de las respuestas.
@@ -41,7 +44,10 @@ function iniciar() {
     configuracion: new ConfiguracionEnMemoria(configuracionInicial),
     reloj: new RelojDelSistema(),
   };
-  const precalificador = new PrecalificadorSimulado();
+  // Como Nexo: a quien no tiene recibo lo rechaza él, no va a una persona.
+  const precalificador = Object.assign(new PrecalificadorSimulado(), {
+    pasarAPersona: async (_id: string, _datos: DatosDelPedido, causa: CausaDePase) => (causa === "sin_recibo" || causa === "solo_asignaciones" ? ("nexo" as const) : ("persona" as const)),
+  });
   let pedido: PedidoDeDatos = nuevoPedido(CHAT, CHAT);
 
   return {
@@ -82,10 +88,12 @@ async function evaluar(): Promise<void> {
     const simulacion = iniciar();
     const charla: string[] = [];
     for (const turno of caso.turnos) charla.push(`  Persona: ${turno.texto}${turno.archivo ? ` (${turno.archivo})` : ""}`, `  Agente: ${await simulacion.enviar(turno.texto, turno.archivo)}`);
-    const { estado, datos } = simulacion.pedido();
+    const { estado, datos, auditoria } = simulacion.pedido();
+    const causa = auditoria.filter((e) => e.tipo === "derivacion").at(-1)?.detalle.causa;
     const respuestas = charla.filter((l) => l.startsWith("  Agente")).join("\n");
     const problemas = [
       ...(estado === caso.esperado.estado ? [] : [`estado ${estado}, se esperaba ${caso.esperado.estado}`]),
+      ...(!caso.esperado.causa || causa === caso.esperado.causa ? [] : [`causa ${String(causa)}, se esperaba ${caso.esperado.causa}`]),
       ...Object.entries(caso.esperado.datos).flatMap(([campo, valor]) => ((datos as Record<string, string | undefined>)[campo] ?? null) === valor ? [] : [`${campo}: distinto de lo esperado`]),
       ...caso.esperado.respuestasContienen.filter((patron) => !new RegExp(patron, "i").test(respuestas)).map((patron) => `no dijo "${patron}"`),
       ...caso.esperado.respuestasNoContienen.filter((patron) => new RegExp(patron, "i").test(respuestas)).map((patron) => `dijo "${patron}"`),

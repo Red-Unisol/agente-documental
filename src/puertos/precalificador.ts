@@ -15,7 +15,7 @@ export type Precalificacion =
   // Lo tiene que ver una persona (por ejemplo, va a una mutual asociada).
   | { tipo: "derivar"; motivo: string };
 
-export const CAUSAS_DE_PASE = ["pide_persona", "otra_consulta", "no_puede_dar_un_dato", "no_responde", "error"] as const;
+export const CAUSAS_DE_PASE = ["pide_persona", "cobros", "beneficios", "otra_consulta", "no_puede_dar_un_dato", "sin_recibo", "solo_asignaciones", "no_responde", "error"] as const;
 export type CausaDePase = (typeof CAUSAS_DE_PASE)[number];
 
 export interface Precalificador {

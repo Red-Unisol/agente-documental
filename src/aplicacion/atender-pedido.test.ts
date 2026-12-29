@@ -305,6 +305,17 @@ describe("pedido de datos", () => {
     expect(modelo.peticiones).toHaveLength(2);
   });
 
+  it("si no tiene recibo y Nexo lo rechaza, se despide sin adelantar el resultado", async () => {
+    const pasa: EleccionDelModelo = { tipo: "llamadas", llamadas: [{ id: "2", nombre: "pasar_a_persona", argumentos: { motivo: "cobra en negro", causa: "sin_recibo" } }] };
+    const { dependencias } = armar([anotar({}), pasa]);
+    const pases: unknown[] = [];
+    const precalificador = Object.assign(new PrecalificadorSimulado(), { pasarAPersona: async (_id: string, _datos: unknown, causa: string) => (pases.push(causa), "nexo" as const) });
+    const resultado = await atenderPedido(pedido(), { texto: "trabajo en negro" }, { ...dependencias, precalificador });
+    expect(pases).toEqual(["sin_recibo"]);
+    expect(resultado.pedido.estado).toBe("recibido");
+    expect(resultado.respuesta).toBe("Hola, te escribimos de Red Unisol. Gracias. Vamos a revisar tu consulta y te respondemos por este chat.");
+  });
+
   it("no muestra las marcas internas", async () => {
     const { dependencias } = armar([anotar({}), decir("Acá aparece como [CUIL recibido]. ¿Me lo pasás de nuevo?")]);
     expect((await atenderPedido(pedido(), { texto: "25111222" }, dependencias)).respuesta).toBe("¿Me lo pasás de nuevo?");
