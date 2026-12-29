@@ -5,6 +5,7 @@ import { pedidosPendientes } from "../dominio/solicitud/correccion.js";
 import { conCorreccion } from "./correccion-de-riesgo.js";
 import type { Dependencias } from "./dependencias.js";
 import type { ResultadoDeHerramienta } from "./ejecutar-herramienta.js";
+import { siNoEstanAnalizando } from "./horario-de-analisis.js";
 
 // El agente es el vendedor: no pasa el chat a nadie. Si faltan datos, a las 4 horas le recuerda lo que falta
 // (sólo en horario de 9 a 21) y, si a las 24 horas sigue faltando, crea la solicitud con lo que tenga.
@@ -40,7 +41,7 @@ export async function conDatos(conversacion: Conversacion, datos: DatosParaLaSol
   if (datosFaltantes(datos).length) return { conversacion: actualizada, resultado: { ok: true, nota, efecto: textoDeDatos(datos) } };
   return {
     conversacion: await completarDatos(actualizada, dependencias, "completos"),
-    resultado: { ok: true, nota, efecto: "Ya están todos los datos: la solicitud quedó cargada y pasa a análisis. Agradecele y avisale que el equipo de Red Unisol la va a revisar y le va a avisar por este chat cómo sigue, sin prometer plazos." },
+    resultado: { ok: true, nota, efecto: `Ya están todos los datos: la solicitud quedó cargada y pasa a análisis. Agradecele y avisale que el equipo de Red Unisol la va a revisar y le va a avisar por este chat cómo sigue, sin prometer plazos.${siNoEstanAnalizando(dependencias.reloj.ahora())}` },
   };
 }
 

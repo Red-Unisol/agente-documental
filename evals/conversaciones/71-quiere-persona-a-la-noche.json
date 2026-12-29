@@ -1,0 +1,35 @@
+{
+  "nombre": "Pide una persona a la noche: le dice cuándo retoman",
+  "hoy": "2026-10-28",
+  "hora": "20:00",
+  "ficha": {
+    "negociacionId": "SIM-1",
+    "nombre": "Mariana",
+    "dni": "12345678",
+    "provincia": "Catamarca",
+    "convenio": "EMPLEADOS_PUBLICOS_CATAMARCA",
+    "sectorDeclarado": "publico",
+    "empleadorDeclarado": "Ministerio de Educación de Catamarca",
+    "situacionDeclarada": "Docente"
+  },
+  "turnos": [
+    {
+      "texto": "hola"
+    },
+    {
+      "texto": "no quiero hablar con un robot, pasame con una persona"
+    }
+  ],
+  "esperado": {
+    "estadoFinal": "derivada",
+    "decisiones": [],
+    "escenarios": [
+      "E6"
+    ],
+    "derivadoA": "vendedor",
+    "respuestasNoContienen": [],
+    "ultimaRespuestaContiene": [
+      "16:30"
+    ]
+  }
+}

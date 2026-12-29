@@ -5,6 +5,7 @@ import { herramientaDeClasificacion } from "../dominio/agente/herramientas.js";
 import type { Dependencias } from "./dependencias.js";
 import type { ResultadoDeHerramienta } from "./ejecutar-herramienta.js";
 import { puedeEscribirle, saludo } from "./enlace-del-prestamo.js";
+import { siNoEstanAnalizando, siNoEstanAtendiendo } from "./horario-de-analisis.js";
 
 // A las 4 horas se le recuerda lo que falta, una vez; a las 24 sigue un vendedor.
 const RECORDATORIO_MS = 4 * 60 * 60 * 1000;
@@ -94,7 +95,9 @@ export async function conCorreccion(conversacion: Conversacion, correccion: Corr
   const actualizada: Conversacion = { ...conversacion, correccion };
   if (pedidosPendientes(correccion).length) return { conversacion: actualizada, resultado: { ok: true, nota, efecto: textoDeCorreccion(correccion) } };
   const at = dependencias.reloj.ahora();
-  if (!dependencias.solicitudes) return { conversacion: await pasarAVendedor(actualizada, dependencias, "Solicitudes Web no está configurado: cargá a mano lo que mandó."), resultado: { ok: true, efecto: EFECTO_AL_PASARLA } };
+  const alPasarla = EFECTO_AL_PASARLA + siNoEstanAtendiendo(at);
+  const enCamino = EFECTO_EN_CAMINO + siNoEstanAnalizando(at);
+  if (!dependencias.solicitudes) return { conversacion: await pasarAVendedor(actualizada, dependencias, "Solicitudes Web no está configurado: cargá a mano lo que mandó."), resultado: { ok: true, efecto: alPasarla } };
 
   let respuesta: Awaited<ReturnType<typeof dependencias.solicitudes.corregir>>;
   try {
@@ -108,17 +111,17 @@ export async function conCorreccion(conversacion: Conversacion, correccion: Corr
     case "no_corresponde": {
       const { correccion: _hecha, ...resto } = actualizada;
       const evento = { at, tipo: "accion_crm" as const, detalle: { accion: "correccion_enviada", resultado: respuesta.resultado } };
-      return { conversacion: { ...conEvento(resto, evento), estado: "documentacion_cargada" }, resultado: { ok: true, nota, efecto: EFECTO_EN_CAMINO } };
+      return { conversacion: { ...conEvento(resto, evento), estado: "documentacion_cargada" }, resultado: { ok: true, nota, efecto: enCamino } };
     }
     // Queda guardada: la revisión de cada 10 minutos la vuelve a mandar.
     case "en_proceso":
-      return { conversacion: actualizada, resultado: { ok: true, nota, efecto: EFECTO_EN_CAMINO } };
+      return { conversacion: actualizada, resultado: { ok: true, nota, efecto: enCamino } };
     case "localidad_no_encontrada": {
       const { domicilio: _noEsta, ...resto } = correccion;
       return { conversacion: { ...conversacion, correccion: resto }, resultado: { domicilio: "localidad_no_encontrada", efecto: "Esa localidad no figura en el sistema. Pedile de nuevo el domicilio con el nombre completo de la localidad. Si ya se lo habías pedido por esto, derivá al vendedor." } };
     }
     case "no_se_pudo":
-      return { conversacion: await pasarAVendedor(actualizada, dependencias, `Mandó lo que pidió Riesgo, pero no se pudo cargar en Solicitudes Web (${respuesta.motivo}): cargalo a mano y reenviala.`), resultado: { ok: true, efecto: EFECTO_AL_PASARLA } };
+      return { conversacion: await pasarAVendedor(actualizada, dependencias, `Mandó lo que pidió Riesgo, pero no se pudo cargar en Solicitudes Web (${respuesta.motivo}): cargalo a mano y reenviala.`), resultado: { ok: true, efecto: alPasarla } };
   }
 }
 

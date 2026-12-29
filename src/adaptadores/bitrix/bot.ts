@@ -16,6 +16,7 @@ import { tokensDesdeEvento } from "./tokens.js";
 import { completarDatos, conRecordatorio, datosVencidos, tocaRecordatorio } from "../../aplicacion/datos-de-la-solicitud.js";
 import { clasificarRevision, conAvisoDeRechazo, conCorreccion, conCorreccionPedida, conRecordatorioDeCorreccion, esperaARiesgo, pasarAVendedor, pasoDeCorreccion } from "../../aplicacion/correccion-de-riesgo.js";
 import { conEnlace, conRecordatorioDelEnlace, pasoDelEnlace, puedeEscribirle, ventanaAbierta } from "../../aplicacion/enlace-del-prestamo.js";
+import { cerradaSinRespuesta, sinRespuesta } from "../../aplicacion/cierre-sin-respuesta.js";
 import { conRecordatorioDelRecibo, pasoDelRecibo } from "../../aplicacion/recordatorio-del-recibo.js";
 import { pedidosPendientes } from "../../dominio/solicitud/correccion.js";
 import { textoDeRecordatorio } from "../../dominio/solicitud/datos.js";
@@ -145,6 +146,36 @@ export class BotDeBitrix {
       }
     }
     return recordados;
+  }
+
+  // Las que en 7 días no contestaron el pedido del recibo: cierra la negociación y termina la atención, sin escribirle.
+  // Sólo si sigue a nombre del agente y esperando el recibo: si alguien la movió o ya está cerrada, no la toca.
+  async cerrarSinRespuesta(): Promise<string[]> {
+    const { dependencias, crm, sesiones } = this.colaboradores;
+    const ahora = () => dependencias.reloj.ahora();
+    const cerradas: string[] = [];
+    const candidatas = (await dependencias.conversaciones.listar()).filter((c) => sinRespuesta(c, ahora()));
+    for (const { id } of candidatas) {
+      try {
+        await this.enOrden(id, async () => {
+          const conversacion = await dependencias.conversaciones.obtener(id);
+          if (!conversacion || !sinRespuesta(conversacion, ahora())) return;
+          const { chatId, ficha: { negociacionId } } = conversacion;
+          const { responsableId, esDelEmbudo } = await crm.asignacion(negociacionId);
+          if (!esDelEmbudo || responsableId !== this.opciones.usuarioAgente) return;
+          if (!(await dependencias.crm.estadoDeNegociacion(negociacionId)).hayQuePedirElRecibo) return;
+          await crm.cerrarSinRespuesta(negociacionId);
+          await dependencias.conversaciones.guardar(cerradaSinRespuesta(conversacion, ahora()));
+          this.negociacionesDelBot.delete(negociacionId);
+          cerradas.push(chatId);
+          await sesiones.terminarSesion(chatId);
+          await this.olvidarChat(chatId);
+        });
+      } catch (error) {
+        console.error(`Cierre sin respuesta del chat ${id}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    return cerradas;
   }
 
   // Solicitudes Web avisó que Riesgo decidió: se sigue esa negociación en el momento, sin esperar la revisión.

@@ -3,6 +3,7 @@ import { ChatsTomadosEnMemoria } from "../archivos/chats-tomados.js";
 import { atenderMensaje } from "../../aplicacion/atender-mensaje.js";
 import type { ListaBlanca } from "./politica-de-atencion.js";
 import { BotDeBitrix, sigueVigente } from "./bot.js";
+import { SesionesDeBitrix } from "./sesiones-bitrix.js";
 
 // El agente (modelo y reglas) no es parte de estas pruebas: sólo cómo el bot entra y sale de Bitrix.
 vi.mock("../../aplicacion/atender-mensaje.js", () => ({ atenderMensaje: vi.fn() }));
@@ -706,6 +707,19 @@ describe("recibo pendiente", () => {
     expect(await t.a("2026-12-23T20:55:00Z")).toEqual(["1"]);
   });
 
+  it("si el agente entró tarde al chat, las 4 horas corren desde lo que dijo él", async () => {
+    const t = armar({ mensajes: [{ direccion: "entrante", texto: "hola", at: a("2026-12-22T13:00:00Z") }, { direccion: "saliente", texto: "Mandame el recibo", at: a("2026-12-22T17:30:00Z") }] });
+    expect(await t.a("2026-12-22T17:40:00Z")).toEqual([]);
+    expect(await t.a("2026-12-22T21:20:00Z")).toEqual([]);
+    expect(await t.a("2026-12-22T21:30:00Z")).toEqual(["1"]);
+  });
+
+  it("el último no sale pegado a otro mensaje del agente", async () => {
+    const t = armar({ recordatoriosDelRecibo: { primero: "2026-12-22T17:00:00Z" }, mensajes: [{ direccion: "entrante", texto: "hola", at: escribio }, { direccion: "saliente", texto: "Mandame el recibo", at: a("2026-12-22T23:25:00Z") }] });
+    expect(await t.a("2026-12-22T23:30:00Z")).toEqual([]);
+    expect(await t.a("2026-12-22T23:55:00Z")).toEqual(["1"]);
+  });
+
   it("no escribe si ya mandó el recibo, la tiene un vendedor, es de prueba o pasaron las 24 horas", async () => {
     for (const t of [armar({ estado: "juntando_datos" }), armar({ estado: "derivada" }), armar({ auditoria: [{ tipo: "modo_de_prueba" }] }), armar({}, { responsable: 5 }), armar({}, { hayQuePedirElRecibo: false })]) {
       expect(await t.a("2026-12-22T18:00:00Z")).toEqual([]);
@@ -718,6 +732,68 @@ describe("recibo pendiente", () => {
     const t = armar({ ficha: { negociacionId: "N1", nombre: "Mariana", provincia: "Catamarca", situacionDeclarada: "Jubilado Provincial" } });
     await t.a("2026-12-22T17:00:00Z");
     expect(t.mensajes[0]).toContain("recibo de haberes");
+  });
+});
+
+describe("terminar la atención de un chat", () => {
+  function sesiones(miembros: number[], falla = false) {
+    const metodos: string[] = [];
+    const cliente = { llamar: async (metodo: string) => { metodos.push(metodo); if (metodo === "im.chat.user.list") return miembros; if (falla && metodo.endsWith("finish")) throw new Error("Bitrix 400"); return true; } };
+    return { metodos, instancia: new SesionesDeBitrix(cliente as never, 1) };
+  }
+
+  it("la termina; si no puede, el chat va a la cola; si el bot no está, no hace nada", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const bien = sesiones([1, 9]), mal = sesiones([1, 9], true), afuera = sesiones([9]);
+    for (const s of [bien, mal, afuera]) await s.instancia.terminarSesion("55");
+    expect(bien.metodos).toEqual(["im.chat.user.list", "imopenlines.bot.session.finish"]);
+    expect(mal.metodos.at(-1)).toBe("imopenlines.bot.session.operator");
+    expect(afuera.metodos).toEqual(["im.chat.user.list"]);
+    error.mockRestore();
+  });
+});
+
+describe("sin respuesta en 7 días", () => {
+  const escribio = new Date("2026-12-10T13:00:00Z");
+  const dias = (n: number) => new Date(escribio.getTime() + n * 24 * 3_600_000);
+  function armar(ahora: Date, cambios: Record<string, unknown> = {}, { responsable = 127363, hayQuePedirElRecibo = true, fallaElCierre = false } = {}) {
+    const hechos: string[] = [];
+    const estado = { guardada: { id: "1", chatId: "1", estado: "activa", archivos: [], auditoria: [], ficha: { negociacionId: "N1", nombre: "Mariana" }, mensajes: [{ direccion: "entrante", texto: "hola", at: escribio }, { direccion: "saliente", texto: "Mandame el recibo", at: escribio }], ...cambios } as Record<string, unknown> };
+    const instancia = new BotDeBitrix({ botId: 1, negociacionDePrueba: undefined, modo: "asignacion", usuarioAgente: 127363 }, {
+      cliente: { llamar: async (metodo: string) => { hechos.push(metodo); } },
+      crm: { asignacion: async () => ({ responsableId: responsable, esDelEmbudo: true }), cerrarSinRespuesta: async (id: string) => { if (fallaElCierre) throw new Error("Bitrix 400"); hechos.push(`cerrar ${id}`); } },
+      sesiones: { terminarSesion: async (chatId: string) => { hechos.push(`terminar ${chatId}`); } },
+      chatsTomados: { borrar: async (chatId: string) => { hechos.push(`olvidar ${chatId}`); } },
+      dependencias: {
+        reloj: { ahora: () => ahora }, crm: { estadoDeNegociacion: async () => ({ hayQuePedirElRecibo, datos: [] }) },
+        conversaciones: { listar: async () => [estado.guardada], obtener: async () => estado.guardada, guardar: async (c: Record<string, unknown>) => { hechos.push(`guardar ${String(c.estado)}`); estado.guardada = c; } },
+      },
+    } as never);
+    return { hechos, instancia };
+  }
+
+  it("cierra la negociación y termina la atención, una vez y sin escribirle", async () => {
+    const t = armar(dias(7));
+    expect(await t.instancia.cerrarSinRespuesta()).toEqual(["1"]);
+    expect(t.hechos).toEqual(["cerrar N1", "guardar derivada", "terminar 1", "olvidar 1"]);
+    expect(await t.instancia.cerrarSinRespuesta()).toEqual([]);
+  });
+
+  it("no la toca antes de los 7 días, si mandó el recibo, si es de prueba, si es muy vieja, si la tiene otro o si alguien la movió", async () => {
+    const casos = [armar(new Date(dias(7).getTime() - 60_000)), armar(dias(8), { estado: "juntando_datos" }), armar(dias(8), { auditoria: [{ tipo: "modo_de_prueba" }] }), armar(dias(14)), armar(dias(8), {}, { responsable: 5 }), armar(dias(8), {}, { hayQuePedirElRecibo: false })];
+    for (const t of casos) {
+      expect(await t.instancia.cerrarSinRespuesta()).toEqual([]);
+      expect(t.hechos).toEqual([]);
+    }
+  });
+
+  it("si Bitrix no la deja cerrar, no termina la atención y se vuelve a intentar", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const t = armar(dias(8), {}, { fallaElCierre: true });
+    expect(await t.instancia.cerrarSinRespuesta()).toEqual([]);
+    expect(t.hechos).toEqual([]);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("Cierre sin respuesta del chat 1"));
+    error.mockRestore();
   });
 });
 
