@@ -13,7 +13,7 @@ const ficha = (negociacionId: string) => ({ negociacionId, nombre: "Ana Paz", dn
 // Un portal con un chat (el 1), la negociación 100 a nombre del agente y la persona callada desde el día 0.
 function armar() {
   const s = {
-    ahora: dia(8), miembros: [BOT, AGENTE], etapa: "DOCUMENTACION", ultimoDeLaPersona: false,
+    ahora: dia(8), miembros: [BOT, AGENTE], etapa: "DOCUMENTACION", ultimoDeLaPersona: false, atada: "Y|CONTACT|5|N|N|1", pase: false, notas: [] as string[],
     falla: new Set<string>(), hechos: [] as string[], responsables: { "100": AGENTE } as Record<string, number>, alCerrar: () => {},
   };
   const fallar = (que: string) => { if (s.falla.has(que)) throw new Error(`${que} 500`); };
@@ -36,15 +36,16 @@ function armar() {
     cliente, sesiones, chatsTomados: tomados, fichas: { deNegociacion: async (n: string) => ficha(n) },
     crm: {
       asignacion: async (n: string) => ({ responsableId: s.responsables[n] ?? 0, esDelEmbudo: true }), vincularChat: () => {}, copiarConversacion: async () => {},
-      estaCerradaSinAvanzar: async () => s.etapa === "PERDIDA",
+      estaCerradaSinAvanzar: async (n: string) => n === "100" && s.etapa === "PERDIDA",
       cerrarSinRespuesta: async (n: string) => { fallar("cerrar"); s.etapa = "PERDIDA"; s.hechos.push(`cierra ${n}`); s.alCerrar(); },
-      completarTransferencia: async () => {},
+      retomarTransferencia: () => { s.pase = true; },
+      completarTransferencia: async () => { if (!s.pase) return; fallar("pasar el chat"); s.pase = false; s.miembros = [AGENTE]; s.hechos.push("pasa el chat"); },
     },
     dependencias: {
       reloj: { ahora: () => s.ahora }, configuracion: { obtener: async () => configuracionInicial },
       crm: {
-        estadoDeNegociacion: async () => ({ hayQuePedirElRecibo: s.etapa === "DOCUMENTACION", datos: [] }), anotar: async () => {},
-        moverEtapa: async () => true, transferirConversacion: async (_c: string, destino: string) => { s.hechos.push(`a un ${destino}`); },
+        estadoDeNegociacion: async () => ({ hayQuePedirElRecibo: s.etapa === "DOCUMENTACION", datos: [] }), anotar: async (_n: string, nota: string) => { s.notas.push(nota); },
+        moverEtapa: async () => { s.etapa = "REVISION"; return true; }, transferirConversacion: async () => { fallar("comentar"); s.notas.push("derivado"); s.pase = true; },
       },
       conversaciones: { obtener: async (id: string) => guardadas.get(id), listar: async () => [...guardadas.values()], guardar: async (c: Conversacion) => { fallar(`guardar ${c.estado}`); guardadas.set(c.id, c); } },
       modelo: { completar: async () => ({ tipo: "texto", texto: "Mandame tu recibo", uso: {} }) },
@@ -52,7 +53,7 @@ function armar() {
   } as never);
   const callada = conMensaje(conMensaje(nuevaConversacion("1", "1", ficha("100")), { direccion: "entrante", texto: "hola", at: dia(0) }), { direccion: "saliente", texto: "Mandame el recibo", at: dia(0) });
   guardadas.set("1", callada);
-  const escribe = (texto: string) => bot.atenderEvento({ event: "ONIMBOTMESSAGEADD", data: { PARAMS: { CHAT_ID: "1", DIALOG_ID: "chat1", CHAT_ENTITY_DATA_1: "Y|CONTACT|5|N|N|1", CHAT_ENTITY_ID: "", MESSAGE: texto, MESSAGE_ID: "50" }, USER: { IS_CONNECTOR: "Y" } } } as never);
+  const escribe = (texto: string) => bot.atenderEvento({ event: "ONIMBOTMESSAGEADD", data: { PARAMS: { CHAT_ID: "1", DIALOG_ID: "chat1", CHAT_ENTITY_DATA_1: s.atada, CHAT_ENTITY_ID: "", MESSAGE: texto, MESSAGE_ID: "50" }, USER: { IS_CONNECTOR: "Y" } } } as never);
   return { s, bot, escribe, tomados, callada, guardadas, estado: () => guardadas.get("1") };
 }
 
@@ -96,7 +97,7 @@ describe("8 días sin mandar el recibo ni contestar", () => {
     t.s.falla = new Set(fallas);
     expect(await t.bot.cerrarSinRespuesta()).toEqual([]);
     t.s.falla.clear();
-    t.s.ahora = dia(20);
+    t.s.ahora = t.s.etapa === "PERDIDA" ? dia(20) : dia(9);
     expect(await t.bot.cerrarSinRespuesta()).toEqual(["1"]);
     expect(t.s.hechos).toEqual(hechos);
     expect(t.s.miembros).not.toContain(BOT);
@@ -113,8 +114,84 @@ describe("8 días sin mandar el recibo ni contestar", () => {
     const t = armar();
     t.s.ultimoDeLaPersona = true;
     expect(await t.bot.cerrarSinRespuesta()).toEqual([]);
-    expect(t.s.hechos).toEqual(["a un vendedor"]);
+    expect(t.s.hechos).toEqual(["pasa el chat"]);
     expect(t.estado()?.estado).toBe("derivada");
+    expect(t.estado()?.paseEnCurso).toBeUndefined();
+  });
+
+  it.each(["comentar", "pasar el chat"])("si el pase a un vendedor falla al %s, la revisión siguiente lo completa", async (falla) => {
+    const t = armar();
+    t.s.ultimoDeLaPersona = true;
+    t.s.falla.add(falla);
+    await t.bot.cerrarSinRespuesta();
+    expect(t.s.etapa).toBe("REVISION");
+    expect(t.s.hechos).toEqual([]);
+    await t.bot.cerrarSinRespuesta();
+    t.s.falla.clear();
+    await t.bot.cerrarSinRespuesta();
+    expect(t.s.hechos).toEqual(["pasa el chat"]);
+    expect(t.s.notas).toEqual(["derivado"]);
+    expect(t.estado()?.estado).toBe("derivada");
+    expect(t.estado()?.paseEnCurso).toBeUndefined();
+  });
+
+  it("si el pase se hizo y falló guardarlo, no le vuelve a sacar el chat a quien lo tenga", async () => {
+    const t = armar();
+    t.s.ultimoDeLaPersona = true;
+    t.s.falla.add("guardar derivada");
+    await t.bot.cerrarSinRespuesta();
+    t.s.falla.clear();
+    await t.bot.cerrarSinRespuesta();
+    expect(t.s.hechos).toEqual(["pasa el chat"]);
+    expect(t.estado()?.estado).toBe("derivada");
+  });
+
+  it("si en un día no se pudo pasar, abandona con una nota; si la persona vuelve a escribir, va a la cola", async () => {
+    const t = armar();
+    t.s.ultimoDeLaPersona = true;
+    t.s.falla.add("pasar el chat");
+    await t.bot.cerrarSinRespuesta();
+    t.s.ahora = dia(9);
+    await t.bot.cerrarSinRespuesta();
+    await t.bot.cerrarSinRespuesta();
+    expect(t.s.notas).toEqual(["derivado", expect.stringContaining("Hay que pasarlo a mano")]);
+    await t.escribe("hola?");
+    expect(t.s.hechos).toEqual(["a la cola"]);
+  });
+
+  it("si con el pase pendiente el agente toma el chat por otra negociación, no lo pasa", async () => {
+    const t = armar();
+    t.s.ultimoDeLaPersona = true;
+    t.s.falla.add("pasar el chat");
+    await t.bot.cerrarSinRespuesta();
+    t.s.falla.clear();
+    t.s.responsables["200"] = AGENTE;
+    await t.tomados.guardar("1", "200");
+    await t.bot.cerrarSinRespuesta();
+    expect(t.s.hechos).toEqual([]);
+    expect(t.s.miembros).toContain(BOT);
+    expect(t.estado()?.estado).toBe("derivada");
+  });
+
+  it("si vuelve a escribir con el pase pendiente, se completa en ese momento", async () => {
+    const t = armar();
+    t.s.ultimoDeLaPersona = true;
+    t.s.falla.add("comentar");
+    await t.bot.cerrarSinRespuesta();
+    t.s.falla.clear();
+    await t.escribe("hola?");
+    expect(t.s.hechos).toEqual(["pasa el chat"]);
+  });
+
+  it("si Bitrix nunca la deja cerrar, a los 14 días abandona y deja una nota", async () => {
+    const t = armar();
+    t.s.falla.add("cerrar");
+    await t.bot.cerrarSinRespuesta();
+    t.s.ahora = dia(14);
+    await t.bot.cerrarSinRespuesta();
+    await t.bot.cerrarSinRespuesta();
+    expect(t.s.notas).toEqual([expect.stringContaining("Hay que cerrarla a mano")]);
+    expect(t.estado()).toEqual(t.callada);
   });
 
   it("si escribe mientras se cierra, el chat va a la cola", async () => {
@@ -158,6 +235,14 @@ describe("8 días sin mandar el recibo ni contestar", () => {
     expect(await t.bot.cerrarSinRespuesta()).toEqual(["1"]);
     expect(t.s.hechos).toEqual(["cierra 100"]);
     expect(await t.tomados.obtener("1")).toBe("200");
+    // Aunque el chat siga atado a la vieja, el agente contesta por la nueva, también en los mensajes siguientes.
+    t.s.atada = "Y|DEAL|100|N|N|1";
+    for (const texto of ["hola", "sigo acá"]) {
+      await t.escribe(texto);
+      expect(t.estado()?.ficha.negociacionId).toBe("200");
+    }
+    expect(t.s.hechos).toEqual(["cierra 100", "le escribe", "le escribe"]);
+    expect(t.estado()?.mensajes.filter((m) => m.direccion === "entrante").slice(-2).map((m) => m.texto)).toEqual(["hola", "sigo acá"]);
   });
 
   it("el cambio de negociación que dispara el propio cierre no le devuelve el chat", async () => {
