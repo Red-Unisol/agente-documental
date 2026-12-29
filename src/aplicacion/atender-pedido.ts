@@ -27,7 +27,7 @@ const CIERRE = "Gracias, ya tengo todo. Vamos a revisar tus datos y te respondem
 const CIERRE_SIN_TODO = "Gracias. Vamos a revisar tu consulta y te respondemos por este chat.";
 // Que no tenga un dato no es un rechazo: eso lo decide una persona.
 const CIERRE_SIN_UN_DATO = "Gracias por contarme. Una persona del equipo de Red Unisol va a revisar tu consulta y te escribe por este chat.";
-const SALUDO = "Hola, soy el asistente de Red Unisol.";
+const SALUDO = "Hola, te escribimos de Red Unisol.";
 // El chat ya siguió sin el agente.
 const TERMINADOS = new Set<PedidoDeDatos["estado"]>(["derivado", "recibido", "ajeno"]);
 

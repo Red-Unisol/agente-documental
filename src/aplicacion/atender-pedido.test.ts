@@ -52,10 +52,11 @@ describe("pedido de datos", () => {
   });
 
   it("se presenta sólo en el primer mensaje", async () => {
-    const { modelo, dependencias } = armar([anotar({}), decir("Hola, soy el asistente."), anotar({}), decir("¿De qué trabajás?")]);
+    const { modelo, dependencias } = armar([anotar({}), decir("Hola, te escribimos de Red Unisol."), anotar({}), decir("¿De qué trabajás?")]);
     const primero = await atenderPedido(pedido(), { texto: "hola" }, dependencias);
     await atenderPedido(primero.pedido, { texto: "quiero un crédito" }, dependencias);
     expect(modelo.peticiones[0]?.sistema).toContain("ES TU PRIMER MENSAJE");
+    expect(modelo.peticiones[0]?.sistema).not.toMatch(/sos el asistente/i);
     expect(modelo.peticiones[2]?.sistema).not.toContain("ES TU PRIMER MENSAJE");
   });
 
@@ -246,7 +247,7 @@ describe("pedido de datos", () => {
     const { modelo, crm, dependencias } = armar([anotar({})], { precalificar: async () => ({ tipo: "recibida" }) });
     const { pedido: final, respuesta, conversacion } = await atenderPedido(pedido(completo), { texto: CUIL }, dependencias);
     expect(final.estado).toBe("recibido");
-    expect(respuesta).toBe("Hola, soy el asistente de Red Unisol. Gracias, ya tengo todo. Vamos a revisar tus datos y te respondemos por este chat.");
+    expect(respuesta).toBe("Hola, te escribimos de Red Unisol. Gracias, ya tengo todo. Vamos a revisar tus datos y te respondemos por este chat.");
     expect(conversacion).toBeUndefined();
     expect(crm.acciones).toEqual([]);
     expect((await atenderPedido(final, { texto: "ok" }, dependencias)).respuesta).toBeUndefined();
@@ -300,7 +301,7 @@ describe("pedido de datos", () => {
     const { modelo, dependencias } = armar([anotar({}), pasa, decir("No podemos seguir con la solicitud.")]);
     const resultado = await atenderPedido(pedido(), { texto: "no cobro nada" }, dependencias);
     expect(resultado.pedido.estado).toBe("derivado");
-    expect(resultado.respuesta).toBe("Hola, soy el asistente de Red Unisol. Gracias por contarme. Una persona del equipo de Red Unisol va a revisar tu consulta y te escribe por este chat.");
+    expect(resultado.respuesta).toBe("Hola, te escribimos de Red Unisol. Gracias por contarme. Una persona del equipo de Red Unisol va a revisar tu consulta y te escribe por este chat.");
     expect(modelo.peticiones).toHaveLength(2);
   });
 
