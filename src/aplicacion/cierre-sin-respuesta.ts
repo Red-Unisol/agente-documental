@@ -10,24 +10,32 @@ const ESPERA_MS = 8 * DIA_MS;
 const HASTA_MS = 14 * DIA_MS;
 const ACCION = "cerrada_sin_respuesta";
 
-// Las que hay que cerrar y las que quedaron a medio cerrar, que se terminan siempre.
+// Las que hay que cerrar y las que quedaron a medio cerrar o a medio pasar a un vendedor.
 export function tocaCerrarla(conversacion: Conversacion, ahora: Date): boolean {
   if (conversacion.estado !== "activa" || esDePrueba(conversacion)) return false;
-  if (conversacion.cierreEnCurso) return true;
-  const escribio = conversacion.mensajes.filter((m) => m.direccion === "entrante").at(-1)?.at;
-  if (!escribio) return false;
-  const paso = ahora.getTime() - escribio.getTime();
-  return paso >= ESPERA_MS && paso < HASTA_MS;
+  if (conversacion.cierreEnCurso || conversacion.paseEnCurso) return true;
+  return callada(conversacion, ahora) >= ESPERA_MS && !yaNoSeInsiste(conversacion, ahora);
 }
 
-export function sinCierreEnCurso(conversacion: Conversacion): Conversacion {
-  const { cierreEnCurso: _yaNo, ...resto } = conversacion;
+// Si Bitrix no la dejó cerrar en todo este tiempo, se abandona. La que ya quedó cerrada se termina siempre.
+export function yaNoSeInsiste(conversacion: Conversacion, ahora: Date): boolean {
+  return callada(conversacion, ahora) >= HASTA_MS;
+}
+
+// Cuánto hace que la persona no escribe. Si nunca escribió, 0: no se cierra.
+function callada(conversacion: Conversacion, ahora: Date): number {
+  const escribio = conversacion.mensajes.filter((m) => m.direccion === "entrante").at(-1)?.at;
+  return escribio ? ahora.getTime() - escribio.getTime() : 0;
+}
+
+export function sinMarcas(conversacion: Conversacion): Conversacion {
+  const { cierreEnCurso: _yaNo, paseEnCurso: _tampoco, ...resto } = conversacion;
   return resto;
 }
 
 // Queda terminada: un cambio posterior en esa negociación no le devuelve el chat al agente.
 export function cerradaSinRespuesta(conversacion: Conversacion, at: Date): Conversacion {
-  return { ...conEvento(sinCierreEnCurso(conversacion), { at, tipo: "accion_crm", detalle: { accion: ACCION } }), estado: "derivada" };
+  return { ...conEvento(sinMarcas(conversacion), { at, tipo: "accion_crm", detalle: { accion: ACCION } }), estado: "derivada" };
 }
 
 export function seCerroSinRespuesta(conversacion: Conversacion): boolean {

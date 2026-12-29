@@ -82,6 +82,8 @@ export interface Conversacion {
   cierre?: { motivo: "rechazada" | "no_quiere_seguir"; at: string };
   // Desde cuándo se la está cerrando por falta de respuesta (ISO). Se borra cuando el bot ya salió del chat.
   cierreEnCurso?: string;
+  // Desde cuándo se la está pasando a un vendedor porque escribió y no se le contestó (ISO). Se borra al completar el pase.
+  paseEnCurso?: string;
   resumen?: ResumenDelHistorial;
   auditoria: EventoDeAuditoria[];
 }
