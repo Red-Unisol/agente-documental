@@ -120,6 +120,12 @@ export class CrmBitrix implements ClienteCrm {
     await this.comentar(negociacionId, `Agente documental: chat derivado a ${aQuien}. Motivo: ${motivo}`);
   }
 
+  // Un pase que ya se anotó y no se completó: se vuelve a intentar sin repetir la nota.
+  retomarTransferencia(chatId: string, negociacionId: string, destino: DestinoDeDerivacion): void {
+    this.vincularChat(chatId, negociacionId);
+    this.transferenciasPendientes.set(chatId, destino);
+  }
+
   // Si en el mismo turno también deriva, gana la derivación: el vendedor la recibe igual y sabe que hubo un problema.
   async pasarParaLaOferta(chatId: string): Promise<void> {
     if (this.nexo && !this.transferenciasPendientes.has(chatId)) this.transferenciasPendientes.set(chatId, "oferta");
@@ -253,7 +259,7 @@ export class CrmBitrix implements ClienteCrm {
       console.error(`Devolución a Nexo de la negociación ${negociacionId} (chat ${chatId}): ${motivo}`);
     }
     await this.aLaCola(chatId);
-    await this.comentar(negociacionId, `Agente documental: no se pudo devolver la negociación a Nexo (${motivo}); el chat quedó en la cola del canal.`);
+    await this.anotar(negociacionId, `Agente documental: no se pudo devolver la negociación a Nexo (${motivo}); el chat quedó en la cola del canal.`);
   }
 
   // Una persona del equipo tomó el chat: la negociación pasa a su nombre. Con eso deja de ser del agente y ningún

@@ -38,13 +38,14 @@ function armar() {
       asignacion: async (n: string) => ({ responsableId: s.responsables[n] ?? 0, esDelEmbudo: true }), vincularChat: () => {}, copiarConversacion: async () => {},
       estaCerradaSinAvanzar: async (n: string) => n === "100" && s.etapa === "PERDIDA",
       cerrarSinRespuesta: async (n: string) => { fallar("cerrar"); s.etapa = "PERDIDA"; s.hechos.push(`cierra ${n}`); s.alCerrar(); },
+      retomarTransferencia: () => { s.pase = true; },
       completarTransferencia: async () => { if (!s.pase) return; fallar("pasar el chat"); s.pase = false; s.miembros = [AGENTE]; s.hechos.push("pasa el chat"); },
     },
     dependencias: {
       reloj: { ahora: () => s.ahora }, configuracion: { obtener: async () => configuracionInicial },
       crm: {
         estadoDeNegociacion: async () => ({ hayQuePedirElRecibo: s.etapa === "DOCUMENTACION", datos: [] }), anotar: async (_n: string, nota: string) => { s.notas.push(nota); },
-        moverEtapa: async () => { s.etapa = "REVISION"; return true; }, transferirConversacion: async () => { fallar("comentar"); s.pase = true; },
+        moverEtapa: async () => { s.etapa = "REVISION"; return true; }, transferirConversacion: async () => { fallar("comentar"); s.notas.push("derivado"); s.pase = true; },
       },
       conversaciones: { obtener: async (id: string) => guardadas.get(id), listar: async () => [...guardadas.values()], guardar: async (c: Conversacion) => { fallar(`guardar ${c.estado}`); guardadas.set(c.id, c); } },
       modelo: { completar: async () => ({ tipo: "texto", texto: "Mandame tu recibo", uso: {} }) },
@@ -125,10 +126,50 @@ describe("8 días sin mandar el recibo ni contestar", () => {
     await t.bot.cerrarSinRespuesta();
     expect(t.s.etapa).toBe("REVISION");
     expect(t.s.hechos).toEqual([]);
+    await t.bot.cerrarSinRespuesta();
     t.s.falla.clear();
-    t.s.ahora = dia(20);
     await t.bot.cerrarSinRespuesta();
     expect(t.s.hechos).toEqual(["pasa el chat"]);
+    expect(t.s.notas).toEqual(["derivado"]);
+    expect(t.estado()?.estado).toBe("derivada");
+    expect(t.estado()?.paseEnCurso).toBeUndefined();
+  });
+
+  it("si el pase se hizo y falló guardarlo, no le vuelve a sacar el chat a quien lo tenga", async () => {
+    const t = armar();
+    t.s.ultimoDeLaPersona = true;
+    t.s.falla.add("guardar derivada");
+    await t.bot.cerrarSinRespuesta();
+    t.s.falla.clear();
+    await t.bot.cerrarSinRespuesta();
+    expect(t.s.hechos).toEqual(["pasa el chat"]);
+    expect(t.estado()?.estado).toBe("derivada");
+  });
+
+  it("si en un día no se pudo pasar, abandona con una nota; si la persona vuelve a escribir, va a la cola", async () => {
+    const t = armar();
+    t.s.ultimoDeLaPersona = true;
+    t.s.falla.add("pasar el chat");
+    await t.bot.cerrarSinRespuesta();
+    t.s.ahora = dia(9);
+    await t.bot.cerrarSinRespuesta();
+    await t.bot.cerrarSinRespuesta();
+    expect(t.s.notas).toEqual(["derivado", expect.stringContaining("Hay que pasarlo a mano")]);
+    await t.escribe("hola?");
+    expect(t.s.hechos).toEqual(["a la cola"]);
+  });
+
+  it("si con el pase pendiente el agente toma el chat por otra negociación, no lo pasa", async () => {
+    const t = armar();
+    t.s.ultimoDeLaPersona = true;
+    t.s.falla.add("pasar el chat");
+    await t.bot.cerrarSinRespuesta();
+    t.s.falla.clear();
+    t.s.responsables["200"] = AGENTE;
+    await t.tomados.guardar("1", "200");
+    await t.bot.cerrarSinRespuesta();
+    expect(t.s.hechos).toEqual([]);
+    expect(t.s.miembros).toContain(BOT);
     expect(t.estado()?.estado).toBe("derivada");
   });
 

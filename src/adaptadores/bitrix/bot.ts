@@ -16,7 +16,7 @@ import { tokensDesdeEvento } from "./tokens.js";
 import { completarDatos, conRecordatorio, datosVencidos, tocaRecordatorio } from "../../aplicacion/datos-de-la-solicitud.js";
 import { clasificarRevision, conAvisoDeRechazo, conCorreccion, conCorreccionPedida, conRecordatorioDeCorreccion, esperaARiesgo, pasarAVendedor, pasoDeCorreccion } from "../../aplicacion/correccion-de-riesgo.js";
 import { conEnlace, conRecordatorioDelEnlace, pasoDelEnlace, puedeEscribirle, ventanaAbierta } from "../../aplicacion/enlace-del-prestamo.js";
-import { cerradaSinRespuesta, seCerroSinRespuesta, sinMarcas, tocaCerrarla, yaNoSeInsiste } from "../../aplicacion/cierre-sin-respuesta.js";
+import { cerradaSinRespuesta, conPaseAbandonado, paseVencido, quedoSinNadie, sinMarcas, tocaCerrarla, yaNoSeInsiste } from "../../aplicacion/cierre-sin-respuesta.js";
 import { conRecordatorioDelRecibo, pasoDelRecibo } from "../../aplicacion/recordatorio-del-recibo.js";
 import { pedidosPendientes } from "../../dominio/solicitud/correccion.js";
 import { textoDeRecordatorio } from "../../dominio/solicitud/datos.js";
@@ -166,9 +166,9 @@ export class BotDeBitrix {
           const desmarcar = async () => { if (cierreEnCurso || paseEnCurso) await conversaciones.guardar(sinMarcas(conversacion)); };
           const { responsableId, esDelEmbudo } = await crm.asignacion(negociacionId);
           if (!esDelEmbudo || responsableId !== this.opciones.usuarioAgente) return await desmarcar();
-          if (paseEnCurso) return await this.pasarLaQueEscribio(conversacion);
           // Si el agente ya está en ese chat por otra negociación, sólo se cierra ésta: el chat no se toca.
           const conOtra = (await this.otraDelAgente(chatId, negociacionId)) !== undefined;
+          if (paseEnCurso) return await this.pasarLaQueEscribio(conversacion, conOtra);
           if (!cierreEnCurso || !(await crm.estaCerradaSinAvanzar(negociacionId))) {
             if (!(await dependencias.crm.estadoDeNegociacion(negociacionId)).hayQuePedirElRecibo) return await desmarcar();
             // La conversación guardada puede no tener su último mensaje (falló ese turno o se perdió el evento).
@@ -202,14 +202,34 @@ export class BotDeBitrix {
 
   // Escribió y el agente no le llegó a contestar. Queda marcada desde antes de mover la etapa hasta que el pase se
   // completa: con la etapa ya movida, la revisión siguiente no tendría otra forma de saber que falta pasarla.
-  private async pasarLaQueEscribio(conversacion: Conversacion): Promise<void> {
-    const { crm, dependencias } = this.colaboradores;
-    const { chatId, ficha: { negociacionId } } = conversacion;
-    if (!conversacion.paseEnCurso) await dependencias.conversaciones.guardar({ ...sinMarcas(conversacion), paseEnCurso: dependencias.reloj.ahora().toISOString() });
-    crm.vincularChat(chatId, negociacionId);
-    const derivada = await pasarAVendedor(sinMarcas(conversacion), dependencias, "La persona escribió y el agente no le llegó a contestar: seguí desde su último mensaje.");
+  private async pasarLaQueEscribio(inicial: Conversacion, conOtra = false): Promise<void> {
+    const { crm, sesiones, dependencias } = this.colaboradores;
+    const { conversaciones, reloj } = dependencias;
+    const { chatId, ficha: { negociacionId } } = inicial;
+    const desde = inicial.paseEnCurso?.desde ?? reloj.ahora().toISOString();
+    if (conOtra) {
+      await conversaciones.guardar({ ...sinMarcas(inicial), estado: "derivada" });
+      await dependencias.crm.anotar(negociacionId, "Agente documental: la persona sigue en el mismo chat por otra negociación, así que ésta no se pasó a un vendedor.");
+      return;
+    }
+    if (paseVencido(inicial, reloj.ahora())) {
+      await conversaciones.guardar(conPaseAbandonado(inicial, reloj.ahora()));
+      await dependencias.crm.anotar(negociacionId, "Agente documental: la persona escribió y no se pudo pasar el chat a un vendedor. Hay que pasarlo a mano.");
+      return;
+    }
+    let conversacion = inicial;
+    if (inicial.paseEnCurso?.anotado) {
+      // El pase ya se había hecho y falló algo después: no se le vuelve a sacar el chat a quien lo tenga.
+      if (await sesiones.elBotEsta(chatId)) crm.retomarTransferencia(chatId, negociacionId, "vendedor");
+    } else {
+      if (!inicial.paseEnCurso) await conversaciones.guardar({ ...sinMarcas(inicial), paseEnCurso: { desde } });
+      crm.vincularChat(chatId, negociacionId);
+      const derivada = await pasarAVendedor(sinMarcas(inicial), dependencias, "La persona escribió y el agente no le llegó a contestar: seguí desde su último mensaje.");
+      conversacion = { ...derivada, estado: "activa", paseEnCurso: { desde, anotado: true } };
+      await conversaciones.guardar(conversacion);
+    }
     await crm.completarTransferencia(chatId);
-    await dependencias.conversaciones.guardar(derivada);
+    await conversaciones.guardar({ ...sinMarcas(conversacion), estado: "derivada" });
   }
 
   // Volvió a escribir y su negociación se cerró por falta de respuesta: la atiende una persona. Si todavía no se llegó a
@@ -222,7 +242,7 @@ export class BotDeBitrix {
         await dependencias.conversaciones.guardar(sinMarcas(conversacion));
         return false;
       }
-    } else if (!seCerroSinRespuesta(conversacion)) return false;
+    } else if (!quedoSinNadie(conversacion)) return false;
     await this.aLaColaTrasElCierre(chatId, negociacionId);
     await this.olvidarChat(chatId);
     if (conversacion.cierreEnCurso) await dependencias.conversaciones.guardar(cerradaSinRespuesta(conversacion, dependencias.reloj.ahora()));
@@ -233,7 +253,7 @@ export class BotDeBitrix {
     const { sesiones, dependencias } = this.colaboradores;
     if (!(await sesiones.elBotEsta(chatId))) return;
     await sesiones.soltarChat(chatId);
-    await dependencias.crm.anotar(negociacionId, "Agente documental: la persona volvió a escribir después del cierre por falta de respuesta. El chat pasó a la cola.");
+    await dependencias.crm.anotar(negociacionId, "Agente documental: la persona volvió a escribir y el agente ya no la seguía. El chat pasó a la cola.");
   }
 
   // Solicitudes Web avisó que Riesgo decidió: se sigue esa negociación en el momento, sin esperar la revisión.
@@ -462,7 +482,7 @@ export class BotDeBitrix {
     const delChat = negociacionId === atada ? atada : undefined;
     const previa = await this.asegurarConversacion(chatId, negociacionId, delChat, hoja(parametros, "MESSAGE_ID"));
     const dePrueba = esDePrueba(previa);
-    if (!dePrueba && (await this.volvioTrasElCierre(previa))) return "volvió después del cierre por falta de respuesta: el chat pasa a la cola";
+    if (!dePrueba && (await this.volvioTrasElCierre(previa))) return "volvió y ya no la seguía nadie: el chat pasa a la cola";
     if (previa.paseEnCurso) {
       await this.pasarLaQueEscribio(previa);
       return "tenía pendiente el pase a un vendedor: se completó";
@@ -715,7 +735,7 @@ export class BotDeBitrix {
         // Si esperaba el CBU o el domicilio, la solicitud se crea igual con lo que haya: el recibo ya se aceptó.
         const base = guardada.estado === "juntando_datos" ? await this.solicitudConLoQueHaya(guardada) : guardada;
         const evento = { at: this.colaboradores.dependencias.reloj.ahora(), tipo: "derivacion" as const, detalle: { destino: "persona", usuario: persona, motivo: "una persona escribió en el chat" } };
-        await conversaciones.guardar({ ...conEvento(base, evento), estado: "derivada" });
+        await conversaciones.guardar({ ...conEvento(sinMarcas(base), evento), estado: "derivada" });
       }
       return true;
     } catch (error) {

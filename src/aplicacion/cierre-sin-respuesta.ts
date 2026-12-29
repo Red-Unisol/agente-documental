@@ -9,6 +9,9 @@ const ESPERA_MS = 8 * DIA_MS;
 // Más vieja que esto no se empieza a cerrar: si no se pudo, o la tenía otra persona, no se insiste.
 const HASTA_MS = 14 * DIA_MS;
 const ACCION = "cerrada_sin_respuesta";
+const PASE_ABANDONADO = "pase_a_vendedor_abandonado";
+// Hasta cuándo se reintenta el pase a un vendedor.
+const PASE_MS = DIA_MS;
 
 // Las que hay que cerrar y las que quedaron a medio cerrar o a medio pasar a un vendedor.
 export function tocaCerrarla(conversacion: Conversacion, ahora: Date): boolean {
@@ -38,6 +41,15 @@ export function cerradaSinRespuesta(conversacion: Conversacion, at: Date): Conve
   return { ...conEvento(sinMarcas(conversacion), { at, tipo: "accion_crm", detalle: { accion: ACCION } }), estado: "derivada" };
 }
 
-export function seCerroSinRespuesta(conversacion: Conversacion): boolean {
-  return conversacion.estado === "derivada" && conversacion.auditoria.some((e) => e.detalle?.accion === ACCION);
+export function paseVencido(conversacion: Conversacion, ahora: Date): boolean {
+  return conversacion.paseEnCurso !== undefined && ahora.getTime() - new Date(conversacion.paseEnCurso.desde).getTime() >= PASE_MS;
+}
+
+export function conPaseAbandonado(conversacion: Conversacion, at: Date): Conversacion {
+  return { ...conEvento(sinMarcas(conversacion), { at, tipo: "accion_crm", detalle: { accion: PASE_ABANDONADO } }), estado: "derivada" };
+}
+
+// Terminó sin que la siga nadie: si la persona vuelve a escribir, el chat va a la cola.
+export function quedoSinNadie(conversacion: Conversacion): boolean {
+  return conversacion.estado === "derivada" && conversacion.auditoria.some((e) => e.detalle?.accion === ACCION || e.detalle?.accion === PASE_ABANDONADO);
 }
