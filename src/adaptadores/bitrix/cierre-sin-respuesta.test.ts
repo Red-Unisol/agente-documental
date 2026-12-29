@@ -1,0 +1,171 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { configuracionInicial } from "../../aplicacion/configuracion-inicial.js";
+import { type Conversacion, conEvento, conMensaje, nuevaConversacion } from "../../dominio/conversacion/conversacion.js";
+import { ChatsTomadosEnMemoria } from "../archivos/chats-tomados.js";
+import { BotDeBitrix } from "./bot.js";
+import { SesionesDeBitrix } from "./sesiones-bitrix.js";
+
+const BOT = 1, AGENTE = 9, DIA = 24 * 3_600_000;
+const inicio = Date.parse("2026-12-10T13:00:00Z");
+const dia = (n: number) => new Date(inicio + n * DIA);
+const ficha = (negociacionId: string) => ({ negociacionId, nombre: "Ana Paz", dni: "12345678", provincia: "Catamarca", convenio: "x", sectorDeclarado: "publico" as const, empleadorDeclarado: "Ministerio" });
+
+// Un portal con un chat (el 1), la negociación 100 a nombre del agente y la persona callada desde el día 0.
+function armar() {
+  const s = {
+    ahora: dia(8), miembros: [BOT, AGENTE], etapa: "DOCUMENTACION", ultimoDeLaPersona: false,
+    falla: new Set<string>(), hechos: [] as string[], responsables: { "100": AGENTE } as Record<string, number>, alCerrar: () => {},
+  };
+  const fallar = (que: string) => { if (s.falla.has(que)) throw new Error(`${que} 500`); };
+  const cliente = { llamar: async (metodo: string) => {
+    fallar(metodo);
+    switch (metodo) {
+      case "im.chat.user.list": return s.miembros;
+      case "imopenlines.bot.session.finish": s.miembros = [AGENTE]; s.hechos.push("termina la sesión"); return true;
+      case "imopenlines.bot.session.operator": s.miembros = [AGENTE]; s.hechos.push("a la cola"); return true;
+      case "imopenlines.session.history.get": return { message: { a: { id: 5, senderid: 50, date: dia(6).toISOString(), text: "hola" }, ...(!s.ultimoDeLaPersona && { b: { id: 6, senderid: BOT, date: dia(6).toISOString(), text: "Mandame el recibo" } }) }, users: { "50": { connector: true } } };
+      case "imbot.message.add": s.hechos.push("le escribe"); return 1;
+      default: return {};
+    }
+  } };
+  const sesiones = new SesionesDeBitrix(cliente as never, BOT);
+  sesiones.chatsDeNegociacion = async () => (s.miembros.includes(BOT) ? ["1"] : []);
+  const guardadas = new Map<string, Conversacion>();
+  const tomados = new ChatsTomadosEnMemoria();
+  const bot = new BotDeBitrix({ botId: BOT, negociacionDePrueba: undefined, modo: "asignacion", usuarioAgente: AGENTE }, {
+    cliente, sesiones, chatsTomados: tomados, fichas: { deNegociacion: async (n: string) => ficha(n) },
+    crm: {
+      asignacion: async (n: string) => ({ responsableId: s.responsables[n] ?? 0, esDelEmbudo: true }), vincularChat: () => {}, copiarConversacion: async () => {},
+      estaCerradaSinAvanzar: async () => s.etapa === "PERDIDA",
+      cerrarSinRespuesta: async (n: string) => { fallar("cerrar"); s.etapa = "PERDIDA"; s.hechos.push(`cierra ${n}`); s.alCerrar(); },
+      completarTransferencia: async () => {},
+    },
+    dependencias: {
+      reloj: { ahora: () => s.ahora }, configuracion: { obtener: async () => configuracionInicial },
+      crm: {
+        estadoDeNegociacion: async () => ({ hayQuePedirElRecibo: s.etapa === "DOCUMENTACION", datos: [] }), anotar: async () => {},
+        moverEtapa: async () => true, transferirConversacion: async (_c: string, destino: string) => { s.hechos.push(`a un ${destino}`); },
+      },
+      conversaciones: { obtener: async (id: string) => guardadas.get(id), listar: async () => [...guardadas.values()], guardar: async (c: Conversacion) => { fallar(`guardar ${c.estado}`); guardadas.set(c.id, c); } },
+      modelo: { completar: async () => ({ tipo: "texto", texto: "Mandame tu recibo", uso: {} }) },
+    },
+  } as never);
+  const callada = conMensaje(conMensaje(nuevaConversacion("1", "1", ficha("100")), { direccion: "entrante", texto: "hola", at: dia(0) }), { direccion: "saliente", texto: "Mandame el recibo", at: dia(0) });
+  guardadas.set("1", callada);
+  const escribe = (texto: string) => bot.atenderEvento({ event: "ONIMBOTMESSAGEADD", data: { PARAMS: { CHAT_ID: "1", DIALOG_ID: "chat1", CHAT_ENTITY_DATA_1: "Y|CONTACT|5|N|N|1", CHAT_ENTITY_ID: "", MESSAGE: texto, MESSAGE_ID: "50" }, USER: { IS_CONNECTOR: "Y" } } } as never);
+  return { s, bot, escribe, tomados, callada, guardadas, estado: () => guardadas.get("1") };
+}
+
+let error: { mockRestore: () => void };
+beforeEach(() => { error = vi.spyOn(console, "error").mockImplementation(() => undefined); });
+afterEach(() => error.mockRestore());
+
+describe("8 días sin mandar el recibo ni contestar", () => {
+  it("cierra la negociación y termina la atención, una vez y sin escribirle", async () => {
+    const t = armar();
+    expect(await t.bot.cerrarSinRespuesta()).toEqual(["1"]);
+    expect(t.s.hechos).toEqual(["cierra 100", "termina la sesión"]);
+    expect(t.estado()).toMatchObject({ estado: "derivada" });
+    expect(t.estado()?.cierreEnCurso).toBeUndefined();
+    expect(await t.bot.cerrarSinRespuesta()).toEqual([]);
+  });
+
+  it("no la toca antes de los 8 días, si ya mandó el recibo, si es de prueba, si es muy vieja, si la tiene otro o si alguien la movió", async () => {
+    const casos: ((t: ReturnType<typeof armar>) => void)[] = [
+      (t) => { t.s.ahora = new Date(dia(8).getTime() - 60_000); },
+      (t) => { t.guardadas.set("1", { ...t.callada, estado: "juntando_datos" }); },
+      (t) => { t.guardadas.set("1", conEvento(t.callada, { at: dia(0), tipo: "modo_de_prueba", detalle: {} })); },
+      (t) => { t.s.ahora = dia(14); },
+      (t) => { t.s.responsables["100"] = 5; },
+      (t) => { t.s.etapa = "OFERTA"; },
+    ];
+    for (const preparar of casos) {
+      const t = armar();
+      preparar(t);
+      expect(await t.bot.cerrarSinRespuesta()).toEqual([]);
+      expect(t.s.hechos).toEqual([]);
+    }
+  });
+
+  it.each([
+    ["Bitrix no la deja cerrar", ["cerrar"], ["cierra 100", "termina la sesión"]],
+    ["no se pudo sacar al bot del chat", ["imopenlines.bot.session.finish", "imopenlines.bot.session.operator"], ["cierra 100", "termina la sesión"]],
+    ["no se pudo guardar al final", ["guardar derivada"], ["cierra 100", "termina la sesión"]],
+  ])("si falla en el medio (%s), la revisión siguiente termina lo que faltó", async (_caso, fallas, hechos) => {
+    const t = armar();
+    t.s.falla = new Set(fallas);
+    expect(await t.bot.cerrarSinRespuesta()).toEqual([]);
+    t.s.falla.clear();
+    t.s.ahora = dia(20);
+    expect(await t.bot.cerrarSinRespuesta()).toEqual(["1"]);
+    expect(t.s.hechos).toEqual(hechos);
+    expect(t.s.miembros).not.toContain(BOT);
+  });
+
+  it("si no se puede terminar la sesión, el chat va a la cola", async () => {
+    const t = armar();
+    t.s.falla.add("imopenlines.bot.session.finish");
+    expect(await t.bot.cerrarSinRespuesta()).toEqual(["1"]);
+    expect(t.s.hechos).toEqual(["cierra 100", "a la cola"]);
+  });
+
+  it("si lo último del chat es de la persona, no la cierra: pasa a un vendedor", async () => {
+    const t = armar();
+    t.s.ultimoDeLaPersona = true;
+    expect(await t.bot.cerrarSinRespuesta()).toEqual([]);
+    expect(t.s.hechos).toEqual(["a un vendedor"]);
+    expect(t.estado()?.estado).toBe("derivada");
+  });
+
+  it("si escribe mientras se cierra, el chat va a la cola", async () => {
+    const t = armar();
+    t.s.alCerrar = () => { t.s.ultimoDeLaPersona = true; };
+    await t.bot.cerrarSinRespuesta();
+    expect(t.s.hechos).toEqual(["cierra 100", "a la cola"]);
+  });
+
+  it("si escribe con el cierre a medias, el chat va a la cola; si todavía no se había cerrado, le contesta", async () => {
+    const cerrada = armar();
+    cerrada.s.falla = new Set(["imopenlines.bot.session.finish", "imopenlines.bot.session.operator"]);
+    await cerrada.bot.cerrarSinRespuesta();
+    cerrada.s.falla.clear();
+    await cerrada.escribe("acá va mi recibo");
+    expect(cerrada.s.hechos).toEqual(["cierra 100", "a la cola"]);
+    expect(cerrada.estado()?.estado).toBe("derivada");
+
+    const abierta = armar();
+    abierta.s.falla.add("cerrar");
+    await abierta.bot.cerrarSinRespuesta();
+    await abierta.escribe("acá estoy");
+    expect(abierta.s.hechos).toEqual(["le escribe"]);
+    expect(abierta.estado()?.cierreEnCurso).toBeUndefined();
+    expect(await abierta.bot.cerrarSinRespuesta()).toEqual([]);
+  });
+
+  it("si el bot sigue en el chat después del cierre y la persona escribe, va a la cola", async () => {
+    const t = armar();
+    await t.bot.cerrarSinRespuesta();
+    t.s.miembros = [BOT, AGENTE];
+    await t.escribe("volví");
+    expect(t.s.hechos.at(-1)).toBe("a la cola");
+  });
+
+  it("si el agente ya está en ese chat por otra negociación, cierra la vieja y no toca el chat", async () => {
+    const t = armar();
+    t.s.responsables["200"] = AGENTE;
+    await t.tomados.guardar("1", "200");
+    t.s.ultimoDeLaPersona = true;
+    expect(await t.bot.cerrarSinRespuesta()).toEqual(["1"]);
+    expect(t.s.hechos).toEqual(["cierra 100"]);
+    expect(await t.tomados.obtener("1")).toBe("200");
+  });
+
+  it("el cambio de negociación que dispara el propio cierre no le devuelve el chat", async () => {
+    const t = armar();
+    let evento: Promise<string> | undefined;
+    t.s.alCerrar = () => { evento = t.bot.atenderCambioDeNegociacion("100"); };
+    await t.bot.cerrarSinRespuesta();
+    expect(await evento).toContain("ya la terminó");
+    expect(t.s.miembros).not.toContain(BOT);
+  });
+});

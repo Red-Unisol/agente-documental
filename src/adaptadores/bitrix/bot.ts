@@ -16,7 +16,7 @@ import { tokensDesdeEvento } from "./tokens.js";
 import { completarDatos, conRecordatorio, datosVencidos, tocaRecordatorio } from "../../aplicacion/datos-de-la-solicitud.js";
 import { clasificarRevision, conAvisoDeRechazo, conCorreccion, conCorreccionPedida, conRecordatorioDeCorreccion, esperaARiesgo, pasarAVendedor, pasoDeCorreccion } from "../../aplicacion/correccion-de-riesgo.js";
 import { conEnlace, conRecordatorioDelEnlace, pasoDelEnlace, puedeEscribirle, ventanaAbierta } from "../../aplicacion/enlace-del-prestamo.js";
-import { cerradaSinRespuesta, sinRespuesta } from "../../aplicacion/cierre-sin-respuesta.js";
+import { cerradaSinRespuesta, seCerroSinRespuesta, sinCierreEnCurso, tocaCerrarla } from "../../aplicacion/cierre-sin-respuesta.js";
 import { conRecordatorioDelRecibo, pasoDelRecibo } from "../../aplicacion/recordatorio-del-recibo.js";
 import { pedidosPendientes } from "../../dominio/solicitud/correccion.js";
 import { textoDeRecordatorio } from "../../dominio/solicitud/datos.js";
@@ -148,34 +148,78 @@ export class BotDeBitrix {
     return recordados;
   }
 
-  // Las que en 7 días no contestaron el pedido del recibo: cierra la negociación y termina la atención, sin escribirle.
+  // Las que en 8 días no contestaron el pedido del recibo: cierra la negociación y termina la atención, sin escribirle.
   // Sólo si sigue a nombre del agente y esperando el recibo: si alguien la movió o ya está cerrada, no la toca.
+  // Queda marcada desde antes de tocar Bitrix hasta que el bot sale del chat: si algo falla en el medio, la revisión
+  // siguiente retoma lo que faltó.
   async cerrarSinRespuesta(): Promise<string[]> {
-    const { dependencias, crm, sesiones } = this.colaboradores;
-    const ahora = () => dependencias.reloj.ahora();
+    const { dependencias, crm } = this.colaboradores;
+    const { conversaciones, reloj } = dependencias;
     const cerradas: string[] = [];
-    const candidatas = (await dependencias.conversaciones.listar()).filter((c) => sinRespuesta(c, ahora()));
+    const candidatas = (await conversaciones.listar()).filter((c) => tocaCerrarla(c, reloj.ahora()));
     for (const { id } of candidatas) {
       try {
         await this.enOrden(id, async () => {
-          const conversacion = await dependencias.conversaciones.obtener(id);
-          if (!conversacion || !sinRespuesta(conversacion, ahora())) return;
-          const { chatId, ficha: { negociacionId } } = conversacion;
+          const conversacion = await conversaciones.obtener(id);
+          if (!conversacion || !tocaCerrarla(conversacion, reloj.ahora())) return;
+          const { chatId, cierreEnCurso, ficha: { negociacionId } } = conversacion;
+          const desmarcar = async () => { if (cierreEnCurso) await conversaciones.guardar(sinCierreEnCurso(conversacion)); };
           const { responsableId, esDelEmbudo } = await crm.asignacion(negociacionId);
-          if (!esDelEmbudo || responsableId !== this.opciones.usuarioAgente) return;
-          if (!(await dependencias.crm.estadoDeNegociacion(negociacionId)).hayQuePedirElRecibo) return;
-          await crm.cerrarSinRespuesta(negociacionId);
-          await dependencias.conversaciones.guardar(cerradaSinRespuesta(conversacion, ahora()));
+          if (!esDelEmbudo || responsableId !== this.opciones.usuarioAgente) return await desmarcar();
+          // Si el agente ya está en ese chat por otra negociación, sólo se cierra ésta: el chat no se toca.
+          const conOtra = (await this.otraDelAgente(chatId, negociacionId)) !== undefined;
+          if (!cierreEnCurso || !(await crm.estaCerradaSinAvanzar(negociacionId))) {
+            if (!(await dependencias.crm.estadoDeNegociacion(negociacionId)).hayQuePedirElRecibo) return await desmarcar();
+            // La conversación guardada puede no tener su último mensaje (falló ese turno o se perdió el evento).
+            if (!conOtra && (await this.ultimoMensaje(chatId))?.deLaPersona) {
+              crm.vincularChat(chatId, negociacionId);
+              const derivada = await pasarAVendedor(sinCierreEnCurso(conversacion), dependencias, "La persona escribió y el agente no le llegó a contestar: seguí desde su último mensaje.");
+              await crm.completarTransferencia(chatId);
+              await conversaciones.guardar(derivada);
+              return;
+            }
+            await conversaciones.guardar({ ...conversacion, cierreEnCurso: reloj.ahora().toISOString() });
+            await crm.cerrarSinRespuesta(negociacionId);
+          }
+          if (!conOtra) {
+            // Pudo escribir mientras se cerraba.
+            if ((await this.ultimoMensaje(chatId))?.deLaPersona) await this.aLaColaTrasElCierre(chatId, negociacionId);
+            else await this.colaboradores.sesiones.terminarSesion(chatId);
+            await this.olvidarChat(chatId);
+          }
+          await conversaciones.guardar(cerradaSinRespuesta(conversacion, reloj.ahora()));
           this.negociacionesDelBot.delete(negociacionId);
           cerradas.push(chatId);
-          await sesiones.terminarSesion(chatId);
-          await this.olvidarChat(chatId);
         });
       } catch (error) {
         console.error(`Cierre sin respuesta del chat ${id}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
     return cerradas;
+  }
+
+  // Volvió a escribir y su negociación se cerró por falta de respuesta: la atiende una persona. Si todavía no se llegó a
+  // cerrar en Bitrix, se deja de cerrar y el agente le contesta como siempre.
+  private async volvioTrasElCierre(conversacion: Conversacion): Promise<boolean> {
+    const { crm, dependencias } = this.colaboradores;
+    const { chatId, ficha: { negociacionId } } = conversacion;
+    if (conversacion.cierreEnCurso) {
+      if (!(await crm.estaCerradaSinAvanzar(negociacionId))) {
+        await dependencias.conversaciones.guardar(sinCierreEnCurso(conversacion));
+        return false;
+      }
+    } else if (!seCerroSinRespuesta(conversacion)) return false;
+    await this.aLaColaTrasElCierre(chatId, negociacionId);
+    await this.olvidarChat(chatId);
+    if (conversacion.cierreEnCurso) await dependencias.conversaciones.guardar(cerradaSinRespuesta(conversacion, dependencias.reloj.ahora()));
+    return true;
+  }
+
+  private async aLaColaTrasElCierre(chatId: string, negociacionId: string): Promise<void> {
+    const { sesiones, dependencias } = this.colaboradores;
+    if (!(await sesiones.elBotEsta(chatId))) return;
+    await sesiones.soltarChat(chatId);
+    await dependencias.crm.anotar(negociacionId, "Agente documental: la persona volvió a escribir después del cierre por falta de respuesta. El chat pasó a la cola.");
   }
 
   // Solicitudes Web avisó que Riesgo decidió: se sigue esa negociación en el momento, sin esperar la revisión.
@@ -404,6 +448,7 @@ export class BotDeBitrix {
     const delChat = negociacionId === atada ? atada : undefined;
     const previa = await this.asegurarConversacion(chatId, negociacionId, delChat, hoja(parametros, "MESSAGE_ID"));
     const dePrueba = esDePrueba(previa);
+    if (!dePrueba && (await this.volvioTrasElCierre(previa))) return "volvió después del cierre por falta de respuesta: el chat pasa a la cola";
     const loQueVio = dePrueba ? await this.estadoParaLaNota(previa.ficha.negociacionId) : undefined;
     const adjuntos = await this.archivosDelMensaje(rama(parametros, "FILES"), credencial);
     const texto = hoja(parametros, "MESSAGE") || adjuntos.marca || "";
@@ -551,18 +596,25 @@ export class BotDeBitrix {
     }
   }
 
-  // El último mensaje del chat que no es de Bitrix, si lo mandó la persona (entra por un conector) dentro de la
-  // ventana de WhatsApp. Si lo último es del bot o de alguien de Red Unisol, no hay nada que contestar.
-  private async mensajePendiente(chatId: string): Promise<{ id: string; texto: string; conArchivo: boolean; enviado: string } | undefined> {
+  // El último mensaje del chat que no es de Bitrix. Los de la persona entran por un conector.
+  private async ultimoMensaje(chatId: string) {
     const historial = await this.colaboradores.cliente.llamar<{
       message?: Record<string, { id: string | number; senderid: string | number; date: string; text?: string; params?: { FILE_ID?: unknown[]; fileId?: unknown[] } }>;
       users?: Record<string, { connector?: boolean; bot?: boolean }>;
     }>("imopenlines.session.history.get", { CHAT_ID: Number(chatId) });
-    const ultimo = Object.values(historial.message ?? {})
+    const mensaje = Object.values(historial.message ?? {})
       .filter((m) => String(m.senderid) !== "0")
       .sort((a, b) => Number(a.id) - Number(b.id))
       .at(-1);
-    if (!ultimo || historial.users?.[String(ultimo.senderid)]?.connector !== true) return undefined;
+    return mensaje && { mensaje, deLaPersona: historial.users?.[String(mensaje.senderid)]?.connector === true };
+  }
+
+  // Lo último del chat, si lo mandó la persona dentro de la ventana de WhatsApp. Si lo último es del bot o de alguien
+  // de Red Unisol, no hay nada que contestar.
+  private async mensajePendiente(chatId: string): Promise<{ id: string; texto: string; conArchivo: boolean; enviado: string } | undefined> {
+    const hallado = await this.ultimoMensaje(chatId);
+    if (!hallado?.deLaPersona) return undefined;
+    const ultimo = hallado.mensaje;
     // Con una fecha que no se entiende, la edad da NaN y no entra: ante la duda, espera.
     const edad = this.colaboradores.dependencias.reloj.ahora().getTime() - Date.parse(ultimo.date);
     if (!(edad <= VENTANA_PARA_CONTESTAR_MS)) return undefined;
@@ -684,7 +736,7 @@ export class BotDeBitrix {
   private async yaTerminado(chatId: string, negociacionId: string): Promise<boolean> {
     const conversacion = await this.colaboradores.dependencias.conversaciones.obtener(chatId);
     return conversacion?.ficha.negociacionId === negociacionId
-      && (conversacion.estado === "derivada" || conversacion.estado === "documentacion_cargada");
+      && (conversacion.estado === "derivada" || conversacion.estado === "documentacion_cargada" || conversacion.cierreEnCurso !== undefined);
   }
 
   private vincular(chatId: string, negociacionId: string): void {

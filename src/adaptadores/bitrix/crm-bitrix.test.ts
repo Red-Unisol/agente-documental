@@ -22,7 +22,7 @@ it("cierra sin respuesta: etapa de cierre con «Otro motivo» y el motivo real e
   const { crm, escrituras } = crmConNegociacionEn(mapeo.etapas.DOCUMENTACION);
   await crm.cerrarSinRespuesta("10");
   expect(escrituras()[0]).toEqual({ metodo: "crm.deal.update", parametros: { id: "10", fields: { STAGE_ID: "C19:LOSE", UF_CRM_1783371254931: "4143" } } });
-  expect(JSON.stringify(escrituras()[1])).toContain("7 días sin respuesta");
+  expect(JSON.stringify(escrituras()[1])).toContain("8 días desde su último mensaje");
 });
 
 describe("mover de etapa", () => {

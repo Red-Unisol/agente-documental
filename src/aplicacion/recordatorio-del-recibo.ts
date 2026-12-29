@@ -12,6 +12,8 @@ const PRIMERO_MS = 4 * 60 * 60 * 1000;
 const ANTES_DEL_CIERRE_MS = 60 * 60 * 1000;
 // El último no sale pegado a otro mensaje del agente.
 const DESDE_EL_AGENTE_MS = 30 * 60 * 1000;
+// Si para el último falta menos que esto, el primero no sale: serían dos casi seguidos.
+const ENTRE_LOS_DOS_MS = 2 * 60 * 60 * 1000;
 const MINUTO_MS = 60 * 1000;
 const ABRE = 9 * 60;
 // Media hora antes de que termine el horario de escribir (21), por lo mismo.
@@ -25,8 +27,9 @@ export function pasoDelRecibo(conversacion: Conversacion, ahora: Date): PasoDelR
   const { primero, ultimo } = conversacion.recordatoriosDelRecibo ?? {};
   if (!escribio || ultimo) return undefined;
   const callados = ahora.getTime() - (conversacion.mensajes.at(-1)?.at ?? escribio).getTime();
-  if (ahora >= momentoDelUltimo(escribio)) return callados >= DESDE_EL_AGENTE_MS ? "ultimo" : undefined;
-  return !primero && callados >= PRIMERO_MS ? "primero" : undefined;
+  const faltan = momentoDelUltimo(escribio).getTime() - ahora.getTime();
+  if (faltan <= 0) return callados >= DESDE_EL_AGENTE_MS ? "ultimo" : undefined;
+  return !primero && callados >= PRIMERO_MS && faltan >= ENTRE_LOS_DOS_MS ? "primero" : undefined;
 }
 
 // Una hora antes del cierre; si a esa hora no se le escribe, en la última media hora del horario anterior.

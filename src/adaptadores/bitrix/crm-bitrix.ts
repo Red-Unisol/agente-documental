@@ -102,7 +102,12 @@ export class CrmBitrix implements ClienteCrm {
   async cerrarSinRespuesta(negociacionId: string): Promise<void> {
     const { etapa, campoDelMotivo, motivo } = this.mapeo.cierre;
     await this.cliente.llamar("crm.deal.update", { id: negociacionId, fields: { STAGE_ID: etapa, [campoDelMotivo]: motivo } });
-    await this.anotar(negociacionId, "Agente documental: se cierra porque pasaron 7 días sin respuesta desde que se le pidió el recibo.");
+    await this.anotar(negociacionId, "Agente documental: se cierra porque no mandó el recibo y pasaron 8 días desde su último mensaje.");
+  }
+
+  async estaCerradaSinAvanzar(negociacionId: string): Promise<boolean> {
+    const { STAGE_ID } = await this.cliente.llamar<{ STAGE_ID?: string }>("crm.deal.get", { id: negociacionId });
+    return STAGE_ID === this.mapeo.cierre.etapa;
   }
 
   // El motivo se anota ya; la transferencia queda pendiente hasta que el bot mande su última

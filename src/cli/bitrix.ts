@@ -176,10 +176,10 @@ const comandos: Record<string, () => Promise<void>> = {
         (recordados) => recordados.length && console.info(`Recibos pendientes: ${recordados.length} recordatorio(s).`),
         (error) => console.error(`Recibos pendientes: ${error instanceof Error ? error.message : String(error)}`),
       );
-      // Las que en 7 días no volvieron a escribir.
+      // Las que en 8 días no volvieron a escribir.
       bot.cerrarSinRespuesta().then(
-        (cerradas) => cerradas.length && console.info(`Sin respuesta en 7 días: ${cerradas.length} negociación(es) cerrada(s).`),
-        (error) => console.error(`Sin respuesta en 7 días: ${error instanceof Error ? error.message : String(error)}`),
+        (cerradas) => cerradas.length && console.info(`Sin respuesta en 8 días: ${cerradas.length} negociación(es) cerrada(s).`),
+        (error) => console.error(`Sin respuesta en 8 días: ${error instanceof Error ? error.message : String(error)}`),
       );
       // Y las que Riesgo preaprobó: el enlace para elegir monto y cuotas, y su recordatorio.
       bot.seguirPreaprobadas().then(

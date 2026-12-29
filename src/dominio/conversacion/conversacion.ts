@@ -80,6 +80,8 @@ export interface Conversacion {
   correccion?: CorreccionEnCurso;
   // La solicitud terminó y ya se le avisó: Riesgo la rechazó o la persona no quiso seguir. Fecha en ISO.
   cierre?: { motivo: "rechazada" | "no_quiere_seguir"; at: string };
+  // Desde cuándo se la está cerrando por falta de respuesta (ISO). Se borra cuando el bot ya salió del chat.
+  cierreEnCurso?: string;
   resumen?: ResumenDelHistorial;
   auditoria: EventoDeAuditoria[];
 }
