@@ -305,6 +305,50 @@ describe("pedido de datos", () => {
     expect(modelo.peticiones).toHaveLength(2);
   });
 
+  it("si no tiene recibo y Nexo lo rechaza, se despide sin adelantar el resultado", async () => {
+    const pasa: EleccionDelModelo = { tipo: "llamadas", llamadas: [{ id: "2", nombre: "pasar_a_persona", argumentos: { motivo: "cobra en negro", causa: "sin_recibo" } }] };
+    const { dependencias } = armar([anotar({}), pasa]);
+    const pases: unknown[] = [];
+    const precalificador = Object.assign(new PrecalificadorSimulado(), { pasarAPersona: async (_id: string, _datos: unknown, causa: string) => (pases.push(causa), "nexo" as const) });
+    const resultado = await atenderPedido(pedido(), { texto: "trabajo en negro" }, { ...dependencias, precalificador });
+    expect(pases).toEqual(["sin_recibo"]);
+    expect(resultado.pedido.estado).toBe("recibido");
+    expect(resultado.respuesta).toBe("Hola, te escribimos de Red Unisol. Gracias. Vamos a revisar tu consulta y te respondemos por este chat.");
+  });
+
+  const pasar = (causa: string, id = "2"): EleccionDelModelo => ({ tipo: "llamadas", llamadas: [{ id, nombre: "pasar_a_persona", argumentos: { motivo: "prueba", causa } }] });
+  const conNexo = (respuesta: "nexo" | "persona") => {
+    const pases: string[] = [];
+    return { pases, precalificador: Object.assign(new PrecalificadorSimulado(), { pasarAPersona: async (_id: string, _datos: unknown, causa: string) => (pases.push(causa), respuesta) }) };
+  };
+
+  it.each(["Jubilado Nacional", "Docente", "Pensionado"] as const)("a quien ya dijo que es %s no se lo rechaza por no tener recibo: lo ve una persona", async (situacionLaboral) => {
+    for (const causa of ["sin_recibo", "solo_asignaciones"]) {
+      const { pases, precalificador } = conNexo("persona");
+      const { dependencias } = armar([anotar({}), pasar(causa)], precalificador);
+      const { pedido: final } = await atenderPedido(pedido({ situacionLaboral }), { texto: "no tengo recibo" }, dependencias);
+      expect(pases).toEqual(["no_puede_dar_un_dato"]);
+      expect(final.estado).toBe("derivado");
+    }
+  });
+
+  it("al que sólo cobra asignaciones lo sigue Nexo; cobros y beneficios van a su equipo", async () => {
+    for (const [causa, responde, estado] of [["solo_asignaciones", "nexo", "recibido"], ["cobros", "persona", "derivado"], ["beneficios", "persona", "derivado"]] as const) {
+      const { pases, precalificador } = conNexo(responde);
+      const { dependencias } = armar([anotar({}), pasar(causa), decir("Ya le paso tu consulta al equipo.")], precalificador);
+      expect((await atenderPedido(pedido(), { texto: "hola" }, dependencias)).pedido.estado).toBe(estado);
+      expect(pases).toEqual([causa]);
+    }
+  });
+
+  it("dos pases en la misma respuesta cuentan una sola vez", async () => {
+    const { pases, precalificador } = conNexo("nexo");
+    const doble: EleccionDelModelo = { tipo: "llamadas", llamadas: ["2", "3"].map((id) => ({ id, nombre: "pasar_a_persona", argumentos: { motivo: "prueba", causa: "sin_recibo" } })) };
+    const { dependencias } = armar([anotar({}), doble], precalificador);
+    expect((await atenderPedido(pedido(), { texto: "en negro" }, dependencias)).pedido.estado).toBe("recibido");
+    expect(pases).toHaveLength(1);
+  });
+
   it("no muestra las marcas internas", async () => {
     const { dependencias } = armar([anotar({}), decir("Acá aparece como [CUIL recibido]. ¿Me lo pasás de nuevo?")]);
     expect((await atenderPedido(pedido(), { texto: "25111222" }, dependencias)).respuesta).toBe("¿Me lo pasás de nuevo?");

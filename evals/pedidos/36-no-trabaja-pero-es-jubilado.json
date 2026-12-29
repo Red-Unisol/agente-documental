@@ -1,0 +1,1 @@
+{"nombre": "Dice que no trabaja, pero es jubilado: sigue", "turnos": ["quiero un prestamo", "no trabajo", "soy jubilado, cobro por la caja de cordoba"], "esperado": {"estado": "pidiendo", "datos": {"situacionLaboral": "Jubilado Provincial"}}}

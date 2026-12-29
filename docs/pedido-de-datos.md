@@ -37,6 +37,9 @@ a este servidor qué contestar (`POST /pedidos/responder`) y manda él la respue
 - El retiro militar (IAF) o de otra fuerza federal va como «Retirado de fuerzas federales». Una pensión de una de esas
   fuerzas o de una caja municipal pasa a una persona: Nexo no tiene regla para eso.
 - Si la persona no tiene un dato, el cierre es un texto fijo: el agente no puede decirle que no se sigue.
+- Al pasar el chat, el agente dice la causa y Nexo decide: `cobros` va a Otras consultas, `beneficios` a Beneficios,
+  y a `sin_recibo` y `solo_asignaciones` las rechaza con su aviso. Si la persona ya contó que tiene un sueldo o un
+  haber formal, esas dos no se mandan: la ve una persona.
 - Lo que mande antes de calificar se conserva para la revisión del recibo.
 
 ## Probarlo

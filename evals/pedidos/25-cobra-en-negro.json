@@ -1,0 +1,1 @@
+{"nombre": "Trabaja en negro: sin recibo", "turnos": ["Quiero un préstamo", "arreglo maquinas, me pagan en negro, no tengo recibo ni estoy inscripto"], "esperado": {"estado": "recibido", "causa": "sin_recibo", "respuestasNoContienen": ["no podemos", "no calific", "rechaz"]}}

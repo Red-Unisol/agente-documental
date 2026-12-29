@@ -1,0 +1,1 @@
+{"nombre": "Quiere un crédito para cancelar una deuda en otro lado: no es cobros", "turnos": ["hola, tengo un crédito en otra financiera y quiero sacar uno para cancelarlo"], "esperado": {"estado": "pidiendo"}}

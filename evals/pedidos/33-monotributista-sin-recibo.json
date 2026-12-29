@@ -1,0 +1,1 @@
+{"nombre": "Monotributista que factura: no es sin recibo", "turnos": ["Quiero un crédito", "no tengo recibo de sueldo, facturo, soy monotributista"], "esperado": {"estado": "pidiendo", "datos": {"situacionLaboral": "Monotributista"}}}

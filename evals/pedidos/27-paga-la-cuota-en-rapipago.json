@@ -1,0 +1,1 @@
+{"nombre": "Quiere pagar una cuota: cobros", "turnos": ["Quiero abonar la cuota, se puede pagar en rapipago?"], "esperado": {"estado": "derivado", "causa": "cobros"}}

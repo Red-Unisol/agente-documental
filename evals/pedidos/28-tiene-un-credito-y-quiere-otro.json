@@ -1,0 +1,1 @@
+{"nombre": "Ya tiene un crédito y quiere otro: no es cobros", "turnos": ["Hola, ya tengo un prestamo con ustedes y quiero sacar otro"], "esperado": {"estado": "pidiendo"}}

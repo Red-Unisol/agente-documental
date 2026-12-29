@@ -25,8 +25,10 @@ const DESPEDIDA = "Una persona de Red Unisol te va a contactar para seguir.";
 const CIERRE = "Gracias, ya tengo todo. Vamos a revisar tus datos y te respondemos por este chat.";
 // Sin el dato que no quiso o no pudo dar: lo sigue Nexo, no una persona, y no hay que prometerle un contacto.
 const CIERRE_SIN_TODO = "Gracias. Vamos a revisar tu consulta y te respondemos por este chat.";
-// Que no tenga un dato no es un rechazo: eso lo decide una persona.
+// Que no tenga un dato no es un rechazo: eso lo decide una persona, o Nexo si no tiene recibo.
 const CIERRE_SIN_UN_DATO = "Gracias por contarme. Una persona del equipo de Red Unisol va a revisar tu consulta y te escribe por este chat.";
+const SIN_UN_DATO = new Set<unknown>(["no_puede_dar_un_dato", "sin_recibo", "solo_asignaciones"] satisfies CausaDePase[]);
+const SIN_HABER_FORMAL = new Set<PedidoDeDatos["datos"]["situacionLaboral"]>(["Empleado Privado", "Monotributista", "Autonomo Independiente", "Beneficiario de Plan Social"]);
 const SALUDO = "Hola, te escribimos de Red Unisol.";
 // El chat ya siguió sin el agente.
 const TERMINADOS = new Set<PedidoDeDatos["estado"]>(["derivado", "recibido", "ajeno"]);
@@ -99,7 +101,7 @@ export async function atenderPedido(previo: PedidoDeDatos, entrante: { texto: st
       const cierre = pedido.auditoria.at(-1)?.tipo === "derivacion" ? CIERRE_SIN_TODO : CIERRE;
       return cerrar(pedido, presentado(pedido, cierre), undefined, dependencias);
     }
-    if (pedido.estado === "derivado" && pedido.auditoria.at(-1)?.detalle.causa === "no_puede_dar_un_dato") {
+    if (pedido.estado === "derivado" && SIN_UN_DATO.has(pedido.auditoria.at(-1)?.detalle.causa)) {
       return cerrar(pedido, presentado(pedido, CIERRE_SIN_UN_DATO), undefined, dependencias);
     }
   }
@@ -188,9 +190,11 @@ async function ejecutar(llamada: LlamadaAHerramienta, pedido: PedidoDeDatos, dep
   if (pedido.estado === "derivado") return { pedido, resultado: { resultado: "derivado", indicacion: "Ya lo sigue una persona." } };
 
   if (llamada.nombre === "pasar_a_persona") {
+    // Un segundo pase en la misma respuesta: Nexo ya lo sigue.
+    if (TERMINADOS.has(pedido.estado)) return { pedido, resultado: { resultado: pedido.estado, indicacion: "Ya se pasó." } };
     const argumentos = herramientasDelPedido.pasar_a_persona.argumentos.safeParse(llamada.argumentos ?? {});
     if (!argumentos.success) return rechazar("Argumentos inválidos");
-    return { pedido: await derivar(pedido, argumentos.data.motivo, argumentos.data.causa ?? "otra_consulta", dependencias), resultado: { resultado: "derivado" } };
+    return { pedido: await derivar(pedido, argumentos.data.motivo, causaQueCorresponde(pedido, argumentos.data.causa), dependencias), resultado: { resultado: "derivado" } };
   }
   if (llamada.nombre !== "anotar_datos") return rechazar("No existe esa herramienta");
   if (pedido.estado !== "pidiendo") return { pedido, resultado: { resultado: pedido.estado, indicacion: "Ya se evaluó: no se vuelve a evaluar por este chat." } };
@@ -200,6 +204,13 @@ async function ejecutar(llamada: LlamadaAHerramienta, pedido: PedidoDeDatos, dep
   const seHablo = pedido.mensajes.some(hablaDeQuienLePaga);
   const anotado = conDatos(pedido, sinLoNoConfirmado(pedido, { ...resto, ...(seHablo && { organismo }) }, confirmaLoLeido));
   return anotado.leido ? seguirConLoLeido(anotado, confirmaLoLeido, dependencias) : precalificar(anotado, dependencias);
+}
+
+// Con estas causas Nexo rechaza solo. Si ya contó que tiene un sueldo o un haber formal, el modelo entendió mal: que lo vea
+// una persona.
+function causaQueCorresponde({ datos }: PedidoDeDatos, causa: CausaDePase = "otra_consulta"): CausaDePase {
+  const rechaza = causa === "sin_recibo" || causa === "solo_asignaciones";
+  return rechaza && datos.situacionLaboral && !SIN_HABER_FORMAL.has(datos.situacionLaboral) ? "no_puede_dar_un_dato" : causa;
 }
 
 // «Jubilado municipal provincial» no dice quién le paga: puede ser la caja de la provincia o una municipal.
