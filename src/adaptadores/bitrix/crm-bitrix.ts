@@ -126,6 +126,11 @@ export class CrmBitrix implements ClienteCrm {
     this.transferenciasPendientes.set(chatId, destino);
   }
 
+  // Le devuelve la negociación a Nexo sin tocar el chat. Si Nexo no contesta, falla.
+  async devolverSoloANexo(negociacionId: string): Promise<void> {
+    await this.nexo?.devolver(negociacionId, "derivada");
+  }
+
   // Si en el mismo turno también deriva, gana la derivación: el vendedor la recibe igual y sabe que hubo un problema.
   async pasarParaLaOferta(chatId: string): Promise<void> {
     if (this.nexo && !this.transferenciasPendientes.has(chatId)) this.transferenciasPendientes.set(chatId, "oferta");

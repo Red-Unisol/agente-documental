@@ -208,19 +208,26 @@ export class BotDeBitrix {
     const { chatId, ficha: { negociacionId } } = inicial;
     const desde = inicial.paseEnCurso?.desde ?? reloj.ahora().toISOString();
     if (conOtra) {
-      await conversaciones.guardar({ ...sinMarcas(inicial), estado: "derivada" });
+      crm.descartarTransferencia(chatId);
+      await conversaciones.guardar(conPaseAbandonado(inicial, reloj.ahora()));
       await dependencias.crm.anotar(negociacionId, "Agente documental: la persona sigue en el mismo chat por otra negociación, así que ésta no se pasó a un vendedor.");
       return;
     }
     if (paseVencido(inicial, reloj.ahora())) {
+      crm.descartarTransferencia(chatId);
       await conversaciones.guardar(conPaseAbandonado(inicial, reloj.ahora()));
       await dependencias.crm.anotar(negociacionId, "Agente documental: la persona escribió y no se pudo pasar el chat a un vendedor. Hay que pasarlo a mano.");
       return;
     }
     let conversacion = inicial;
     if (inicial.paseEnCurso?.anotado) {
-      // El pase ya se había hecho y falló algo después: no se le vuelve a sacar el chat a quien lo tenga.
+      // Con el bot ya afuera del chat no se lo manda a la cola: puede tenerlo una persona. Pero no se sabe si Nexo se
+      // enteró, así que se le devuelve igual; si no contesta, sigue pendiente.
       if (await sesiones.elBotEsta(chatId)) crm.retomarTransferencia(chatId, negociacionId, "vendedor");
+      else {
+        crm.descartarTransferencia(chatId);
+        await crm.devolverSoloANexo(negociacionId);
+      }
     } else {
       if (!inicial.paseEnCurso) await conversaciones.guardar({ ...sinMarcas(inicial), paseEnCurso: { desde } });
       crm.vincularChat(chatId, negociacionId);
@@ -242,7 +249,8 @@ export class BotDeBitrix {
         await dependencias.conversaciones.guardar(sinMarcas(conversacion));
         return false;
       }
-    } else if (!quedoSinNadie(conversacion)) return false;
+    } else if (conversacion.paseEnCurso) await this.pasarLaQueEscribio(conversacion); // Vencido: lo abandona.
+    else if (!quedoSinNadie(conversacion)) return false;
     await this.aLaColaTrasElCierre(chatId, negociacionId);
     await this.olvidarChat(chatId);
     if (conversacion.cierreEnCurso) await dependencias.conversaciones.guardar(cerradaSinRespuesta(conversacion, dependencias.reloj.ahora()));
@@ -482,11 +490,11 @@ export class BotDeBitrix {
     const delChat = negociacionId === atada ? atada : undefined;
     const previa = await this.asegurarConversacion(chatId, negociacionId, delChat, hoja(parametros, "MESSAGE_ID"));
     const dePrueba = esDePrueba(previa);
-    if (!dePrueba && (await this.volvioTrasElCierre(previa))) return "volvió y ya no la seguía nadie: el chat pasa a la cola";
-    if (previa.paseEnCurso) {
+    if (previa.paseEnCurso && !paseVencido(previa, this.colaboradores.dependencias.reloj.ahora())) {
       await this.pasarLaQueEscribio(previa);
       return "tenía pendiente el pase a un vendedor: se completó";
     }
+    if (!dePrueba && (await this.volvioTrasElCierre(previa))) return "volvió y ya no la seguía nadie: el chat pasa a la cola";
     const loQueVio = dePrueba ? await this.estadoParaLaNota(previa.ficha.negociacionId) : undefined;
     const adjuntos = await this.archivosDelMensaje(rama(parametros, "FILES"), credencial);
     const texto = hoja(parametros, "MESSAGE") || adjuntos.marca || "";

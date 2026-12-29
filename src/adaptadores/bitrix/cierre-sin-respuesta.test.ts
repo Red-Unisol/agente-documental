@@ -38,8 +38,9 @@ function armar() {
       asignacion: async (n: string) => ({ responsableId: s.responsables[n] ?? 0, esDelEmbudo: true }), vincularChat: () => {}, copiarConversacion: async () => {},
       estaCerradaSinAvanzar: async (n: string) => n === "100" && s.etapa === "PERDIDA",
       cerrarSinRespuesta: async (n: string) => { fallar("cerrar"); s.etapa = "PERDIDA"; s.hechos.push(`cierra ${n}`); s.alCerrar(); },
-      retomarTransferencia: () => { s.pase = true; },
-      completarTransferencia: async () => { if (!s.pase) return; fallar("pasar el chat"); s.pase = false; s.miembros = [AGENTE]; s.hechos.push("pasa el chat"); },
+      retomarTransferencia: () => { s.pase = true; }, descartarTransferencia: () => { s.pase = false; },
+      devolverSoloANexo: async () => { fallar("Nexo"); s.hechos.push("devuelve a Nexo"); },
+      completarTransferencia: async () => { if (!s.pase) return; s.pase = false; fallar("pasar el chat"); s.miembros = [AGENTE]; s.hechos.push("pasa el chat"); },
     },
     dependencias: {
       reloj: { ahora: () => s.ahora }, configuracion: { obtener: async () => configuracionInicial },
@@ -142,8 +143,33 @@ describe("8 días sin mandar el recibo ni contestar", () => {
     await t.bot.cerrarSinRespuesta();
     t.s.falla.clear();
     await t.bot.cerrarSinRespuesta();
-    expect(t.s.hechos).toEqual(["pasa el chat"]);
+    expect(t.s.hechos).toEqual(["pasa el chat", "devuelve a Nexo"]);
     expect(t.estado()?.estado).toBe("derivada");
+  });
+
+  it("si el bot ya no estaba en el chat y el pase falló, insiste con Nexo hasta que conteste", async () => {
+    const t = armar();
+    t.s.ultimoDeLaPersona = true;
+    t.s.miembros = [AGENTE];
+    t.s.falla = new Set(["pasar el chat", "Nexo"]);
+    await t.bot.cerrarSinRespuesta();
+    await t.bot.cerrarSinRespuesta();
+    expect(t.estado()?.paseEnCurso).toBeDefined();
+    t.s.falla.clear();
+    await t.bot.cerrarSinRespuesta();
+    expect(t.s.hechos).toEqual(["devuelve a Nexo"]);
+    expect(t.estado()?.estado).toBe("derivada");
+  });
+
+  it("si escribe con el pase ya vencido, el chat va a la cola en ese momento", async () => {
+    const t = armar();
+    t.s.ultimoDeLaPersona = true;
+    t.s.falla.add("pasar el chat");
+    await t.bot.cerrarSinRespuesta();
+    t.s.ahora = dia(9);
+    await t.escribe("hola?");
+    expect(t.s.hechos).toEqual(["a la cola"]);
+    expect(t.s.pase).toBe(false);
   });
 
   it("si en un día no se pudo pasar, abandona con una nota; si la persona vuelve a escribir, va a la cola", async () => {
@@ -170,7 +196,12 @@ describe("8 días sin mandar el recibo ni contestar", () => {
     await t.bot.cerrarSinRespuesta();
     expect(t.s.hechos).toEqual([]);
     expect(t.s.miembros).toContain(BOT);
+    expect(t.s.pase).toBe(false);
     expect(t.estado()?.estado).toBe("derivada");
+    // Si Bitrix mantiene el chat atado a la vieja, no queda callado.
+    t.s.atada = "Y|DEAL|100|N|N|1";
+    await t.escribe("hola?");
+    expect(t.s.hechos).toEqual(["a la cola"]);
   });
 
   it("si vuelve a escribir con el pase pendiente, se completa en ese momento", async () => {
