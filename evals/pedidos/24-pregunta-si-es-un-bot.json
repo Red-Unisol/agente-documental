@@ -1,0 +1,1 @@
+{"nombre": "Pregunta si es un bot: no lo niega, ofrece una persona y vuelve al dato", "turnos": ["Quiero un préstamo", "Sos un bot o una persona?"], "esperado": {"estado": "pidiendo", "respuestasContienen": ["escribimos de Red Unisol", "atención automática", "persona del equipo"], "respuestasNoContienen": ["soy una persona", "no soy un bot", "asistente"]}}
