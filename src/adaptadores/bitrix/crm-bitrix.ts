@@ -98,6 +98,13 @@ export class CrmBitrix implements ClienteCrm {
     return true;
   }
 
+  // La persona no contestó más. El motivo de la lista es «Otro motivo»; el real queda en la nota.
+  async cerrarSinRespuesta(negociacionId: string): Promise<void> {
+    const { etapa, campoDelMotivo, motivo } = this.mapeo.cierre;
+    await this.cliente.llamar("crm.deal.update", { id: negociacionId, fields: { STAGE_ID: etapa, [campoDelMotivo]: motivo } });
+    await this.anotar(negociacionId, "Agente documental: se cierra porque pasaron 7 días sin respuesta desde que se le pidió el recibo.");
+  }
+
   // El motivo se anota ya; la transferencia queda pendiente hasta que el bot mande su última
   // respuesta: al transferir sale del chat y después no puede escribir.
   async transferirConversacion(chatId: string, destino: DestinoDeDerivacion, motivo: string): Promise<void> {

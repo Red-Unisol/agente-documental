@@ -13,6 +13,8 @@ const CARPETA_DE_CORRIDAS = "evals/corridas";
 const esquemaDeEval = z.object({
   nombre: z.string(),
   hoy: z.string().optional(),
+  // Hora de Argentina; sin esto, el mediodía.
+  hora: z.string().regex(/^\d\d:\d\d$/).optional(),
   ficha: z.object({
     negociacionId: z.string(),
     nombre: z.string(),
@@ -58,7 +60,7 @@ async function correr(archivo: string): Promise<CasoCorrido> {
   const evaluacion = esquemaDeEval.parse(JSON.parse(await readFile(join(CARPETA_DE_CASOS, archivo), "utf8")));
   const { situacionDeclarada, ...resto } = evaluacion.ficha;
   const ficha = { ...resto, ...(situacionDeclarada && { situacionDeclarada }) };
-  const simulacion = await iniciarSimulacion(ficha, evaluacion.hoy ? new Date(`${evaluacion.hoy}T12:00:00`) : undefined, evaluacion.negociacion, evaluacion.conEnlaceDelPrestamo, evaluacion.riesgo);
+  const simulacion = await iniciarSimulacion(ficha, evaluacion.hoy ? new Date(`${evaluacion.hoy}T${evaluacion.hora ?? "12:00"}:00-03:00`) : undefined, evaluacion.negociacion, evaluacion.conEnlaceDelPrestamo, evaluacion.riesgo);
   for (const turno of evaluacion.turnos) await simulacion.enviar(turno.texto, turno.archivo);
 
   const conversacion = await simulacion.conversacion();

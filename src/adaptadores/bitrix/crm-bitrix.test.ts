@@ -18,6 +18,13 @@ function crmConNegociacionEn(etapa: string) {
   return { crm: new CrmBitrix(cliente, mapeo), escrituras };
 }
 
+it("cierra sin respuesta: etapa de cierre con «Otro motivo» y el motivo real en la nota", async () => {
+  const { crm, escrituras } = crmConNegociacionEn(mapeo.etapas.DOCUMENTACION);
+  await crm.cerrarSinRespuesta("10");
+  expect(escrituras()[0]).toEqual({ metodo: "crm.deal.update", parametros: { id: "10", fields: { STAGE_ID: "C19:LOSE", UF_CRM_1783371254931: "4143" } } });
+  expect(JSON.stringify(escrituras()[1])).toContain("7 días sin respuesta");
+});
+
 describe("mover de etapa", () => {
   it("dentro de las etapas de documentación, mueve la negociación y anota el motivo", async () => {
     const { crm, escrituras } = crmConNegociacionEn(mapeo.etapas.DOCUMENTACION);

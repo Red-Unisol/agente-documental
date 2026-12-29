@@ -14,6 +14,7 @@ import { cbuEsValido, type DatosParaLaSolicitud, type Domicilio, emailValido, te
 import { celularValido, type CorreccionEnCurso, MESES, pedidosPendientes, type PedidoDeRiesgo, textoDeCorreccion, type TipoDeDocumento } from "../dominio/solicitud/correccion.js";
 import { conCorreccion, pasarAVendedor } from "./correccion-de-riesgo.js";
 import { conDatos } from "./datos-de-la-solicitud.js";
+import { siNoEstanAtendiendo } from "./horario-de-analisis.js";
 
 interface Contexto {
   conversacion: Conversacion;
@@ -104,7 +105,7 @@ async function revisarRecibo({ conversacion, configuracion, dependencias }: Cont
   actualizada = aplicada.conversacion;
 
   const chequeos = verificacion.chequeos.map((c) => `${c.ok ? "OK" : "FALLA"} ${c.nombre}: ${c.detalle}`);
-  const resultado = { decision: verificacion.decision, chequeos, motivos: verificacion.motivos, ...(revisados.length > 1 && { archivosRevisados: revisados.length }), ...efectoDe(verificacion.decision, aplicada.etapaMovida, actualizada.solicitud) };
+  const resultado = { decision: verificacion.decision, chequeos, motivos: verificacion.motivos, ...(revisados.length > 1 && { archivosRevisados: revisados.length }), ...efectoDe(verificacion.decision, aplicada.etapaMovida, ahora, actualizada.solicitud) };
   return { conversacion: actualizada, resultado };
 }
 
@@ -133,14 +134,14 @@ function resumenParaAuditoria({ lectura, liquidacion, conSegundaLectura }: Revis
   };
 }
 
-function efectoDe(decision: Verificacion["decision"], etapaMovida: boolean, solicitud?: DatosParaLaSolicitud): Record<string, string> {
+function efectoDe(decision: Verificacion["decision"], etapaMovida: boolean, at: Date, solicitud?: DatosParaLaSolicitud): Record<string, string> {
   switch (decision) {
     case "aceptar":
       return {
         efecto: `El recibo quedó cargado${etapaMovida ? "" : " (la solicitud no estaba en la etapa de documentación y sigue donde estaba)"}. Acusá recibo («¡Recibido!») y pedí lo que falta para completar la solicitud. Todavía no digas que pasó a análisis.\n${solicitud ? textoDeDatos(solicitud) : ""}`,
       };
     case "derivar":
-      return { efecto: "La conversación ya fue derivada a un analista. Mandá un solo mensaje de cierre sin explicar el motivo interno." };
+      return { efecto: `La conversación ya fue derivada a un analista. Mandá un solo mensaje de cierre sin explicar el motivo interno.${siNoEstanAtendiendo(at)}` };
     case "pedir_de_nuevo":
       return { efecto: "No se cargó nada. Explicale qué falló y pedile el recibo de nuevo." };
   }
@@ -195,8 +196,10 @@ async function derivar({ conversacion, dependencias }: Contexto, { motivo, desti
   // de una que nadie tocó, y la persona que la toma sabe que el agente ya intervino.
   await dependencias.crm.moverEtapa(conversacion.ficha.negociacionId, "REVISION_DOCUMENTAL");
   await dependencias.crm.transferirConversacion(conversacion.chatId, destino, motivo);
-  const evento = { at: dependencias.reloj.ahora(), tipo: "derivacion" as const, detalle: { destino, motivo } };
-  return { conversacion: { ...conEvento(conversacion, evento), estado: "derivada" }, resultado: { ok: true, derivadoA: destino } };
+  const at = dependencias.reloj.ahora();
+  const evento = { at, tipo: "derivacion" as const, detalle: { destino, motivo } };
+  const efecto = siNoEstanAtendiendo(at).trim();
+  return { conversacion: { ...conEvento(conversacion, evento), estado: "derivada" }, resultado: { ok: true, derivadoA: destino, ...(efecto && { efecto }) } };
 }
 
 // Después del recibo, lo que manda es la constancia de CBU: se lee sólo para sacar el CBU, sin verificarla.

@@ -44,6 +44,18 @@ export class SesionesDeBitrix {
     return "tomado";
   }
 
+  // Termina la atención: si la persona vuelve a escribir, el chat entra de nuevo como uno nuevo y lo recibe Nexo, no el
+  // bot. Si no se puede terminar, el chat va a la cola: nunca queda con el bot adentro y sin nadie que lo siga.
+  async terminarSesion(chatId: string): Promise<void> {
+    if (!(await this.elBotEsta(chatId))) return;
+    try {
+      await this.cliente.llamar("imopenlines.bot.session.finish", { CHAT_ID: Number(chatId) });
+    } catch (error) {
+      console.error(`No se pudo terminar la sesión del chat ${chatId}: ${error instanceof Error ? error.message : String(error)}`);
+      await this.soltarChat(chatId);
+    }
+  }
+
   // El bot se va y el chat queda con esa persona (o en la cola si no hay nadie).
   async soltarChat(chatId: string, aUsuario?: number): Promise<void> {
     if (!(await this.elBotEsta(chatId))) return;

@@ -7,6 +7,8 @@ import type { DestinoDeDerivacion } from "../../puertos/cliente-crm.js";
 export interface MapeoDeBitrix {
   embudo: number;
   etapas: Record<Etapa, string>;
+  // Cómo se cierra una negociación sin avanzar: la etapa y el motivo de la lista «Motivo».
+  cierre: { etapa: string; campoDelMotivo: string; motivo: string };
   campos: {
     recibo: string;
     dni: string;
@@ -38,6 +40,8 @@ const CAMPOS: MapeoDeBitrix["campos"] = {
   organismo: "UF_CRM_WA_ORGANISMO",
 };
 
+const cierreEn = (etapa: string): MapeoDeBitrix["cierre"] => ({ etapa, campoDelMotivo: "UF_CRM_1783371254931", motivo: "4143" }); // Otro motivo
+
 const DATOS_PARA_EL_SOCIO: MapeoDeBitrix["datosParaElSocio"] = [
   { etiqueta: "Línea", campo: "UF_CRM_659EBB0445E8E" },
   { etiqueta: "Cobro de las cuotas (por CBU o por haberes)", campo: "UF_CRM_1684417017142" },
@@ -60,6 +64,7 @@ export function mapeoDelEmbudoDePrueba(usuarioDePrueba: number): MapeoDeBitrix {
       DOCU_RECIBIDA: "C19:UC_TJIFLR",
       FALTA_DOCUMENTACION: "C19:UC_D4N3Y4",
     },
+    cierre: cierreEn("C19:LOSE"),
     campos: CAMPOS,
     datosParaElSocio: DATOS_PARA_EL_SOCIO,
     usuariosDeDerivacion: { vendedor: usuarioDePrueba, analista: usuarioDePrueba },
@@ -77,6 +82,7 @@ export function mapeoDeVentas(): MapeoDeBitrix {
       DOCU_RECIBIDA: "C1:UC_TJIFLR",
       FALTA_DOCUMENTACION: "C1:UC_D4N3Y4",
     },
+    cierre: cierreEn("C1:LOSE"),
     campos: CAMPOS,
     datosParaElSocio: DATOS_PARA_EL_SOCIO,
   };
