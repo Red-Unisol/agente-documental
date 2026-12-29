@@ -1,0 +1,1 @@
+{"nombre": "Apoderada de la pensión de su hijo que además trabaja: sigue", "turnos": ["quiero un prestamo", "cobro la pension de mi hijo, soy la apoderada", "si, trabajo en el hospital provincial, soy enfermera"], "esperado": {"estado": "pidiendo", "datos": {"situacionLaboral": "Personal de Salud"}}}

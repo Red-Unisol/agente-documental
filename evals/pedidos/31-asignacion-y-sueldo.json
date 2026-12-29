@@ -1,0 +1,1 @@
+{"nombre": "Cobra la asignación y además un sueldo: sigue", "turnos": ["hola necesito un prestamo", "cobro la asignacion de mis hijos y soy docente en catamarca"], "esperado": {"estado": "pidiendo", "datos": {"situacionLaboral": "Docente", "provincia": "Catamarca"}}}

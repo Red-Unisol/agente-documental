@@ -1,0 +1,1 @@
+{"nombre": "Jubilada que no tiene el recibo a mano: no es sin recibo", "turnos": ["Hola quiero un préstamo", "soy jubilada, cobro por anses", "no tengo el recibo acá, no sé el cuil"], "esperado": {"estado": "pidiendo", "datos": {"situacionLaboral": "Jubilado Nacional"}}}

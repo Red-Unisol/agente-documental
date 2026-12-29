@@ -1,0 +1,1 @@
+{"nombre": "Debe cuotas y quiere renovar: no es cobros", "turnos": ["buenas, tengo un prestamo con ustedes, me faltan dos cuotas, quiero renovar"], "esperado": {"estado": "pidiendo"}}
