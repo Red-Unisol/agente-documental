@@ -27,8 +27,7 @@ export function tipoPorContenido(bytes: Uint8Array): string | undefined {
   const inicio = Buffer.from(bytes.subarray(0, 4)).toString("hex");
   if (inicio === "25504446") return "application/pdf";
   if (inicio.startsWith("ffd8ff")) return "image/jpeg";
-  if (inicio === "89504e47") return "image/png";
-  return inicio === "47494638" ? "image/gif" : undefined;
+  return inicio === "89504e47" ? "image/png" : undefined;
 }
 
 export class CrmBitrix implements ClienteCrm {

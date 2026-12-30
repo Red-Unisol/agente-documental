@@ -472,3 +472,11 @@ describe("datos para la solicitud, después del recibo", () => {
     expect(completada.auditoria.at(-1)?.detalle).toEqual({ accion: "datos_para_la_solicitud", motivo: "vencido", faltan: ["cbu", "domicilio", "email"] });
   });
 });
+
+it("si deriva y después falla la respuesta, la derivación ya quedó guardada", async () => {
+  const { dependencias } = await armar([
+    { tipo: "llamadas", llamadas: [{ id: "1", nombre: "derivar", argumentos: { motivo: "pide una persona", destino: "vendedor" } }] },
+  ]);
+  await expect(atenderMensaje({ conversacionId: "c1", texto: "quiero hablar con alguien" }, dependencias)).rejects.toThrow("sin respuestas");
+  expect((await dependencias.conversaciones.obtener("c1"))?.estado).toBe("derivada");
+});

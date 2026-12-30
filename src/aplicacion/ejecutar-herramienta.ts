@@ -159,6 +159,17 @@ function datosDelRecibo(liquidacion: Liquidacion | undefined): DatosDelRecibo {
   };
 }
 
+// La etapa no decide el resultado: si Bitrix falla (o la mueve y se pierde la respuesta), el recibo queda aceptado o la
+// conversación derivada igual. Si no, la persona queda sin respuesta y nadie sigue el caso.
+async function moverSiSePuede(dependencias: Dependencias, negociacionId: string, etapa: "DOCU_RECIBIDA" | "REVISION_DOCUMENTAL", motivo?: string): Promise<boolean> {
+  try {
+    return await dependencias.crm.moverEtapa(negociacionId, etapa, motivo);
+  } catch (error) {
+    console.error(`No se pudo mover la negociación ${negociacionId} a ${etapa}: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
+  }
+}
+
 async function aplicarDecision(conversacion: Conversacion, archivo: Archivo, dependencias: Dependencias, liquidacion?: Liquidacion, constancia?: { archivo: Archivo; cbu: string | undefined }): Promise<{ conversacion: Conversacion; etapaMovida: boolean }> {
   const verificacion = conversacion.ultimaVerificacion;
   if (!verificacion) return { conversacion, etapaMovida: false };
@@ -170,7 +181,7 @@ async function aplicarDecision(conversacion: Conversacion, archivo: Archivo, dep
     // El que ya estaba en la negociación no se vuelve a subir.
     if (archivo.id !== `crm-${conversacion.reciboYaMirado}`) await dependencias.crm.cargarRecibo(negociacionId, archivo, datos);
     const otroCuil = datos.cuil && !cuilCorrespondeADni(datos.cuil, conversacion.ficha.dni) ? " El CUIL del recibo no es el de la ficha: la solicitud va con el del recibo." : "";
-    const etapaMovida = await dependencias.crm.moverEtapa(negociacionId, "DOCU_RECIBIDA", `Recibo verificado y guardado (${archivo.nombre}).${otroCuil}`);
+    const etapaMovida = await moverSiSePuede(dependencias, negociacionId, "DOCU_RECIBIDA", `Recibo verificado y guardado (${archivo.nombre}).${otroCuil}`);
     // El chat todavía no pasa: el agente pide el CBU y el domicilio y pasa cuando los tiene (o se vence la espera).
     const evento = { at, tipo: "accion_crm" as const, detalle: { accion: "cargar_recibo", ...(etapaMovida && { etapa: "DOCU_RECIBIDA" }), archivo: archivo.nombre } };
     const solicitud = { reciboArchivoId: archivo.id, recibo: datos, desde: at.toISOString(), ...(conversacion.ficha.email && { email: conversacion.ficha.email }), ...(constancia?.cbu && { cbu: constancia.cbu, constanciaArchivoId: constancia.archivo.id }) };
@@ -178,7 +189,7 @@ async function aplicarDecision(conversacion: Conversacion, archivo: Archivo, dep
   }
   if (verificacion.decision === "derivar") {
     const motivo = verificacion.motivos.join("; ");
-    const etapaMovida = await dependencias.crm.moverEtapa(negociacionId, "REVISION_DOCUMENTAL");
+    const etapaMovida = await moverSiSePuede(dependencias, negociacionId, "REVISION_DOCUMENTAL");
     await dependencias.crm.transferirConversacion(conversacion.chatId, "analista", motivo);
     return { conversacion: { ...conEvento(conversacion, { at, tipo: "derivacion", detalle: { destino: "analista", motivo } }), estado: "derivada" }, etapaMovida };
   }
@@ -196,7 +207,7 @@ async function derivar({ conversacion, dependencias }: Contexto, { motivo, desti
   if (conversacion.estado === "derivada") return { conversacion, resultado: { ok: true, nota: "Ya estaba derivada; no hace falta hacer nada más." } };
   // Toda derivación deja la negociación en REVISIÓN DOCUMENTAL: así en el embudo se distingue
   // de una que nadie tocó, y la persona que la toma sabe que el agente ya intervino.
-  await dependencias.crm.moverEtapa(conversacion.ficha.negociacionId, "REVISION_DOCUMENTAL");
+  await moverSiSePuede(dependencias, conversacion.ficha.negociacionId, "REVISION_DOCUMENTAL");
   await dependencias.crm.transferirConversacion(conversacion.chatId, destino, motivo);
   const at = dependencias.reloj.ahora();
   const evento = { at, tipo: "derivacion" as const, detalle: { destino, motivo } };

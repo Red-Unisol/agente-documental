@@ -85,7 +85,10 @@ async function conversar(recibida: Conversacion, configuracion: ConfiguracionDel
     mensajes.push({ rol: "asistente_llama", llamadas: respuesta.llamadas, original: respuesta.original });
     for (const llamada of respuesta.llamadas) {
       const ejecucion = await ejecutarHerramienta(llamada, { conversacion, configuracion, dependencias });
+      const recienDerivada = ejecucion.conversacion.estado === "derivada" && conversacion.estado !== "derivada";
       conversacion = ejecucion.conversacion;
+      // El chat pasa aunque falle la respuesta: la derivación se guarda ya.
+      if (recienDerivada) await dependencias.conversaciones.guardar(conversacion);
       mensajes.push({ rol: "resultado", llamadaId: llamada.id, nombre: llamada.nombre, resultado: ejecucion.resultado });
     }
   }

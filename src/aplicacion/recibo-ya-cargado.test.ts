@@ -84,16 +84,19 @@ describe("el recibo que ya estaba cargado en la negociación", () => {
     expect(t.peticiones[0]?.sistema).toContain("No le pidas el recibo");
   });
 
-  it("si no se puede leer, lo pide; si lo que falla es Bitrix, lo revisa de nuevo en el mensaje siguiente", async () => {
+  it("si no se puede leer, lo pide; si falla mover la etapa, igual queda aceptado o derivado", async () => {
     const t = await armar();
     t.leer.mockRejectedValueOnce(new Error("sin lector"));
     expect((await t.escribir()).estado).toBe("activa");
-    const otra = await armar();
-    const mover = vi.spyOn(otra.crm, "moverEtapa").mockRejectedValueOnce(new Error("503"));
-    await expect(otra.escribir()).rejects.toThrow("503");
-    expect((await otra.dependencias.conversaciones.obtener("c1"))?.reciboYaMirado).toBeUndefined();
-    expect((await otra.escribir()).estado).toBe("juntando_datos");
-    expect(mover).toHaveBeenCalledTimes(2);
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    for (const [liquidacion, estado] of [[{}, "juntando_datos"], [{ sector: "privado" }, "derivada"]] as const) {
+      const otra = await armar(liquidacion);
+      vi.spyOn(otra.crm, "moverEtapa").mockRejectedValue(new Error("503"));
+      const pase = vi.spyOn(otra.crm, "transferirConversacion");
+      expect((await otra.escribir()).estado).toBe(estado);
+      expect(pase).toHaveBeenCalledTimes(estado === "derivada" ? 1 : 0);
+    }
+    error.mockRestore();
   });
 
   it("no vuelve a subir el que ya estaba, y toma el CBU que venga en ese mensaje", async () => {

@@ -27,7 +27,7 @@ export interface CopiaParaProbar {
 // pide de nuevo y la prueba no se parece al caso real.
 export type ReciboDeLaCopia = { estado: "copiado" } | { estado: "sin recibo" } | { estado: "no se pudo copiar"; detalle: string };
 
-const EXTENSIONES: Record<string, string> = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
+const EXTENSIONES: Record<string, string> = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
 export function rutaDelArchivo(valor: unknown): string | undefined {
   return archivoCargado(valor)?.ruta;

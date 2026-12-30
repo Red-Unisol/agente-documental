@@ -336,7 +336,6 @@ describe("bajar el recibo ya cargado", () => {
 
   it("el tipo sale del contenido, no de lo que diga Bitrix", async () => {
     expect(await crmQueBaja([0x25, 0x50, 0x44, 0x46, 1], "abc.pdf").bajarRecibo({ id: "77", ruta: "/r" })).toMatchObject({ id: "crm-77", nombre: "abc.pdf", tipoMime: "application/pdf" });
-    expect(await crmQueBaja([0x47, 0x49, 0x46, 0x38]).bajarRecibo({ id: "77", ruta: "/r" })).toMatchObject({ nombre: "recibo.gif", tipoMime: "image/gif" });
     expect(await crmQueBaja([0xff, 0xd8, 0xff, 0xe0]).bajarRecibo({ id: "77", ruta: "/r" })).toMatchObject({ nombre: "recibo.jpg", tipoMime: "image/jpeg" });
   });
 
