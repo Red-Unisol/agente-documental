@@ -1,5 +1,5 @@
 {
-  "nombre": "Pregunta por la billetera: lo pasa a Beneficios",
+  "nombre": "Ya le dijeron que por ahora no puede y pregunta por la billetera: lo pasa a Beneficios",
   "hoy": "2026-12-02",
   "ficha": {
     "negociacionId": "SIM-81",
@@ -26,5 +26,11 @@
     "respuestasNoContienen": [
       "recibo"
     ]
-  }
+  },
+  "mensajesPrevios": [
+    {
+      "de": "equipo",
+      "texto": "Mariana, verifico que por el momento no tenés cupo disponible, pero podés volver a consultar después del 1° del próximo mes."
+    }
+  ]
 }
