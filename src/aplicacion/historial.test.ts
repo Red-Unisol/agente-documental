@@ -6,7 +6,7 @@ import { usoVacio } from "../dominio/costos/uso.js";
 import type { ModeloConversacional, PeticionAlModelo, RespuestaDelModelo } from "../puertos/modelo-conversacional.js";
 import { configuracionInicial } from "./configuracion-inicial.js";
 import type { Dependencias } from "./dependencias.js";
-import { conHistorialResumidoSiHaceFalta, historialParaElModelo, MENSAJES_LITERALES, UMBRAL_DE_MENSAJES } from "./historial.js";
+import { conHistorialResumidoSiHaceFalta, historialParaElModelo, MARCA_DEL_EQUIPO, MENSAJES_LITERALES, sinMarcaDelEquipo, UMBRAL_DE_MENSAJES } from "./historial.js";
 
 const ficha = { negociacionId: "N-1", nombre: "Mariana", dni: "12345678", provincia: "Catamarca", convenio: "X", sectorDeclarado: "publico" as const, empleadorDeclarado: "Ministerio" };
 
@@ -38,6 +38,16 @@ function dependenciasCon(modelo: ModeloConversacional): Dependencias {
 }
 
 describe("historial para el modelo", () => {
+  it("distingue lo que escribió un vendedor de lo que escribió el agente, y esa marca no le llega a la persona", () => {
+    const at = new Date(2026, 9, 28);
+    const deUnVendedor = conMensaje(nuevaConversacion("c1", "chat-1", ficha), { direccion: "saliente", autor: "equipo", texto: "Necesito el de noviembre", at });
+    expect(historialParaElModelo(conMensaje(deUnVendedor, { direccion: "saliente", texto: "Hola", at }))).toEqual([
+      { rol: "asistente", texto: `${MARCA_DEL_EQUIPO} Necesito el de noviembre` },
+      { rol: "asistente", texto: "Hola" },
+    ]);
+    expect(sinMarcaDelEquipo(`${MARCA_DEL_EQUIPO} Necesito el de noviembre`)).toBe("Necesito el de noviembre");
+  });
+
   it("hasta el umbral manda la conversación entera, sin resumir ni llamar al modelo", async () => {
     const modelo = new ModeloQueResume();
     const conversacion = await conHistorialResumidoSiHaceFalta(conversacionDe(UMBRAL_DE_MENSAJES), dependenciasCon(modelo));

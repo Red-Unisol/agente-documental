@@ -37,7 +37,7 @@ export async function iniciarSimulacion(ficha: Ficha, hoy?: Date, negociacion?: 
   };
   const conversacionId = "simulada";
   const nueva = previos.reduce(
-    (conversacion, { de, texto }) => conMensaje(conversacion, { direccion: de === "socio" ? "entrante" : "saliente", texto, at: dependencias.reloj.ahora() }),
+    (conversacion, { de, texto }) => conMensaje(conversacion, { ...(de === "socio" ? { direccion: "entrante" as const } : { direccion: "saliente" as const, autor: "equipo" as const }), texto, at: dependencias.reloj.ahora() }),
     nuevaConversacion(conversacionId, "chat-simulado", ficha),
   );
   await conversaciones.guardar(conEnlaceDelPrestamo ? preaprobada(nueva, dependencias.reloj.ahora()) : riesgo ? await conDecision(nueva, riesgo, dependencias) : nueva);

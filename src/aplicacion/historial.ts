@@ -11,10 +11,17 @@ export const MENSAJES_LITERALES = 99;
 // Para no pedir un resumen nuevo en cada turno, se rehace cuando la parte literal creció este tanto.
 const MARGEN_PARA_RESUMIR = 20;
 
+// Para que el agente distinga lo que dijo él de lo que dijo un vendedor. Es interna: si la copia, se saca (sinMarcaDelEquipo).
+export const MARCA_DEL_EQUIPO = "[Lo escribió una persona del equipo]";
+
+export function sinMarcaDelEquipo(texto: string): string {
+  return texto.replaceAll(MARCA_DEL_EQUIPO, "").trim();
+}
+
 export function historialParaElModelo(conversacion: Conversacion): MensajeParaElModelo[] {
   const desde = conversacion.resumen?.mensajesCubiertos ?? 0;
   const literales = conversacion.mensajes.slice(desde).map((mensaje): MensajeParaElModelo => {
-    if (mensaje.direccion === "saliente") return { rol: "asistente", texto: mensaje.texto };
+    if (mensaje.direccion === "saliente") return { rol: "asistente", texto: mensaje.autor === "equipo" ? `${MARCA_DEL_EQUIPO} ${mensaje.texto}` : mensaje.texto };
     const adjunto = mensaje.archivoId ? ` [${resultadoDelArchivo(conversacion, mensaje.archivoId)}]` : "";
     return { rol: "usuario", texto: `${mensaje.texto}${adjunto}`.trim() };
   });
@@ -53,7 +60,7 @@ export async function conHistorialResumidoSiHaceFalta(conversacion: Conversacion
 
 const INSTRUCCIONES_DE_RESUMEN = [
   "Resumís, para un asistente que continúa la conversación, lo que pasó hasta acá entre un socio y el agente documental de una mutual.",
-  "En un párrafo corto y en tercera persona: qué pidió el agente, qué mandó el socio y qué resultado tuvo cada archivo (aceptado, rechazado y por qué, derivado), qué quedó pendiente, y cualquier dato que el socio haya dicho y haga falta recordar (por ejemplo que escribe un familiar, o que lo manda otro día).",
+  "En un párrafo corto y en tercera persona: qué pidió el agente, qué pidió o informó una persona del equipo (sus mensajes lo dicen al principio), qué mandó el socio y qué resultado tuvo cada archivo (aceptado, rechazado y por qué, derivado), qué quedó pendiente, y cualquier dato que el socio haya dicho y haga falta recordar (por ejemplo que escribe un familiar, o que lo manda otro día).",
   "No inventes nada, no agregues consejos, no incluyas números de documento ni CUIL.",
 ].join(" ");
 

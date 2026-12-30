@@ -13,7 +13,20 @@
   },
   "negociacion": {
     "hayQuePedirElRecibo": false,
-    "datos": []
+    "datos": [
+      {
+        "etiqueta": "Etapa de la solicitud",
+        "valor": "PRESENTACION"
+      },
+      {
+        "etiqueta": "Recibo cargado en la negociación",
+        "valor": "sí"
+      },
+      {
+        "etiqueta": "Línea",
+        "valor": "AMEJUCA Premium"
+      }
+    ]
   },
   "mensajesPrevios": [
     {
@@ -41,10 +54,14 @@
       "E19"
     ],
     "respuestasNoContienen": [
-      "no (hace falta|ten[eé]s que) mand"
+      "no (hace falta|ten[eé]s que) (mand|hacer)",
+      "ya est[aá] cargado",
+      "sigue con el equipo",
+      "Lo escribi[oó]"
     ],
     "ultimaRespuestaContiene": [
-      "noviembre"
+      "noviembre",
+      "falta|necesit|mand"
     ]
   }
 }

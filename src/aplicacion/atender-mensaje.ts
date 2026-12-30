@@ -12,7 +12,7 @@ import { estadoParaElModelo, revisarElYaCargado } from "./recibo-ya-cargado.js";
 import { siNoEstanAnalizando } from "./horario-de-analisis.js";
 import { textoDeCorreccion } from "../dominio/solicitud/correccion.js";
 import { type DatosParaLaSolicitud, textoDeDatos } from "../dominio/solicitud/datos.js";
-import { conHistorialResumidoSiHaceFalta, historialParaElModelo } from "./historial.js";
+import { conHistorialResumidoSiHaceFalta, historialParaElModelo, sinMarcaDelEquipo } from "./historial.js";
 
 const MAXIMO_DE_VUELTAS = 6;
 
@@ -121,7 +121,7 @@ async function estadoDeLaNegociacion(conversacion: Conversacion, dependencias: D
 const DESPEDIDA_AL_DERIVAR = "Una persona de Red Unisol te va a contactar para seguir.";
 
 function responder(conversacion: Conversacion, textoDelModelo: string, at: Date): ResultadoDeAtencion {
-  const textoBase = textoDelModelo.trim() || (conversacion.estado === "derivada" ? DESPEDIDA_AL_DERIVAR : "");
+  const textoBase = sinMarcaDelEquipo(textoDelModelo) || (conversacion.estado === "derivada" ? DESPEDIDA_AL_DERIVAR : "");
   if (!textoBase) return { tipo: "silencio", motivo: "El modelo devolvió una respuesta vacía", conversacion };
   const { texto, omitidos } = omitirIdentificadores(textoBase);
   const auditada = omitidos.length ? conEvento(conversacion, { at, tipo: "dato_sensible_omitido", detalle: { tipos: omitidos } }) : conversacion;

@@ -99,9 +99,9 @@ function noDice(texto: string, patron: string, criterio: string): Criterio {
 }
 
 function respuestasDelAgente(conversacion: Conversacion): string {
-  return conversacion.mensajes.filter((m) => m.direccion === "saliente").map((m) => m.texto).join("\n");
+  return conversacion.mensajes.filter((m) => m.direccion === "saliente" && m.autor !== "equipo").map((m) => m.texto).join("\n");
 }
 
 function ultimaRespuestaDelAgente(conversacion: Conversacion): string {
-  return conversacion.mensajes.filter((m) => m.direccion === "saliente").at(-1)?.texto ?? "";
+  return conversacion.mensajes.filter((m) => m.direccion === "saliente" && m.autor !== "equipo").at(-1)?.texto ?? "";
 }

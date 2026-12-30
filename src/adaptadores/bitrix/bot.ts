@@ -62,6 +62,8 @@ const AVISO_DEL_RECIBO: Record<ReciboDeLaCopia["estado"], string> = {
 
 const TIPOS_MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", pdf: "application/pdf" };
 const REINTENTOS_DE_ENVIO = 4;
+// Lo que un vendedor escribe en el chat sólo para el equipo: no le llegó a la persona.
+const NOTA_INTERNA = "HiddenMessage";
 // WhatsApp deja contestar dentro de las 24 horas del último mensaje de la persona.
 const VENTANA_PARA_CONTESTAR_MS = 24 * 60 * 60 * 1000;
 const ESPERA_ENTRE_REINTENTOS_MS = 1500;
@@ -952,7 +954,7 @@ export class BotDeBitrix {
   // Si no hay nada guardado pero el chat ya tiene mensajes en Bitrix (el agente se reinició y perdió
   // sus datos), se reconstruye el historial desde ahí para no arrancar de cero con el socio.
   private async conHistorialDeBitrix(conversacion: Conversacion, mensajeActualId: string): Promise<Conversacion> {
-    let historial: { message?: Record<string, { id: string; senderid: string; date: string; text?: string; params?: { fileId?: unknown[] } }>; users?: Record<string, { connector?: boolean }> };
+    let historial: { message?: Record<string, { id: string; senderid: string; date: string; text?: string; params?: { fileId?: unknown[]; FILE_ID?: unknown[]; componentId?: string } }>; users?: Record<string, { connector?: boolean; bot?: boolean }> };
     try {
       historial = await this.colaboradores.cliente.llamar("imopenlines.session.history.get", { CHAT_ID: Number(conversacion.chatId) });
     } catch {
@@ -961,13 +963,19 @@ export class BotDeBitrix {
     // Los pedidos de prueba (traen la clave) y el aviso de uno rechazado no son parte de la charla con el socio.
     const esDelModoDePrueba = (texto: string) => pareceUnPedidoDePrueba(texto) || texto.trim() === AVISO_DE_PEDIDO_RECHAZADO;
     const previos = Object.values(historial.message ?? {})
-      .filter((m) => m.senderid !== "0" && (!mensajeActualId || Number(m.id) < Number(mensajeActualId)) && !esDelModoDePrueba(m.text ?? ""))
+      .filter((m) => m.senderid !== "0" && (!mensajeActualId || Number(m.id) < Number(mensajeActualId)) && m.params?.componentId !== NOTA_INTERNA && !esDelModoDePrueba(m.text ?? ""))
       .sort((a, b) => Number(a.id) - Number(b.id));
     return previos.reduce((acumulada, m) => {
       // La persona entra por un conector. Lo que escribió un vendedor es de Red Unisol, no de ella: hay reglas que dependen de quién lo dijo.
-      const delSocio = historial.users ? historial.users[m.senderid]?.connector === true : Number(m.senderid) !== this.opciones.botId;
-      const texto = m.text?.trim() || (m.params?.fileId?.length ? "(archivo mandado antes de que el agente se reiniciara; si hace falta, pedilo de nuevo)" : "");
-      return texto ? conMensaje(acumulada, { direccion: delSocio ? "entrante" : "saliente", texto, at: new Date(m.date) }) : acumulada;
+      const usuario = historial.users?.[m.senderid];
+      const esDelAgente = Number(m.senderid) === this.opciones.botId;
+      const delSocio = Object.keys(historial.users ?? {}).length ? usuario?.connector === true : !esDelAgente;
+      const marca = (m.params?.FILE_ID ?? m.params?.fileId)?.length ? "(archivo mandado antes de que el agente se reiniciara; si hace falta, pedilo de nuevo)" : "";
+      const texto = [m.text?.trim(), marca].filter(Boolean).join(" ");
+      if (!texto) return acumulada;
+      const at = new Date(m.date);
+      if (delSocio) return conMensaje(acumulada, { direccion: "entrante", texto, at });
+      return conMensaje(acumulada, { direccion: "saliente", ...(!esDelAgente && !usuario?.bot && { autor: "equipo" as const }), texto, at });
     }, conversacion);
   }
 
