@@ -778,18 +778,18 @@ describe("préstamo preaprobado", () => {
     mensajes: [{ direccion: "entrante", texto: "listo", at: hace(escribioHace) }, { direccion: "saliente", texto: "Gracias", at: hace(escribioHace) }],
     ficha: { negociacionId: "N1", nombre: "Mariana Pérez", provincia: "Catamarca" }, solicitud: { reciboArchivoId: "a1", recibo: {}, desde: hace(30).toISOString() }, ...cambios,
   });
-  function armar(guardada: Record<string, unknown>, { ahora = tarde, preaprobada = true, responsable = 127363, fallaElEnvio = false, retorno = "pedida" as string | Error } = {}) {
+  function armar(guardada: Record<string, unknown>, { ahora = tarde, preaprobada = true, responsable = 127363, fallaElEnvio = false, retorno = "enviada" as string | Error } = {}) {
     const mensajes: string[] = [];
     const pases: string[] = [];
-    const estado = { guardada, ahora, etapa: "propia", ultimoEsDeLaPersona: false, consultas: 0, enlaces: 0, retornos: 0, fallaElEnvio };
+    const estado = { guardada, ahora, etapa: "propia", ultimoEsDeLaPersona: false, fallaElPase: false, fallaElFin: false, alCerrar: () => undefined as void, retorno, consultas: 0, enlaces: 0, retornos: 0, fallaElEnvio };
     const colaboradores = {
-      sesiones: { chatsDeNegociacion: async () => [], terminarSesion: async (chatId: string) => { pases.push(`fin ${chatId}`); } },
+      sesiones: { chatsDeNegociacion: async () => [], elBotEsta: async () => true, soltarChat: async (chatId: string) => { pases.push(`cola ${chatId}`); }, terminarSesion: async (chatId: string) => { if (estado.fallaElFin) throw new Error("Bitrix 503"); pases.push(`fin ${chatId}`); } },
       cliente: { llamar: async (metodo: string, p: { MESSAGE: string }) => {
-        if (metodo === "imopenlines.session.history.get") return estado.ultimoEsDeLaPersona ? { message: { 9: { id: "9", senderid: "5", date: tarde.toISOString(), text: "hola" } }, users: { 5: { id: "5", connector: true } } } : { message: {}, users: {} };
+        if (metodo === "imopenlines.session.history.get") return estado.ultimoEsDeLaPersona ? { message: { 9: { id: "9", senderid: "5", date: estado.ahora.toISOString(), text: "hola" } }, users: { 5: { id: "5", connector: true } } } : { message: {}, users: {} };
         if (metodo !== "imbot.message.add") return {};
         if (estado.fallaElEnvio) throw new Error("Bitrix 503"); mensajes.push(p.MESSAGE); return undefined; } },
-      crm: { estaEnSusEtapas: async () => estado.etapa === "propia", estaCerradaSinAvanzar: async () => estado.etapa === "cerrada", cerrarSinRespuesta: async (_id: string, porque: string) => { estado.etapa = "cerrada"; pases.push(porque); }, asignacion: async () => ({ responsableId: responsable, esDelEmbudo: true }), vincularChat: () => undefined, completarTransferencia: async (chatId: string) => { pases.push(`pase ${chatId}`); } },
-      nexo: { pedirRetorno: async () => { estado.retornos++; if (retorno instanceof Error) throw retorno; return retorno; } },
+      crm: { estaEnSusEtapas: async () => estado.etapa === "propia", estaCerradaSinAvanzar: async () => estado.etapa === "cerrada", cerrarSinRespuesta: async (_id: string, porque: string) => { estado.etapa = "cerrada"; pases.push(porque); estado.alCerrar(); }, asignacion: async () => ({ responsableId: responsable, esDelEmbudo: true }), vincularChat: () => undefined, retomarTransferencia: () => undefined, completarTransferencia: async (chatId: string) => { if (estado.fallaElPase) throw new Error("Bitrix 503"); pases.push(`pase ${chatId}`); } },
+      nexo: { pedirRetorno: async () => { estado.retornos++; if (estado.retorno instanceof Error) throw estado.retorno; return estado.retorno; } },
       prestamos: {
         estaPreaprobada: async () => { estado.consultas++; return preaprobada; },
         pedirEnlace: async () => { estado.enlaces++; return { url: URL_NUEVA, venceEn: new Date(ahora.getTime() + 72 * 3_600_000).toISOString() }; },
@@ -842,7 +842,11 @@ describe("préstamo preaprobado", () => {
   });
 
   describe("pasadas las 24 horas de WhatsApp", () => {
-    const conPlantilla = (horas: number) => cargada({ plantilla: { pedida: hace(horas).toISOString() } }, horas + 26);
+    const TEXTO = "¡Hola! Vimos que tu consulta quedó pendiente. ¿Continuamos por este medio?";
+    const conPlantilla = (horas: number, cambios = {}) => {
+      const base = cargada({ plantilla: { pedida: hace(horas).toISOString(), ...cambios } }, horas + 26);
+      return { ...base, mensajes: [...base.mensajes, { direccion: "saliente", texto: TEXTO, at: hace(horas) }] };
+    };
 
     it("le pide la plantilla a Nexo una sola vez, sin escribir por Bitrix", async () => {
       const { instancia, mensajes, estado } = armar(cargada({}, 24));
@@ -883,6 +887,80 @@ describe("préstamo preaprobado", () => {
         expect(pases).toEqual(["REVISION_DOCUMENTAL", expect.stringContaining("PREAPROBÓ"), "pase 1"]);
         expect(estado.guardada.estado).toBe("derivada");
         expect(await instancia.seguirPreaprobadas()).toEqual(NADA);
+      }
+    });
+
+    it("si el bot no vio lo que escribió, le manda el enlace en vez de esperar a que se cierre la ventana", async () => {
+      const { instancia, estado, mensajes } = armar(cargada({}, 30), { retorno: "ventana_abierta" });
+      estado.ultimoEsDeLaPersona = true;
+      expect(await instancia.seguirPreaprobadas()).toEqual({ ...NADA, enviados: ["1"] });
+      expect(mensajes).toEqual([expect.stringContaining(URL_NUEVA)]);
+      expect(await instancia.seguirPreaprobadas()).toEqual(NADA);
+    });
+
+    it("hasta que Nexo confirma que salió vuelve a preguntar; si no salió, pasa a un vendedor", async () => {
+      const confirma = armar(cargada({}, 30), { retorno: "pedida" });
+      expect(await confirma.instancia.seguirPreaprobadas()).toEqual({ ...NADA, plantillas: ["1"] });
+      expect(confirma.estado.guardada.plantilla).toMatchObject({ sinConfirmar: true });
+      confirma.estado.retorno = "enviada";
+      expect(await confirma.instancia.seguirPreaprobadas()).toEqual(NADA);
+      expect(confirma.estado.guardada.plantilla).toEqual({ pedida: tarde.toISOString() });
+      expect(await confirma.instancia.seguirPreaprobadas()).toEqual(NADA);
+      expect(confirma.estado.retornos).toBe(2);
+
+      const rechazada = armar(conPlantilla(1, { sinConfirmar: true }), { retorno: "no_se_pudo" });
+      const nuncaSeSupo = armar(conPlantilla(24, { sinConfirmar: true }), { retorno: "pedida" });
+      for (const { instancia, pases } of [rechazada, nuncaSeSupo]) {
+        expect(await instancia.seguirPreaprobadas()).toEqual({ ...NADA, aVendedor: ["1"] });
+        expect(pases[1]).toContain("no le pudo mandar la plantilla");
+      }
+    });
+
+    it("no le escribe a la que alguien ya cerró en Bitrix", async () => {
+      const { instancia, estado } = armar(cargada({}, 30));
+      estado.etapa = "cerrada";
+      expect(await instancia.seguirPreaprobadas()).toEqual(NADA);
+      expect(estado.retornos).toBe(0);
+    });
+
+    it("si falla el pase a un vendedor, lo retoma sin repetir la nota ni la etapa", async () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const { instancia, estado, pases } = armar(cargada({}, 30), { retorno: "no_corresponde" });
+      estado.fallaElPase = true;
+      await instancia.seguirPreaprobadas();
+      await instancia.cerrarSinRespuesta();
+      expect(await instancia.seguirPreaprobadas()).toEqual(NADA);
+      expect(pases).toHaveLength(2);
+      estado.fallaElPase = false;
+      await instancia.cerrarSinRespuesta();
+      error.mockRestore();
+      expect(pases.slice(2)).toEqual(["pase 1"]);
+      expect(estado.guardada).toMatchObject({ estado: "derivada" });
+    });
+
+    it("si el cierre queda a medias lo termina; si escribe antes o mientras se cierra, va a la cola y no recibe el enlace", async () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const aMedias = async () => {
+        const t = armar(conPlantilla(8 * 24));
+        t.estado.fallaElFin = true;
+        expect(await t.instancia.seguirPreaprobadas()).toEqual(NADA);
+        t.estado.fallaElFin = false;
+        return t;
+      };
+      const sola = await aMedias();
+      expect(await sola.instancia.seguirPreaprobadas()).toEqual({ ...NADA, cerradas: ["1"] });
+      expect(sola.pases).toEqual([expect.stringContaining("no contestó"), "fin 1"]);
+
+      const escribe = await aMedias();
+      expect(await escribe.escribe("Sí, quiero asesoramiento")).toContain("cola");
+      error.mockRestore();
+      const mientras = armar(conPlantilla(8 * 24));
+      mientras.estado.alCerrar = () => { mientras.estado.ultimoEsDeLaPersona = true; };
+      await mientras.instancia.seguirPreaprobadas();
+      for (const { mensajes, pases, estado } of [escribe, mientras]) {
+        expect(mensajes).toEqual([]);
+        expect(pases).toContain("cola 1");
+        expect(estado.guardada.estado).toBe("derivada");
       }
     });
 
@@ -936,6 +1014,9 @@ describe("préstamo preaprobado", () => {
     it("otra respuesta, o la que dejó de estar preaprobada los atiende el modelo", async () => {
       const casos: [ReturnType<typeof armar>, string, object][] = [
         [armar(conPlantilla(5)), "¿Quién es?", {}], [armar(conPlantilla(5), { preaprobada: false }), "Sí", {}],
+        [armar(conPlantilla(5)), "Sí", { 1: { id: "1", name: "a.pdf" } }],
+        // El modelo ya le contó que está preaprobada: ese «no» no es por la plantilla.
+        [armar({ ...conPlantilla(5), mensajes: [...conPlantilla(5).mensajes, { direccion: "entrante", texto: "¿Quién es?", at: hace(1) }, { direccion: "saliente", texto: "Tu préstamo está preaprobado", at: hace(1) }] }), "No, gracias", {}],
       ];
       for (const [{ mensajes, estado, escribe }, texto, archivos] of casos) {
         vi.mocked(atenderMensaje).mockReset().mockResolvedValue({ tipo: "respondio", texto: "Hola", conversacion: estado.guardada } as never);

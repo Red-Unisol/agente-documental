@@ -47,7 +47,7 @@ export function conCorreccionPedida(conversacion: Conversacion, revisionId: stri
   const texto = mensajeDeCorreccion(saludo(conversacion), correccion);
   const evento = { at, tipo: "accion_crm" as const, detalle: { accion: "correccion_pedida", pedidos: pedido.pedidos } };
   // El enlace anterior, si lo hubo, ya no sirve: si Riesgo vuelve a preaprobar, se manda uno nuevo.
-  const { enlace: _anterior, plantilla: _tampoco, ...resto } = conversacion;
+  const { enlace: _anterior, plantilla: _tampoco, rechazoAnotado: _niEsto, ...resto } = conversacion;
   return { texto, conversacion: { ...conEvento(conMensaje(resto, { direccion: "saliente", texto, at }), evento), estado: "corrigiendo", correccion } };
 }
 

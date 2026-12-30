@@ -69,7 +69,7 @@ async function conDecision(nueva: Conversacion, riesgo: DecisionDeRiesgo, depend
   const ahora = dependencias.reloj.ahora();
   const cargada: Conversacion = { ...nueva, estado: "documentacion_cargada", solicitud: { reciboArchivoId: "recibo", recibo: {}, desde: ahora.toISOString() } };
   if (riesgo.decision === "en_analisis") return cargada;
-  if (riesgo.decision === "preaprobada_con_plantilla") return conPlantilla(cargada, ahora);
+  if (riesgo.decision === "preaprobada_con_plantilla") return conPlantilla(cargada, ahora, true);
   if (riesgo.decision === "rechazada") return conAvisoDeRechazo(cargada, ahora).conversacion;
   const pedido = await clasificarRevision(riesgo.comentario, dependencias);
   return pedido ? conCorreccionPedida(cargada, "revision-simulada", pedido, ahora).conversacion : pasarAVendedor(cargada, dependencias, `Riesgo pidió: ${riesgo.comentario}`);

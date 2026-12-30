@@ -12,17 +12,20 @@ export const VENTANA_PARA_ESCRIBIR_MS = 24 * 60 * 60 * 1000 - 5 * 60 * 1000;
 // primera se cierra: un día más que los 7 que Nexo mantiene viva la gestión desde ese pedido, como con el recibo.
 export const SEGUNDA_PLANTILLA_MS = 3 * 24 * 60 * 60 * 1000;
 export const CIERRE_SIN_CONTESTAR_MS = 8 * 24 * 60 * 60 * 1000;
+// Si en este tiempo Nexo no confirma que la plantilla salió, no se da por mandada.
+const CONFIRMACION_MS = 24 * 60 * 60 * 1000;
 // Después de esto ya no se pregunta por la decisión de Riesgo.
 export const SEGUIMIENTO_MS = 15 * 24 * 60 * 60 * 1000;
 // Lo que dice la plantilla de retorno de Nexo (Edna 58749; apps/nexo/integraciones/envios.py), para que el modelo sepa
 // qué se le mandó.
 const TEXTO_DE_LA_PLANTILLA = "¡Hola! Vimos que tu consulta quedó pendiente. ¿Continuamos por este medio?";
 
-export type PasoDelEnlace = "enviar" | "recordar" | "pedir_plantilla" | "cerrar";
+export type PasoDelEnlace = "enviar" | "recordar" | "pedir_plantilla" | "sin_confirmar" | "cerrar";
 
 // Qué falta hacer, si la solicitud está preaprobada. Un enlace vencido se reemplaza por uno nuevo.
 export function pasoDelEnlace(conversacion: Conversacion, ahora: Date): PasoDelEnlace | undefined {
   if (conversacion.estado !== "documentacion_cargada" || !conversacion.solicitud || conversacion.cierre || esDePrueba(conversacion)) return undefined;
+  if (conversacion.cierreEnCurso) return "cerrar"; // Quedó a medias.
   if (!esHorarioDeEscribir(ahora)) return undefined;
   if (!ventanaAbierta(conversacion, ahora)) return pasoConLaVentanaCerrada(conversacion, conversacion.solicitud.desde, ahora);
   const { enlace } = conversacion;
@@ -36,15 +39,26 @@ function pasoConLaVentanaCerrada({ enlace, plantilla }: Conversacion, creada: st
   if (enlace) return undefined;
   if (plantilla) {
     const espera = ahora.getTime() - new Date(plantilla.pedida).getTime();
+    if (plantilla.sinConfirmar) {
+      const ultima = ahora.getTime() - new Date(plantilla.segunda ?? plantilla.pedida).getTime();
+      return ultima >= CONFIRMACION_MS ? "sin_confirmar" : "pedir_plantilla";
+    }
     if (espera >= CIERRE_SIN_CONTESTAR_MS) return espera < SEGUIMIENTO_MS ? "cerrar" : undefined;
     return !plantilla.segunda && espera >= SEGUNDA_PLANTILLA_MS ? "pedir_plantilla" : undefined;
   }
   return ahora.getTime() - new Date(creada).getTime() < SEGUIMIENTO_MS ? "pedir_plantilla" : undefined;
 }
 
-export function conPlantilla(conversacion: Conversacion, at: Date): Conversacion {
+export function conPlantilla(conversacion: Conversacion, at: Date, enviada: boolean): Conversacion {
+  const previa = conversacion.plantilla;
+  if (previa?.sinConfirmar) {
+    // Ya estaba pedida: sólo cambia que ahora se sabe si salió.
+    const { sinConfirmar: _salio, ...confirmada } = previa;
+    return enviada ? { ...conversacion, plantilla: confirmada } : conversacion;
+  }
+  const plantilla = previa ? { pedida: previa.pedida, segunda: at.toISOString() } : { pedida: at.toISOString() };
   const evento = { at, tipo: "accion_crm" as const, detalle: { accion: "plantilla_de_retorno" } };
-  return { ...conEvento(conMensaje(conversacion, { direccion: "saliente", texto: TEXTO_DE_LA_PLANTILLA, at }), evento), plantilla: conversacion.plantilla ? { ...conversacion.plantilla, segunda: at.toISOString() } : { pedida: at.toISOString() } };
+  return { ...conEvento(conMensaje(conversacion, { direccion: "saliente", texto: TEXTO_DE_LA_PLANTILLA, at }), evento), plantilla: { ...plantilla, ...(!enviada && { sinConfirmar: true }) } };
 }
 
 export function sinPlantilla(conversacion: Conversacion): Conversacion {
@@ -52,10 +66,16 @@ export function sinPlantilla(conversacion: Conversacion): Conversacion {
   return resto;
 }
 
-// Sólo los botones de la plantilla o un sí o un no a secas: cualquier otra cosa la contesta el modelo. Se mira el último
-// renglón por si el canal antepone el mensaje citado.
+// Si ya se habló de otra cosa después de la plantilla, un sí o un no puede ser por eso.
+export function loUltimoFueLaPlantilla(conversacion: Conversacion): boolean {
+  const ultimo = conversacion.mensajes.at(-1);
+  return conversacion.plantilla !== undefined && ultimo?.direccion === "saliente" && ultimo.texto === TEXTO_DE_LA_PLANTILLA;
+}
+
+// Sólo los botones de la plantilla o un sí o un no a secas: cualquier otra cosa la contesta el modelo. El canal puede
+// anteponer el mensaje citado.
 export function respuestaALaPlantilla(texto: string): "si" | "no" | undefined {
-  const renglon = texto.trim().split("\n").at(-1)!.trim().toLowerCase().replace(/[.!¡]/g, "").trim();
+  const renglon = texto.replace(TEXTO_DE_LA_PLANTILLA, "").trim().toLowerCase().replace(/[.!¡]/g, "").trim();
   if (/^(sí|si)(,? (quiero asesoramiento|gracias))?$/.test(renglon)) return "si";
   return /^no(,? gracias)?$/.test(renglon) ? "no" : undefined;
 }

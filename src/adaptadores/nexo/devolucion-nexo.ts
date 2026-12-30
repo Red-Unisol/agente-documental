@@ -10,7 +10,7 @@ const esquemaDeRespuesta = z.discriminatedUnion("tipo", [
   z.object({ tipo: z.literal("no_corresponde") }),
 ]);
 
-const esquemaDelRetorno = z.object({ tipo: z.enum(["pedida", "ventana_abierta", "no_corresponde"]) });
+const esquemaDelRetorno = z.object({ tipo: z.enum(["pedida", "enviada", "no_se_pudo", "ventana_abierta", "no_corresponde"]) });
 export type ResultadoDelRetorno = z.infer<typeof esquemaDelRetorno>["tipo"];
 
 /**
@@ -30,7 +30,8 @@ export class DevolucionANexo {
 
   /**
    * Que Nexo le mande a la persona la plantilla de retorno, porque WhatsApp ya no deja que el agente le escriba. La
-   * gestión sigue con el agente. Repetir el pedido no manda otra. La ruta está al lado de la de devoluciones.
+   * gestión sigue con el agente. Repetir el pedido no manda otra: dice si ya salió («enviada»), si falta saberlo («pedida»)
+   * o si WhatsApp no la aceptó («no_se_pudo»). La ruta está al lado de la de devoluciones.
    */
   async pedirRetorno(negociacionId: string): Promise<ResultadoDelRetorno> {
     const url = new URL("retorno", this.url).toString();

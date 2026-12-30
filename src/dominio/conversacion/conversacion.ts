@@ -80,8 +80,8 @@ export interface Conversacion {
   solicitud?: DatosParaLaSolicitud;
   enlace?: EnlaceDelPrestamo;
   // Riesgo preaprobó con WhatsApp ya cerrado: cuándo se le pidió a Nexo la plantilla y cuándo la segunda (ISO). Se borra
-  // al mandar el enlace.
-  plantilla?: { pedida: string; segunda?: string };
+  // al mandar el enlace. sinConfirmar: Nexo la aceptó pero todavía no dijo que salió.
+  plantilla?: { pedida: string; segunda?: string; sinConfirmar?: true };
   // Riesgo la rechazó con WhatsApp ya cerrado: cuándo quedó anotado en la negociación que no se le avisó (ISO).
   rechazoAnotado?: string;
   correccion?: CorreccionEnCurso;
