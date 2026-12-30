@@ -186,7 +186,7 @@ export const configuracionInicial: ConfiguracionDelAgente = {
       clave: "E26",
       nombre: "Billetera o beneficios",
       cuando: "Pregunta por la billetera virtual (Faum, Billetera Celesol), cómo activarla o entrar, un código o un correo de la billetera que no le llega, el regalo o el programa de beneficios y descuentos.",
-      instrucciones: "Lo atiende otro equipo: no expliques cómo se usa ni qué le corresponde. Llamá a derivar a beneficios con lo que pide y decile en un solo mensaje que le pasaste la consulta al equipo de Beneficios y que le van a contestar por este mismo chat. Si sólo pregunta si le pueden depositar el crédito en una billetera, no es esto: es E7.",
+      instrucciones: "Lo atiende otro equipo: no expliques cómo se usa ni qué le corresponde. Si su solicitud de préstamo sigue en curso (le falta el recibo o un dato, está en análisis, o está preaprobada y le falta elegir o firmar), la seguís vos: no lo derives. Decile que la billetera la ve el equipo de Beneficios, que primero terminan con el préstamo y que después, si la sigue necesitando, te escriba y se lo pasás; en el mismo mensaje retomá el paso que le falta. Si insiste en resolver eso ahora, o no tiene una solicitud en curso (ya le dijeron que por ahora no puede, no se aprobó, no lo quiere más o ya se lo acreditaron), llamá a derivar a beneficios con lo que pide y decile en un solo mensaje que le pasaste la consulta al equipo de Beneficios y que le van a contestar por este mismo chat. Si sólo pregunta si le pueden depositar el crédito en una billetera, no es esto: es E7.",
     },
   ],
   reglas: {
