@@ -10,6 +10,9 @@ const esquemaDeRespuesta = z.discriminatedUnion("tipo", [
   z.object({ tipo: z.literal("no_corresponde") }),
 ]);
 
+const esquemaDelRetorno = z.object({ tipo: z.enum(["pedida", "enviada", "no_se_pudo", "ventana_abierta", "no_corresponde"]) });
+export type ResultadoDelRetorno = z.infer<typeof esquemaDelRetorno>["tipo"];
+
 /**
  * Le devuelve a Nexo la gestión que el reparto le dio al agente (apps/nexo/reparto/views.py), y Nexo la
  * reparte entre los vendedores con sus reglas de siempre. «no_corresponde»: Nexo no se la había dado al
@@ -22,13 +25,27 @@ export class DevolucionANexo {
   ) {}
 
   async devolver(negociacionId: string, resultado: ResultadoDeDevolucion): Promise<"recibida" | "no_corresponde"> {
-    const respuesta = await fetch(this.url, {
+    return esquemaDeRespuesta.parse(await this.pedir(this.url, { negociacion: Number(negociacionId), resultado })).tipo;
+  }
+
+  /**
+   * Que Nexo le mande a la persona la plantilla de retorno, porque WhatsApp ya no deja que el agente le escriba. La
+   * gestión sigue con el agente. Repetir el pedido no manda otra: dice si ya salió («enviada»), si falta saberlo («pedida»)
+   * o si WhatsApp no la aceptó («no_se_pudo»). La ruta está al lado de la de devoluciones.
+   */
+  async pedirRetorno(negociacionId: string): Promise<ResultadoDelRetorno> {
+    const url = new URL("retorno", this.url).toString();
+    return esquemaDelRetorno.parse(await this.pedir(url, { negociacion: Number(negociacionId) })).tipo;
+  }
+
+  private async pedir(url: string, cuerpo: Record<string, unknown>): Promise<unknown> {
+    const respuesta = await fetch(url, {
       method: "POST",
       headers: { Authorization: `Bearer ${this.token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ negociacion: Number(negociacionId), resultado }),
+      body: JSON.stringify(cuerpo),
       signal: AbortSignal.timeout(TIEMPO_MAXIMO_MS),
     });
     if (!respuesta.ok) throw new Error(`Nexo respondió ${respuesta.status}`);
-    return esquemaDeRespuesta.parse(await respuesta.json()).tipo;
+    return respuesta.json();
   }
 }

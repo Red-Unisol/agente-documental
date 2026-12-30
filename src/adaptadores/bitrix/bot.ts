@@ -11,11 +11,12 @@ import type { FichasDesdeBitrix } from "./fichas-bitrix.js";
 import type { SesionesDeBitrix } from "./sesiones-bitrix.js";
 import { type Anidado, hoja, rama } from "./formulario.js";
 import { type Decision, type ListaBlanca, type ModoDeAtencion, decidirAtencion, entradaDeListaBlanca, origenDelChat } from "./politica-de-atencion.js";
+import type { DevolucionANexo } from "../nexo/devolucion-nexo.js";
 import type { SolicitudesWeb } from "../solicitudes/solicitudes-web.js";
 import { tokensDesdeEvento } from "./tokens.js";
 import { completarDatos, conRecordatorio, datosVencidos, tocaRecordatorio } from "../../aplicacion/datos-de-la-solicitud.js";
-import { clasificarRevision, conAvisoDeRechazo, conCorreccion, conCorreccionPedida, conRecordatorioDeCorreccion, esperaARiesgo, pasarAVendedor, pasoDeCorreccion } from "../../aplicacion/correccion-de-riesgo.js";
-import { conEnlace, conRecordatorioDelEnlace, pasoDelEnlace, puedeEscribirle, ventanaAbierta } from "../../aplicacion/enlace-del-prestamo.js";
+import { clasificarRevision, conAvisoDeRechazo, conCorreccion, conCorreccionPedida, conRecordatorioDeCorreccion, esperaARiesgo, NOTA_DE_RECHAZO_SIN_AVISAR, pasarAVendedor, pasoDeCorreccion } from "../../aplicacion/correccion-de-riesgo.js";
+import { conEnlace, conPlantilla, conRecordatorioDelEnlace, loUltimoFueLaPlantilla, pasoDelEnlace, puedeEscribirle, respuestaALaPlantilla, sinPlantilla, ventanaAbierta } from "../../aplicacion/enlace-del-prestamo.js";
 import { cerradaSinRespuesta, conPaseAbandonado, paseVencido, quedoSinNadie, sinMarcas, tocaCerrarla, yaNoSeInsiste } from "../../aplicacion/cierre-sin-respuesta.js";
 import { estadoParaElModelo, faltaElRecibo } from "../../aplicacion/recibo-ya-cargado.js";
 import { conRecordatorioDelRecibo, pasoDelRecibo } from "../../aplicacion/recordatorio-del-recibo.js";
@@ -49,6 +50,8 @@ interface Colaboradores {
   chatsTomados?: ChatsTomados | undefined;
   // Solicitudes Web, para saber si Riesgo preaprobó y pedir el enlace. Sin esto no se sigue el préstamo.
   prestamos?: Pick<SolicitudesWeb, "estaPreaprobada" | "pedirEnlace"> | undefined;
+  // Manda la plantilla cuando WhatsApp ya no deja escribir. Sin esto, se espera a que la persona vuelva a escribir.
+  nexo?: Pick<DevolucionANexo, "pedirRetorno"> | undefined;
 }
 
 const AVISO_DEL_RECIBO: Record<ReciboDeLaCopia["estado"], string> = {
@@ -65,6 +68,8 @@ const ESPERA_ENTRE_REINTENTOS_MS = 1500;
 
 // Recibe los eventos de la aplicación local y los traduce a la conversación del agente.
 // No decide nada: lo que hace el agente lo decide atenderMensaje; esto sólo entra y sale.
+type Dialogo = { dialog_id?: string; entity_id?: string; entity_data_1?: string; owner?: string | number };
+
 export class BotDeBitrix {
   // Los mensajes de un mismo chat se atienden de a uno: si el socio manda texto y archivo
   // seguidos, el segundo tiene que ver la conversación ya actualizada por el primero.
@@ -203,11 +208,12 @@ export class BotDeBitrix {
 
   // Escribió y el agente no le llegó a contestar. Queda marcada desde antes de mover la etapa hasta que el pase se
   // completa: con la etapa ya movida, la revisión siguiente no tendría otra forma de saber que falta pasarla.
-  private async pasarLaQueEscribio(inicial: Conversacion, conOtra = false): Promise<void> {
+  private async pasarLaQueEscribio(inicial: Conversacion, conOtra = false, motivo?: string): Promise<void> {
     const { crm, sesiones, dependencias } = this.colaboradores;
     const { conversaciones, reloj } = dependencias;
     const { chatId, ficha: { negociacionId } } = inicial;
     const desde = inicial.paseEnCurso?.desde ?? reloj.ahora().toISOString();
+    const porque = motivo ?? inicial.paseEnCurso?.porque ?? "La persona escribió y el agente no le llegó a contestar: seguí desde su último mensaje.";
     if (conOtra) {
       crm.descartarTransferencia(chatId);
       await conversaciones.guardar(conPaseAbandonado(inicial, reloj.ahora()));
@@ -217,7 +223,7 @@ export class BotDeBitrix {
     if (paseVencido(inicial, reloj.ahora())) {
       crm.descartarTransferencia(chatId);
       await conversaciones.guardar(conPaseAbandonado(inicial, reloj.ahora()));
-      await dependencias.crm.anotar(negociacionId, "Agente documental: la persona escribió y no se pudo pasar el chat a un vendedor. Hay que pasarlo a mano.");
+      await dependencias.crm.anotar(negociacionId, "Agente documental: no se pudo pasar el chat a un vendedor. Hay que pasarlo a mano.");
       return;
     }
     let conversacion = inicial;
@@ -230,9 +236,9 @@ export class BotDeBitrix {
         await crm.devolverSoloANexo(negociacionId);
       }
     } else {
-      if (!inicial.paseEnCurso) await conversaciones.guardar({ ...sinMarcas(inicial), paseEnCurso: { desde } });
+      if (!inicial.paseEnCurso) await conversaciones.guardar({ ...sinMarcas(inicial), estado: "activa", paseEnCurso: { desde, porque } });
       crm.vincularChat(chatId, negociacionId);
-      const derivada = await pasarAVendedor(sinMarcas(inicial), dependencias, "La persona escribió y el agente no le llegó a contestar: seguí desde su último mensaje.");
+      const derivada = await pasarAVendedor(sinMarcas(inicial), dependencias, porque);
       conversacion = { ...derivada, estado: "activa", paseEnCurso: { desde, anotado: true } };
       await conversaciones.guardar(conversacion);
     }
@@ -267,9 +273,11 @@ export class BotDeBitrix {
 
   // Solicitudes Web avisó que Riesgo decidió: se sigue esa negociación en el momento, sin esperar la revisión.
   async atenderDecision(negociacionId: string): Promise<string> {
-    const { enviados } = await this.seguirPreaprobadas(negociacionId);
+    const { enviados, plantillas, aVendedor: preaprobadas } = await this.seguirPreaprobadas(negociacionId);
     const { pedidas, rechazadas, aVendedor } = await this.seguirDevoluciones(negociacionId);
     if (enviados.length) return "enlace del préstamo enviado";
+    if (plantillas.length) return "preaprobada fuera de las 24 horas: plantilla pedida a Nexo";
+    if (preaprobadas.length) return "preaprobada pasada a un vendedor";
     if (pedidas.length) return "pedido de Riesgo enviado al socio";
     if (aVendedor.length) return "devolución pasada a un vendedor";
     return rechazadas.length ? "rechazo avisado" : "nada para mandar ahora";
@@ -308,11 +316,13 @@ export class BotDeBitrix {
   }
 
   // Las solicitudes que creó el agente y Riesgo preaprobó: manda el enlace para elegir monto y cuotas y, a las 4
-  // horas, lo recuerda una vez. Sólo si la negociación sigue a nombre del agente: si la tiene un vendedor, sigue él.
-  async seguirPreaprobadas(soloDe?: string): Promise<{ enviados: string[]; recordados: string[] }> {
-    const { dependencias, prestamos, crm } = this.colaboradores;
+  // horas, lo recuerda una vez. Si pasaron las 24 horas de WhatsApp, le pide a Nexo la plantilla, a los 3 días la repite
+  // y a los 8 la cierra, como cualquier vendedor con su caso. Pasa a otro sólo si no lo puede resolver. Sólo si la
+  // negociación sigue a nombre del agente: si la tiene un vendedor, sigue él.
+  async seguirPreaprobadas(soloDe?: string): Promise<{ enviados: string[]; recordados: string[]; plantillas: string[]; cerradas: string[]; aVendedor: string[] }> {
+    const { dependencias, prestamos, crm, nexo } = this.colaboradores;
     const ahora = () => dependencias.reloj.ahora();
-    const hecho = { enviados: [] as string[], recordados: [] as string[] };
+    const hecho = { enviados: [] as string[], recordados: [] as string[], plantillas: [] as string[], cerradas: [] as string[], aVendedor: [] as string[] };
     if (!prestamos) return hecho;
     const candidatas = (await dependencias.conversaciones.listar()).filter((c) => (!soloDe || c.ficha.negociacionId === soloDe) && pasoDelEnlace(c, ahora()));
     for (const { id } of candidatas) {
@@ -320,11 +330,42 @@ export class BotDeBitrix {
         await this.enOrden(id, async () => {
           const conversacion = await dependencias.conversaciones.obtener(id);
           const paso = conversacion && pasoDelEnlace(conversacion, ahora());
-          if (!conversacion || !paso) return;
+          if (!conversacion || !paso || (paso === "pedir_plantilla" && !nexo)) return;
           const { negociacionId } = conversacion.ficha;
-          if (!(await prestamos.estaPreaprobada(negociacionId))) return;
+          // Un cierre a medias se termina aunque ya no esté preaprobada.
+          if (!conversacion.cierreEnCurso && !(await prestamos.estaPreaprobada(negociacionId))) return;
           const { responsableId, esDelEmbudo } = await crm.asignacion(negociacionId);
-          if (!esDelEmbudo || responsableId !== this.opciones.usuarioAgente) return;
+          if (!esDelEmbudo || responsableId !== this.opciones.usuarioAgente) {
+            if (conversacion.cierreEnCurso) await dependencias.conversaciones.guardar(sinMarcas(conversacion));
+            return;
+          }
+          if (paso === "cerrar") {
+            const hizo = await this.cerrarPreaprobada(conversacion);
+            hecho[hizo].push(conversacion.chatId);
+            return;
+          }
+          if (paso === "esperar") {
+            await this.contestarLoQueNoVio(conversacion.chatId, negociacionId);
+            return;
+          }
+          if (paso === "pedir_plantilla" || paso === "sin_confirmar") {
+            if (await crm.estaCerradaSinAvanzar(negociacionId)) return; // La cerró una persona: no se le escribe.
+            const pedida = paso === "pedir_plantilla" ? await nexo!.pedirRetorno(negociacionId) : "no_se_pudo";
+            if (pedida === "ventana_abierta") {
+              // Escribió y el bot no lo vio, o faltan minutos para las 24 horas y lo resuelve la revisión siguiente.
+              await this.contestarLoQueNoVio(conversacion.chatId, negociacionId);
+              return;
+            }
+            if (pedida === "pedida" || pedida === "enviada") {
+              const actualizada = conPlantilla(conversacion, ahora(), pedida === "enviada");
+              if (actualizada !== conversacion) await dependencias.conversaciones.guardar(actualizada);
+              if (!conversacion.plantilla?.sinConfirmar) hecho.plantillas.push(conversacion.chatId);
+              return;
+            }
+            await this.preaprobadaAVendedor(conversacion, "Pasaron más de 24 horas de su último mensaje y Nexo no le pudo mandar la plantilla: hay que llamarla por teléfono.");
+            hecho.aVendedor.push(conversacion.chatId);
+            return;
+          }
           const enlace = paso === "enviar" ? await prestamos.pedirEnlace(negociacionId) : undefined;
           const mensaje = paso === "enviar" ? enlace && conEnlace(conversacion, enlace, ahora()) : conRecordatorioDelEnlace(conversacion, ahora());
           if (!mensaje) return;
@@ -336,6 +377,70 @@ export class BotDeBitrix {
       }
     }
     return hecho;
+  }
+
+  // Si el pase falla, queda marcado y lo retoma cerrarSinRespuesta, con tope de un día.
+  private async preaprobadaAVendedor(conversacion: Conversacion, motivo: string): Promise<void> {
+    await this.pasarLaQueEscribio(sinPlantilla(conversacion), false, `Riesgo PREAPROBÓ la solicitud y la persona todavía no lo sabe. ${motivo}`);
+  }
+
+  // No contestó ninguna de las dos plantillas. Queda marcada desde antes de tocar Bitrix hasta que el bot sale del chat:
+  // si algo falla en el medio, la revisión siguiente retoma lo que faltó; si la persona escribe, va a la cola.
+  private async cerrarPreaprobada(conversacion: Conversacion): Promise<"cerradas" | "aVendedor"> {
+    const { dependencias, crm, sesiones } = this.colaboradores;
+    const { chatId, ficha: { negociacionId } } = conversacion;
+    // Si el agente ya está en ese chat por otra negociación, sólo se cierra ésta: el chat no se toca.
+    const conOtra = (await this.otraDelAgente(chatId, negociacionId)) !== undefined;
+    const { cierreEnCurso } = conversacion;
+    const yaCerrada = await crm.estaCerradaSinAvanzar(negociacionId);
+    if (!conOtra && !yaCerrada && (await this.ultimoMensaje(chatId))?.deLaPersona) {
+      await this.preaprobadaAVendedor(sinMarcas(conversacion), "Escribió y el agente no le llegó a contestar: seguí desde su último mensaje.");
+      return "aVendedor";
+    }
+    // Si Bitrix no la dejó cerrar en un día, se abandona con una nota.
+    const noSePudo = !yaCerrada && cierreEnCurso !== undefined && dependencias.reloj.ahora().getTime() - new Date(cierreEnCurso).getTime() >= VENTANA_PARA_CONTESTAR_MS;
+    if (!cierreEnCurso) await dependencias.conversaciones.guardar({ ...conversacion, cierreEnCurso: dependencias.reloj.ahora().toISOString() });
+    if (noSePudo) {
+      await dependencias.crm.anotar(negociacionId, "Agente documental: Riesgo la preaprobó, la persona no contestó las dos plantillas de WhatsApp y Bitrix no dejó cerrar la negociación. Hay que cerrarla a mano.");
+    } else if (!yaCerrada && (await crm.estaEnSusEtapas(negociacionId))) {
+      await crm.cerrarSinRespuesta(negociacionId, "Riesgo la preaprobó y la persona no contestó las dos plantillas de WhatsApp en 8 días. No se la llamó por teléfono. En Solicitudes Web la solicitud sigue preaprobada.");
+    } else if (!yaCerrada && !cierreEnCurso) {
+      await dependencias.crm.anotar(negociacionId, "Agente documental: Riesgo la preaprobó y la persona no contestó las dos plantillas de WhatsApp en 8 días. El agente deja de seguirla; no la cerró porque ya no está en una etapa de documentación.");
+    }
+    if (!conOtra) {
+      // Pudo escribir mientras se cerraba.
+      if ((await this.ultimoMensaje(chatId))?.deLaPersona) await this.aLaColaTrasElCierre(chatId, negociacionId);
+      else await sesiones.terminarSesion(chatId);
+      await this.olvidarChat(chatId);
+    }
+    await dependencias.conversaciones.guardar(cerradaSinRespuesta(sinPlantilla(conversacion), dependencias.reloj.ahora()));
+    this.negociacionesDelBot.delete(negociacionId);
+    return "cerradas";
+  }
+
+  // Contestó la plantilla con un sí o un no: el enlace sale en el momento. Con un no también, porque la plantilla no
+  // dice que está preaprobada; si después repite que no quiere, la cierra el modelo (E18). undefined: lo atiende el
+  // modelo, como cualquier mensaje.
+  private async contestoLaPlantilla(previa: Conversacion, texto: string, at: Date): Promise<string | undefined> {
+    const { dependencias, prestamos } = this.colaboradores;
+    const respuesta = respuestaALaPlantilla(texto);
+    if (!loUltimoFueLaPlantilla(previa) || previa.estado !== "documentacion_cargada" || previa.cierre || !prestamos || !respuesta) return undefined;
+    const { negociacionId } = previa.ficha;
+    const ahora = dependencias.reloj.ahora();
+    const recibida = conMensaje(previa, { direccion: "entrante", texto, at });
+    try {
+      if (!(await prestamos.estaPreaprobada(negociacionId))) {
+        await dependencias.conversaciones.guardar(sinPlantilla(previa));
+        return undefined;
+      }
+      const enlace = await prestamos.pedirEnlace(negociacionId);
+      if (!enlace) return undefined;
+      await this.guardarYMandar(previa, conEnlace(recibida, enlace, ahora, respuesta === "no"));
+      return `contestó que ${respuesta} a la plantilla: enlace del préstamo enviado`;
+    } catch (error) {
+      console.error(`Respuesta a la plantilla del chat ${previa.chatId}: ${error instanceof Error ? error.message : String(error)}`);
+      return undefined;
+    }
   }
 
   // Lo que decidió Riesgo y no es una preaprobación. Revisar: si lo puede mandar la persona, se lo pide; si no, o si es
@@ -397,6 +502,10 @@ export class BotDeBitrix {
           }
 
           if (!revision) {
+            if (!ventanaAbierta(conversacion, ahora()) && !conversacion.rechazoAnotado) {
+              await conversaciones.guardar({ ...conversacion, rechazoAnotado: ahora().toISOString() });
+              await dependencias.crm.anotar(negociacionId, NOTA_DE_RECHAZO_SIN_AVISAR);
+            }
             if (!puedeEscribirle(conversacion, ahora())) return;
             await this.guardarYMandar(conversacion, conAvisoDeRechazo(conversacion, ahora()));
             hecho.rechazadas.push(chatId);
@@ -496,6 +605,12 @@ export class BotDeBitrix {
       return "tenía pendiente el pase a un vendedor: se completó";
     }
     if (!dePrueba && (await this.volvioTrasElCierre(previa))) return "volvió y ya no la seguía nadie: el chat pasa a la cola";
+    if (!dePrueba && !Object.keys(rama(parametros, "FILES")).length) {
+      // Si tenía un cierre a medio hacer, volvioTrasElCierre ya lo desmarcó en disco.
+      const enviado = hoja(parametros, "ENVIADO");
+      const hecho = await this.contestoLaPlantilla(sinMarcas(previa), hoja(parametros, "MESSAGE"), enviado ? new Date(enviado) : this.colaboradores.dependencias.reloj.ahora());
+      if (hecho) return hecho;
+    }
     const loQueVio = dePrueba ? await this.estadoParaLaNota(previa.ficha.negociacionId) : undefined;
     const adjuntos = await this.archivosDelMensaje(rama(parametros, "FILES"), credencial);
     const texto = hoja(parametros, "MESSAGE") || adjuntos.marca || "";
@@ -626,22 +741,45 @@ export class BotDeBitrix {
       if (!pendiente) return "espera que la persona escriba";
       // Con el bot adentro, el archivo llega con el evento de ese mensaje: ahí se lee.
       if (yaEstaba && pendiente.conArchivo) return "espera el evento del archivo";
-      const dialogo = await this.colaboradores.cliente.llamar<{ dialog_id?: string; entity_id?: string; entity_data_1?: string }>("imopenlines.dialog.get", { CHAT_ID: Number(chatId) });
-      const parametros = {
-        CHAT_ID: chatId,
-        DIALOG_ID: dialogo.dialog_id || `chat${chatId}`,
-        CHAT_ENTITY_ID: dialogo.entity_id ?? "",
-        CHAT_ENTITY_DATA_1: dialogo.entity_data_1 ?? "",
-        MESSAGE: pendiente.texto,
-        MESSAGE_ID: pendiente.id,
-        ENVIADO: pendiente.enviado,
-      };
-      this.contestadoAlTomar.set(chatId, Number(pendiente.id));
-      return `contesta lo que escribió antes: ${await this.atenderMensajeDelChat(parametros, { IS_CONNECTOR: "Y" })}`;
+      return await this.contestarPendiente(chatId, pendiente, await this.dialogo(chatId));
     } catch (error) {
       console.error(`No se pudo contestar al tomar el chat ${chatId}: ${error instanceof Error ? error.message : String(error)}`);
       return "no se pudo contestar al tomarlo";
     }
+  }
+
+  private dialogo(chatId: string): Promise<Dialogo> {
+    return this.colaboradores.cliente.llamar<Dialogo>("imopenlines.dialog.get", { CHAT_ID: Number(chatId) });
+  }
+
+  private async contestarPendiente(chatId: string, pendiente: { id: string; texto: string; enviado: string }, dialogo: Dialogo): Promise<string> {
+    const parametros = {
+      CHAT_ID: chatId,
+      DIALOG_ID: dialogo.dialog_id || `chat${chatId}`,
+      CHAT_ENTITY_ID: dialogo.entity_id ?? "",
+      CHAT_ENTITY_DATA_1: dialogo.entity_data_1 ?? "",
+      MESSAGE: pendiente.texto,
+      MESSAGE_ID: pendiente.id,
+      ENVIADO: pendiente.enviado,
+    };
+    this.contestadoAlTomar.set(chatId, Number(pendiente.id));
+    return `contesta lo que escribió antes: ${await this.atenderMensajeDelChat(parametros, { IS_CONNECTOR: "Y" })}`;
+  }
+
+  // Mientras se espera que conteste la plantilla. Si Bitrix cerró el chat, al contestar se abre otra sesión y Nexo se la
+  // devuelve al usuario del agente, pero con el bot afuera: no le llega el mensaje. Entra y contesta como si acabara de
+  // escribir. Si el chat lo tiene otra persona, o sigue en la cola, no lo toca.
+  private async contestarLoQueNoVio(chatId: string, negociacionId: string): Promise<void> {
+    const agente = this.opciones.usuarioAgente;
+    const pendiente = await this.mensajePendiente(chatId);
+    if (!pendiente || !agente || (await this.otraDelAgente(chatId, negociacionId))) return;
+    const dialogo = await this.dialogo(chatId);
+    if (!(await this.colaboradores.sesiones.elBotEsta(chatId))) {
+      if (Number(dialogo.owner) !== agente) return;
+      await this.chatsTomados.guardar(chatId, negociacionId);
+      await this.colaboradores.sesiones.tomarChat(chatId, agente);
+    }
+    console.log(`Chat ${chatId}: ${await this.contestarPendiente(chatId, pendiente, dialogo)}`);
   }
 
   // El último mensaje del chat que no es de Bitrix. Los de la persona entran por un conector.

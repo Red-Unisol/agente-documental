@@ -114,11 +114,17 @@ export class CrmBitrix implements ClienteCrm {
     return true;
   }
 
+  // En las etapas de documentación la mueve el agente; en cualquier otra ya la siguió alguien.
+  async estaEnSusEtapas(negociacionId: string): Promise<boolean> {
+    const { STAGE_ID } = await this.cliente.llamar<{ STAGE_ID?: string }>("crm.deal.get", { id: negociacionId });
+    return Object.values(this.mapeo.etapas).includes(STAGE_ID ?? "");
+  }
+
   // La persona no contestó más. El motivo de la lista es «Otro motivo»; el real queda en la nota.
-  async cerrarSinRespuesta(negociacionId: string): Promise<void> {
+  async cerrarSinRespuesta(negociacionId: string, porque = "no mandó el recibo y pasaron 8 días desde su último mensaje."): Promise<void> {
     const { etapa, campoDelMotivo, motivo } = this.mapeo.cierre;
     await this.cliente.llamar("crm.deal.update", { id: negociacionId, fields: { STAGE_ID: etapa, [campoDelMotivo]: motivo } });
-    await this.anotar(negociacionId, "Agente documental: se cierra porque no mandó el recibo y pasaron 8 días desde su último mensaje.");
+    await this.anotar(negociacionId, `Agente documental: se cierra porque ${porque}`);
   }
 
   async estaCerradaSinAvanzar(negociacionId: string): Promise<boolean> {

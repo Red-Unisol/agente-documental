@@ -219,3 +219,11 @@ está en una de sus cuatro etapas de documentación.
   agente sigue esa negociación en el momento. Va firmado con el SHA-256 de `SOLICITUDES_WEB_TOKEN`; no hay otra clave que
   cargar. Hace falta que el servidor web publique esa ruta y que Solicitudes Web tenga `AGENTE_AVISOS_URL`. Sin eso, o si un
   aviso se pierde, lo encuentra la revisión de cada 10 minutos.
+- **Preaprobada pasadas las 24 horas de WhatsApp:** el agente ya no le puede escribir, así que le pide a Nexo que mande la
+  plantilla de retorno (`POST /api/agente-vendedor/retorno`, al lado de `NEXO_URL_DEVOLUCIONES` y con el mismo token). Con
+  «Sí» sale el enlace en el momento; con «No, gracias» también, contándole que ya está preaprobada (la plantilla no lo
+  dice). Si no contesta, va otra plantilla a los 3 días y a los 8 de la primera cierra la negociación como perdida y
+  termina el chat; en Solicitudes Web queda preaprobada. Pasa a otro vendedor sólo si Nexo no la puede mandar o si la
+  persona escribió y el agente no lo vio. Nexo tiene que tener esa ruta antes: si no, queda el error en el log y se reintenta.
+- **Rechazada pasadas las 24 horas:** no se manda plantilla; queda una nota en la negociación. Si la persona vuelve a
+  escribir dentro de los 15 días de creada la solicitud, el agente le avisa.

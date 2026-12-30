@@ -5,7 +5,7 @@ import { omitirIdentificadores } from "../dominio/conversacion/datos-sensibles.j
 import type { ConfiguracionDelAgente } from "../puertos/repositorios.js";
 import type { Dependencias } from "./dependencias.js";
 import { conCbuDelTexto } from "./datos-de-la-solicitud.js";
-import { textoDelEnlace } from "./enlace-del-prestamo.js";
+import { TEXTO_CON_LA_PLANTILLA, textoDelEnlace } from "./enlace-del-prestamo.js";
 import { ejecutarHerramienta } from "./ejecutar-herramienta.js";
 import { estadoParaElModelo, revisarElYaCargado } from "./recibo-ya-cargado.js";
 import { siNoEstanAnalizando } from "./horario-de-analisis.js";
@@ -102,6 +102,7 @@ function situacionDeLaSolicitud(conversacion: Conversacion, solicitud: DatosPara
   if (conversacion.cierre?.motivo === "rechazada") return "El equipo de análisis no aprobó la solicitud y ya se le avisó por este chat. Terminó: no pidas nada (E23).";
   if (conversacion.cierre) return "El socio avisó que no quería seguir y la solicitud quedó cerrada. No pidas nada. Si ahora dice que sí la quiere, derivá al vendedor.";
   if (conversacion.enlace) return textoDelEnlace(conversacion.enlace, ahora);
+  if (conversacion.plantilla) return TEXTO_CON_LA_PLANTILLA;
   return `Ya están (o se dejaron de esperar): la solicitud pasó a análisis. No pidas más datos.${siNoEstanAnalizando(ahora)}`;
 }
 

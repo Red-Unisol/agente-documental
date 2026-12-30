@@ -26,6 +26,17 @@ describe("devolución a Nexo", () => {
     expect(await nexo.devolver("903", "derivada")).toBe("no_corresponde");
   });
 
+  it("pide la plantilla de retorno en la ruta de al lado, con el mismo token", async () => {
+    const fetch = responder({ tipo: "pedida" });
+    expect(await nexo.pedirRetorno("903")).toBe("pedida");
+    const [url, opciones] = fetch.mock.calls[0]!;
+    expect(url).toBe("http://nexo/api/agente-vendedor/retorno");
+    expect(JSON.parse(String(opciones.body))).toEqual({ negociacion: 903 });
+    expect(new Headers(opciones.headers).get("Authorization")).toBe("Bearer clave-de-dieciseis");
+    responder({}, 404);
+    await expect(nexo.pedirRetorno("903")).rejects.toThrow("404");
+  });
+
   it("un error o una respuesta desconocida no se toma como válida", async () => {
     responder({ code: "unauthorized" }, 401);
     await expect(nexo.devolver("903", "derivada")).rejects.toThrow("401");
