@@ -86,6 +86,7 @@ function paso(evento: EventoDeAuditoria, numero: number): Html {
       return bloque(n, "Modo de prueba", `Negociación ${escapar(d.negociacionOriginal)} probada sobre la ${escapar(d.negociacionDePrueba)}.`);
     case "precalificacion":
       return bloque(n, `Precalificación: ${escapar(d.resultado)}`, Array.isArray(d.faltan) ? `Falta: ${escapar(d.faltan.join(", "))}` : "");
+    case "dato_pedido":
     case "uso_de_modelo":
       return "";
   }

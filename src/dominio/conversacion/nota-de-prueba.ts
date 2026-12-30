@@ -76,6 +76,7 @@ function paso(evento: EventoDeAuditoria): string[] {
       return [`El filtro de salida quitó de la respuesta: ${(detalle.tipos as string[]).join(", ")}`];
     case "precalificacion":
       return [`Precalificación: ${detalle.resultado}`];
+    case "dato_pedido":
     case "uso_de_modelo":
     case "modo_de_prueba":
       return [];

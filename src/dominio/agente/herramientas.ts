@@ -58,6 +58,7 @@ export const herramientasDelPedido = {
   anotar_datos: {
     descripcion: "Anota los datos que la persona ya dijo y devuelve cuál pedir ahora o si califica. Llamala primero en cada mensaje, aunque no haya nada nuevo para anotar.",
     argumentos: z.object({
+      consultaPorSuCredito: z.boolean().optional().describe("true si en su último mensaje pregunta o reclama por un crédito que YA tiene o tuvo con Red Unisol: saldo, cuánto debe, lo que le descuentan, cuotas, cómo o dónde pagar, resúmenes, mora, o si lo informaron al Veraz por ese crédito. También si antes viene el texto del anuncio («quiero info sobre préstamos») y aunque ya haya dado datos. No va si quiere otro crédito, renovar o ampliar, si pregunta si tiene uno disponible, si sólo cuenta que ya es cliente o que le descuentan, si la deuda es con otra entidad o si no se entiende de qué crédito habla"),
       situacionLaboral: z.enum(SITUACIONES_DECLARABLES).optional(),
       organismo: z.enum(ORGANISMOS).optional().describe("Quién le paga la jubilación o pensión. Sólo si lo dijo: no lo deduzcas de la provincia ni de dónde trabajó. fuerzas_federales: IAF (retiro militar), Gendarmería, Prefectura, Policía Federal o Servicio Penitenciario Federal. caja_municipal: sólo si dijo que le paga la municipalidad o su caja"),
       provincia: z.enum(PROVINCIAS).optional(),

@@ -40,6 +40,9 @@ a este servidor qué contestar (`POST /pedidos/responder`) y manda él la respue
 - Al pasar el chat, el agente dice la causa y Nexo decide: `cobros` va a Otras consultas, `beneficios` a Beneficios,
   y a `sin_recibo` y `solo_asignaciones` las rechaza con su aviso. Si la persona ya contó que tiene un sueldo o un
   haber formal, esas dos no se mandan: la ve una persona.
+- Si pregunta por un crédito que ya tiene, el modelo lo marca al anotar (`consultaPorSuCredito`) y el código lo pasa a
+  cobros en ese mensaje, sin pedirle más datos ni consultar a Nexo si califica.
+- El código cuenta cuántas veces se pidió cada dato y, si no lo contestó, le da al modelo otra forma de preguntarlo.
 - Lo que mande antes de calificar se conserva para la revisión del recibo.
 
 ## Probarlo

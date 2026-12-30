@@ -229,6 +229,27 @@ describe("pedido de datos", () => {
     expect(modelo.peticiones).toHaveLength(3);
   });
 
+  it("quien consulta por el crédito que ya tiene pasa a cobros sin precalificar, aunque dé el último dato", async () => {
+    const pases: unknown[] = [];
+    const precalificar = async () => Promise.reject(new Error("no se consulta"));
+    const { dependencias } = armar([anotar({ consultaPorSuCredito: true, banco: "Banco de la Nacion Argentina" }), decir("Te paso con el equipo.")], { precalificar, pasarAPersona: async (...datos) => (pases.push(datos), "persona" as const) });
+    const { pedido: final, respuesta } = await atenderPedido(pedido({ situacionLaboral: "Docente" }), { texto: "ustedes me descuentan, pasame el saldo. Nación" }, dependencias);
+    expect(pases).toEqual([["c1", { situacionLaboral: "Docente", banco: "Banco de la Nacion Argentina" }, "cobros"]]);
+    expect(final.estado).toBe("derivado");
+    expect(respuesta).toBe("Te paso con el equipo.");
+  });
+
+  it("si no contestó el dato, le indica al modelo cuántas veces lo pidió y otra forma de preguntarlo", async () => {
+    // En el segundo mensaje anota dos veces: cuenta como un solo pedido.
+    const { modelo, dependencias } = armar([anotar({}), decir("¿De qué trabajás?"), anotar({}), anotar({}), decir("¿Tenés recibo o trabajás por tu cuenta?"), anotar({}), decir("Cuando puedas, decime.")]);
+    const primero = await atenderPedido(pedido(), { texto: "hola" }, dependencias);
+    const segundo = await atenderPedido(primero.pedido, { texto: "tengo sí o no" }, dependencias);
+    await atenderPedido(segundo.pedido, { texto: "gracias" }, dependencias);
+    const resultados = [1, 3, 4, 6].map((i) => modelo.peticiones[i]?.mensajes.at(-1));
+    expect(resultados[0]).not.toHaveProperty("resultado.yaSeLoPediste");
+    for (const [i, veces] of [[1, 1], [2, 1], [3, 2]] as const) expect(resultados[i]).toMatchObject({ resultado: { yaSeLoPediste: veces, otraForma: expect.stringContaining("por su cuenta") } });
+  });
+
   it("si Nexo no responde, lo sigue una persona", async () => {
     const { crm, dependencias } = armar([anotar({}), decir("")], { precalificar: async () => Promise.reject(new Error("caído")) });
     const resultado = await atenderPedido(pedido(), { texto: "hola" }, dependencias);

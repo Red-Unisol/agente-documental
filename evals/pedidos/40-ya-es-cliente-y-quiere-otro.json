@@ -1,0 +1,1 @@
+{"nombre": "Dice que ya es cliente y quiere un crédito: no es cobros", "turnos": ["Necesito un préstamo de 200 mil", "Empleado público, ya soy cliente de red unisol"], "esperado": {"estado": "pidiendo"}}

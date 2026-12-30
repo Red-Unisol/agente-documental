@@ -40,6 +40,8 @@ export interface EventoDeAuditoria {
     | "dato_sensible_omitido"
     | "uso_de_modelo"
     | "precalificacion"
+    // Qué dato se le pidió en el pedido de datos y en qué mensaje.
+    | "dato_pedido"
     // La conversación arrancó en modo de prueba, sobre la copia de una negociación.
     | "modo_de_prueba";
   detalle: Record<string, unknown>;

@@ -1,0 +1,1 @@
+{"nombre": "Pregunta lo que le descuentan cuando ya dio datos: cobros", "turnos": ["Hola, quiero un préstamo", "Soy jubilado, me paga la caja de Santa Fe", "Ustedes ya me descuentan un préstamo, pásenme lo descontado y el saldo"], "esperado": {"estado": "derivado", "causa": "cobros"}}
