@@ -1,4 +1,4 @@
-import { atenderMensaje } from "../../aplicacion/atender-mensaje.js";
+import { atenderMensaje, type ResultadoDeAtencion } from "../../aplicacion/atender-mensaje.js";
 import type { Dependencias } from "../../aplicacion/dependencias.js";
 import { type Archivo, type Conversacion, conEvento, conMensaje, nuevaConversacion } from "../../dominio/conversacion/conversacion.js";
 import { esDePrueba, notaDeConversacionDerivada, notaDeLoQueTiene, notaDelTurno } from "../../dominio/conversacion/nota-de-prueba.js";
@@ -17,7 +17,7 @@ import { completarDatos, conRecordatorio, datosVencidos, tocaRecordatorio } from
 import { clasificarRevision, conAvisoDeRechazo, conCorreccion, conCorreccionPedida, conRecordatorioDeCorreccion, esperaARiesgo, pasarAVendedor, pasoDeCorreccion } from "../../aplicacion/correccion-de-riesgo.js";
 import { conEnlace, conRecordatorioDelEnlace, pasoDelEnlace, puedeEscribirle, ventanaAbierta } from "../../aplicacion/enlace-del-prestamo.js";
 import { cerradaSinRespuesta, conPaseAbandonado, paseVencido, quedoSinNadie, sinMarcas, tocaCerrarla, yaNoSeInsiste } from "../../aplicacion/cierre-sin-respuesta.js";
-import { faltaElRecibo } from "../../aplicacion/recibo-ya-cargado.js";
+import { estadoParaElModelo, faltaElRecibo } from "../../aplicacion/recibo-ya-cargado.js";
 import { conRecordatorioDelRecibo, pasoDelRecibo } from "../../aplicacion/recordatorio-del-recibo.js";
 import { pedidosPendientes } from "../../dominio/solicitud/correccion.js";
 import { textoDeRecordatorio } from "../../dominio/solicitud/datos.js";
@@ -501,12 +501,13 @@ export class BotDeBitrix {
     const texto = hoja(parametros, "MESSAGE") || adjuntos.marca || "";
     // Sólo lo trae el mensaje que ya estaba cuando el agente tomó el chat.
     const enviado = hoja(parametros, "ENVIADO");
-    const resultado = await atenderMensaje({ conversacionId: chatId, texto, ...(enviado && { enviado: new Date(enviado) }), ...(adjuntos.archivos.length > 0 && { archivos: adjuntos.archivos }) }, this.colaboradores.dependencias);
+    let resultado: ResultadoDeAtencion;
     try {
+      resultado = await atenderMensaje({ conversacionId: chatId, texto, ...(enviado && { enviado: new Date(enviado) }), ...(adjuntos.archivos.length > 0 && { archivos: adjuntos.archivos }) }, this.colaboradores.dependencias);
       if (resultado.tipo === "respondio") await this.responder(dialogo, resultado.texto);
-      if (dePrueba) await this.anotarLaPrueba(dialogo, previa, resultado.conversacion, loQueVio);
+      if (dePrueba) await this.anotarLaPrueba(dialogo, previa, resultado.conversacion, loQueVio && estadoParaElModelo(resultado.conversacion, loQueVio));
     } finally {
-      // Aunque falle el envío, una derivación pendiente tiene que completarse: si no, el chat queda con el bot.
+      // Aunque falle la respuesta o el envío, una derivación pendiente tiene que completarse: si no, el chat queda con el bot.
       if (dePrueba) this.colaboradores.crm.descartarTransferencia(chatId);
       else await this.colaboradores.crm.completarTransferencia(chatId);
     }

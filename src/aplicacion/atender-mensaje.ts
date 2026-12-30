@@ -50,9 +50,11 @@ function registrarEntrante(conversacion: Conversacion, entrante: MensajeEntrante
 
 async function conversar(recibida: Conversacion, configuracion: ConfiguracionDelAgente, dependencias: Dependencias): Promise<ResultadoDeAtencion> {
   const estado = await estadoDeLaNegociacion(recibida, dependencias);
-  const { conversacion: inicial, aviso } = await revisarElYaCargado(recibida, estado, configuracion, dependencias);
-  // Aceptado, la negociación ya cambió de etapa: se guarda antes de seguir, por si falla la respuesta.
-  if (aviso && inicial.estado === "juntando_datos") await dependencias.conversaciones.guardar(inicial);
+  const { conversacion: revisada, aviso } = await revisarElYaCargado(recibida, estado, configuracion, dependencias);
+  // Recién aceptado: si en este mensaje escribió el CBU, también se toma.
+  const inicial = aviso ? await conCbuDelTexto(revisada, recibida.mensajes.at(-1)?.texto ?? "", dependencias) : revisada;
+  // Aceptado o derivado, la negociación ya cambió de etapa: se guarda antes de seguir, por si falla la respuesta.
+  if (aviso && inicial.estado !== "activa") await dependencias.conversaciones.guardar(inicial);
   const sistema = armarPromptDelSistema({
     bloques: configuracion.bloques,
     escenarios: configuracion.escenarios,

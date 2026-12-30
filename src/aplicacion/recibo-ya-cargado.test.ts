@@ -84,6 +84,41 @@ describe("el recibo que ya estaba cargado en la negociación", () => {
     expect(t.peticiones[0]?.sistema).toContain("No le pidas el recibo");
   });
 
+  it("si no se puede leer, lo pide; si lo que falla es Bitrix, lo revisa de nuevo en el mensaje siguiente", async () => {
+    const t = await armar();
+    t.leer.mockRejectedValueOnce(new Error("sin lector"));
+    expect((await t.escribir()).estado).toBe("activa");
+    const otra = await armar();
+    const mover = vi.spyOn(otra.crm, "moverEtapa").mockRejectedValueOnce(new Error("503"));
+    await expect(otra.escribir()).rejects.toThrow("503");
+    expect((await otra.dependencias.conversaciones.obtener("c1"))?.reciboYaMirado).toBeUndefined();
+    expect((await otra.escribir()).estado).toBe("juntando_datos");
+    expect(mover).toHaveBeenCalledTimes(2);
+  });
+
+  it("no vuelve a subir el que ya estaba, y toma el CBU que venga en ese mensaje", async () => {
+    const t = await armar();
+    const conversacion = await t.escribir("hola, mi cbu es 2850590940090418135201");
+    expect(t.crm.acciones.map((a) => a.tipo)).not.toContain("recibo_cargado");
+    expect(conversacion.solicitud?.cbu).toBe("2850590940090418135201");
+    expect(JSON.stringify(conversacion.mensajes)).not.toContain("2850590940090418135201");
+  });
+
+  it("también toma el CBU de la constancia que mandó con ese mensaje", async () => {
+    const t = await armar();
+    t.leer.mockResolvedValueOnce({ lectura: { legible: true, otrosDocumentos: ["constancia_bancaria"], liquidaciones: [], cbu: "2850590940090418135201" } as never, uso: usoVacio("guionado") });
+    const constancia = { id: "a1", nombre: "cbu.png", tipoMime: "image/png", bytes: new Uint8Array() };
+    const { conversacion } = await atenderMensaje({ conversacionId: "c1", texto: "", archivos: [constancia] }, t.dependencias);
+    expect(conversacion.solicitud).toMatchObject({ reciboArchivoId: "crm-77", cbu: "2850590940090418135201", constanciaArchivoId: "a1" });
+  });
+
+  it("si la respuesta falla después de derivarlo, no se pierde la derivación", async () => {
+    const t = await armar({ sector: "privado" });
+    t.dependencias.modelo = { completar: async () => { throw new Error("sin modelo"); } };
+    await expect(t.escribir()).rejects.toThrow("sin modelo");
+    expect((await t.dependencias.conversaciones.obtener("c1"))?.estado).toBe("derivada");
+  });
+
   it("si la respuesta falla después de aceptarlo, no se pierde lo aceptado", async () => {
     const t = await armar();
     t.dependencias.modelo = { completar: async () => { throw new Error("sin modelo"); } };

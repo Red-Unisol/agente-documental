@@ -1,4 +1,4 @@
-import { type Conversacion, conArchivo } from "../dominio/conversacion/conversacion.js";
+import { type Archivo, type Conversacion, conArchivo } from "../dominio/conversacion/conversacion.js";
 import type { EstadoDeNegociacion } from "../dominio/tipos.js";
 import type { ConfiguracionDelAgente } from "../puertos/repositorios.js";
 import type { Dependencias } from "./dependencias.js";
@@ -6,6 +6,13 @@ import { ejecutarHerramienta } from "./ejecutar-herramienta.js";
 
 // El recibo que la negociación ya tiene cuando la persona escribe (lo subió en el formulario web, o lo cargó un
 // vendedor). Se revisa igual que uno mandado por el chat: si sirve, no se le pide; si no, se le dice qué falló.
+
+// Sólo no poder bajarlo o leerlo se resuelve pidiéndolo. Si falla lo que se hace con el resultado, el turno falla y la
+// próxima vez se revisa de nuevo: un recibo que sirve no puede quedar como que no.
+class NoSePudoLeer extends Error {}
+const alLeer = (error: unknown): never => {
+  throw new NoSePudoLeer(error instanceof Error ? error.message : String(error));
+};
 
 export const DATO_DEL_RECIBO = "Recibo cargado en la negociación";
 
@@ -35,12 +42,14 @@ export async function revisarElYaCargado(
   if (conversacion.estado !== "activa" || !cargado || conversacion.reciboYaMirado === cargado.id) return { conversacion };
   const mirada: Conversacion = { ...conversacion, reciboYaMirado: cargado.id };
   try {
-    const archivo = await dependencias.crm.bajarRecibo(cargado);
+    const archivo = await dependencias.crm.bajarRecibo(cargado).catch(alLeer);
+    const lector = { leer: (uno: Archivo) => dependencias.lector.leer(uno).catch(alLeer) };
     const llamada = { id: "recibo-ya-cargado", nombre: "revisar_recibo", argumentos: {} };
-    const { conversacion: revisada, resultado } = await ejecutarHerramienta(llamada, { conversacion: conArchivo(mirada, archivo), configuracion, dependencias });
+    const { conversacion: revisada, resultado } = await ejecutarHerramienta(llamada, { conversacion: conArchivo(mirada, archivo), configuracion, dependencias: { ...dependencias, lector } });
     return { conversacion: revisada, aviso: avisoPara(revisada, resultado as { motivos?: string[]; efecto?: string }) };
   } catch (error) {
-    console.error(`Recibo ya cargado en la negociación ${conversacion.ficha.negociacionId}: ${error instanceof Error ? error.message : String(error)}`);
+    if (!(error instanceof NoSePudoLeer)) throw error;
+    console.error(`Recibo ya cargado en la negociación ${conversacion.ficha.negociacionId}: ${error.message}`);
     return { conversacion: mirada };
   }
 }

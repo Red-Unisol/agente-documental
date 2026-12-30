@@ -27,7 +27,8 @@ export function tipoPorContenido(bytes: Uint8Array): string | undefined {
   const inicio = Buffer.from(bytes.subarray(0, 4)).toString("hex");
   if (inicio === "25504446") return "application/pdf";
   if (inicio.startsWith("ffd8ff")) return "image/jpeg";
-  return inicio === "89504e47" ? "image/png" : undefined;
+  if (inicio === "89504e47") return "image/png";
+  return inicio === "47494638" ? "image/gif" : undefined;
 }
 
 export class CrmBitrix implements ClienteCrm {
@@ -106,11 +107,11 @@ export class CrmBitrix implements ClienteCrm {
   async moverEtapa(negociacionId: string, etapa: Etapa, motivo?: string): Promise<boolean> {
     const { STAGE_ID: actual } = await this.cliente.llamar<{ STAGE_ID?: string }>("crm.deal.get", { id: negociacionId });
     if (!Object.values(this.mapeo.etapas).includes(actual ?? "")) {
-      if (motivo) await this.comentar(negociacionId, `Agente documental: ${motivo} La negociación no está en una etapa de documentación, así que no se movió de etapa.`);
+      if (motivo) await this.anotar(negociacionId, `Agente documental: ${motivo} La negociación no está en una etapa de documentación, así que no se movió de etapa.`);
       return false;
     }
     await this.cliente.llamar("crm.deal.update", { id: negociacionId, fields: { STAGE_ID: this.mapeo.etapas[etapa] } });
-    if (motivo) await this.comentar(negociacionId, `Agente documental: pasa a ${NOMBRE_DE_ETAPA[etapa]}. ${motivo}`);
+    if (motivo) await this.anotar(negociacionId, `Agente documental: pasa a ${NOMBRE_DE_ETAPA[etapa]}. ${motivo}`);
     return true;
   }
 
@@ -133,7 +134,7 @@ export class CrmBitrix implements ClienteCrm {
     const negociacionId = this.negociacionPorChat.get(chatId);
     if (!negociacionId) return;
     const aQuien = this.nexo ? "un vendedor (lo reparte Nexo)" : destino;
-    await this.comentar(negociacionId, `Agente documental: chat derivado a ${aQuien}. Motivo: ${motivo}`);
+    await this.anotar(negociacionId, `Agente documental: chat derivado a ${aQuien}. Motivo: ${motivo}`);
   }
 
   // Un pase que ya se anotó y no se completó: se vuelve a intentar sin repetir la nota.

@@ -100,8 +100,9 @@ async function revisarRecibo({ conversacion, configuracion, dependencias }: Cont
 
   const decisivo = verificacionQueDecide(revisados);
   if (!decisivo) return { conversacion: actualizada, resultado: { error: "No se pudo revisar ningún archivo." } };
-  const { archivo, verificacion, liquidacion, cbu } = decisivo;
-  const aplicada = await aplicarDecision({ ...actualizada, ultimaVerificacion: verificacion }, archivo, dependencias, liquidacion, cbu);
+  const { archivo, verificacion, liquidacion } = decisivo;
+  const conCbu = decisivo.cbu ? decisivo : revisados.find((r) => r.cbu);
+  const aplicada = await aplicarDecision({ ...actualizada, ultimaVerificacion: verificacion }, archivo, dependencias, liquidacion, conCbu);
   actualizada = aplicada.conversacion;
 
   const chequeos = verificacion.chequeos.map((c) => `${c.ok ? "OK" : "FALLA"} ${c.nombre}: ${c.detalle}`);
@@ -158,7 +159,7 @@ function datosDelRecibo(liquidacion: Liquidacion | undefined): DatosDelRecibo {
   };
 }
 
-async function aplicarDecision(conversacion: Conversacion, archivo: Archivo, dependencias: Dependencias, liquidacion?: Liquidacion, cbuDeConstancia?: string): Promise<{ conversacion: Conversacion; etapaMovida: boolean }> {
+async function aplicarDecision(conversacion: Conversacion, archivo: Archivo, dependencias: Dependencias, liquidacion?: Liquidacion, constancia?: { archivo: Archivo; cbu: string | undefined }): Promise<{ conversacion: Conversacion; etapaMovida: boolean }> {
   const verificacion = conversacion.ultimaVerificacion;
   if (!verificacion) return { conversacion, etapaMovida: false };
   const { negociacionId } = conversacion.ficha;
@@ -166,12 +167,13 @@ async function aplicarDecision(conversacion: Conversacion, archivo: Archivo, dep
 
   if (verificacion.decision === "aceptar") {
     const datos = datosDelRecibo(liquidacion);
-    await dependencias.crm.cargarRecibo(negociacionId, archivo, datos);
+    // El que ya estaba en la negociación no se vuelve a subir.
+    if (archivo.id !== `crm-${conversacion.reciboYaMirado}`) await dependencias.crm.cargarRecibo(negociacionId, archivo, datos);
     const otroCuil = datos.cuil && !cuilCorrespondeADni(datos.cuil, conversacion.ficha.dni) ? " El CUIL del recibo no es el de la ficha: la solicitud va con el del recibo." : "";
     const etapaMovida = await dependencias.crm.moverEtapa(negociacionId, "DOCU_RECIBIDA", `Recibo verificado y guardado (${archivo.nombre}).${otroCuil}`);
     // El chat todavía no pasa: el agente pide el CBU y el domicilio y pasa cuando los tiene (o se vence la espera).
     const evento = { at, tipo: "accion_crm" as const, detalle: { accion: "cargar_recibo", ...(etapaMovida && { etapa: "DOCU_RECIBIDA" }), archivo: archivo.nombre } };
-    const solicitud = { reciboArchivoId: archivo.id, recibo: datos, desde: at.toISOString(), ...(conversacion.ficha.email && { email: conversacion.ficha.email }), ...(cbuDeConstancia && { cbu: cbuDeConstancia, constanciaArchivoId: archivo.id }) };
+    const solicitud = { reciboArchivoId: archivo.id, recibo: datos, desde: at.toISOString(), ...(conversacion.ficha.email && { email: conversacion.ficha.email }), ...(constancia?.cbu && { cbu: constancia.cbu, constanciaArchivoId: constancia.archivo.id }) };
     return { conversacion: { ...conEvento(conversacion, evento), estado: "juntando_datos", solicitud }, etapaMovida };
   }
   if (verificacion.decision === "derivar") {
