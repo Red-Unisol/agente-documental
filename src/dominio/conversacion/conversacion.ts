@@ -79,6 +79,11 @@ export interface Conversacion {
   reciboYaMirado?: string;
   solicitud?: DatosParaLaSolicitud;
   enlace?: EnlaceDelPrestamo;
+  // Riesgo preaprobó con WhatsApp ya cerrado: cuándo se le pidió a Nexo la plantilla y cuándo la segunda (ISO). Se borra
+  // al mandar el enlace. sinConfirmar: Nexo la aceptó pero todavía no dijo que salió.
+  plantilla?: { pedida: string; segunda?: string; sinConfirmar?: true };
+  // Riesgo la rechazó con WhatsApp ya cerrado: cuándo quedó anotado en la negociación que no se le avisó (ISO).
+  rechazoAnotado?: string;
   correccion?: CorreccionEnCurso;
   // La solicitud terminó y ya se le avisó: Riesgo la rechazó o la persona no quiso seguir. Fecha en ISO.
   cierre?: { motivo: "rechazada" | "no_quiere_seguir"; at: string };
@@ -86,7 +91,7 @@ export interface Conversacion {
   cierreEnCurso?: string;
   // Se la está pasando a un vendedor porque escribió y no se le contestó: desde cuándo (ISO) y si ya se movió la etapa y
   // se anotó el motivo. Se borra al completar el pase.
-  paseEnCurso?: { desde: string; anotado?: boolean };
+  paseEnCurso?: { desde: string; anotado?: boolean; porque?: string };
   resumen?: ResumenDelHistorial;
   auditoria: EventoDeAuditoria[];
 }

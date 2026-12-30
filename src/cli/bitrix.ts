@@ -163,7 +163,7 @@ const comandos: Record<string, () => Promise<void>> = {
         claveDePruebas: entornoBitrix.AGENTE_CLAVE_DE_PRUEBAS,
         receptoresDeNexo: entornoBitrix.NEXO_RECEPTORES?.split(",").map(Number),
       },
-      { cliente, crm, fichas: new FichasDesdeBitrix(cliente, mapeo), sesiones: new SesionesDeBitrix(cliente, botId), copias, chatsTomados: new ChatsTomadosEnArchivos(join(entornoBitrix.AGENTE_DATOS_CARPETA, "tomados")), dependencias: { ...armarDependencias(crm), ...(solicitudes && { solicitudes: solicitudes.web }) }, prestamos: solicitudes?.web },
+      { cliente, crm, fichas: new FichasDesdeBitrix(cliente, mapeo), sesiones: new SesionesDeBitrix(cliente, botId), copias, chatsTomados: new ChatsTomadosEnArchivos(join(entornoBitrix.AGENTE_DATOS_CARPETA, "tomados")), dependencias: { ...armarDependencias(crm), ...(solicitudes && { solicitudes: solicitudes.web }) }, prestamos: solicitudes?.web, nexo },
     );
     // Cada 10 minutos, los chats que esperan el CBU o el domicilio: recordatorio a las 4 horas y solicitud a las 24.
     setInterval(() => {
@@ -183,7 +183,8 @@ const comandos: Record<string, () => Promise<void>> = {
       );
       // Y las que Riesgo preaprobó: el enlace para elegir monto y cuotas, y su recordatorio.
       bot.seguirPreaprobadas().then(
-        ({ enviados, recordados }) => (enviados.length || recordados.length) && console.info(`Préstamos preaprobados: ${enviados.length} enlace(s), ${recordados.length} recordatorio(s).`),
+        ({ enviados, recordados, plantillas, cerradas, aVendedor }) => (enviados.length || recordados.length || plantillas.length || cerradas.length || aVendedor.length)
+          && console.info(`Préstamos preaprobados: ${enviados.length} enlace(s), ${recordados.length} recordatorio(s), ${plantillas.length} plantilla(s) pedida(s) a Nexo, ${cerradas.length} cerrada(s) sin respuesta, ${aVendedor.length} a un vendedor.`),
         (error) => console.error(`Préstamos preaprobados: ${error instanceof Error ? error.message : String(error)}`),
       );
       // Las que Riesgo devolvió o rechazó.

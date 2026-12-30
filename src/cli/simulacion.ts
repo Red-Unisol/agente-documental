@@ -7,7 +7,7 @@ import { atenderMensaje, type ResultadoDeAtencion } from "../aplicacion/atender-
 import { configuracionInicial } from "../aplicacion/configuracion-inicial.js";
 import { clasificarRevision, conAvisoDeRechazo, conCorreccionPedida, pasarAVendedor } from "../aplicacion/correccion-de-riesgo.js";
 import type { GestionDeSolicitudes } from "../puertos/solicitudes.js";
-import { conEnlace } from "../aplicacion/enlace-del-prestamo.js";
+import { conEnlace, conPlantilla } from "../aplicacion/enlace-del-prestamo.js";
 import type { Dependencias } from "../aplicacion/dependencias.js";
 import { leerEntorno } from "../configuracion/entorno.js";
 import { type Archivo, type Conversacion, nuevaConversacion } from "../dominio/conversacion/conversacion.js";
@@ -55,7 +55,7 @@ export async function iniciarSimulacion(ficha: Ficha, hoy?: Date, negociacion?: 
 }
 
 // La charla arranca con la solicitud ya decidida por Riesgo: devuelta con ese comentario, o rechazada.
-export type DecisionDeRiesgo = { decision: "revisar"; comentario: string } | { decision: "rechazada" } | { decision: "en_analisis" };
+export type DecisionDeRiesgo = { decision: "revisar"; comentario: string } | { decision: "rechazada" } | { decision: "en_analisis" } | { decision: "preaprobada_con_plantilla" };
 
 const solicitudesSimuladas: GestionDeSolicitudes = {
   estado: async () => undefined,
@@ -69,6 +69,7 @@ async function conDecision(nueva: Conversacion, riesgo: DecisionDeRiesgo, depend
   const ahora = dependencias.reloj.ahora();
   const cargada: Conversacion = { ...nueva, estado: "documentacion_cargada", solicitud: { reciboArchivoId: "recibo", recibo: {}, desde: ahora.toISOString() } };
   if (riesgo.decision === "en_analisis") return cargada;
+  if (riesgo.decision === "preaprobada_con_plantilla") return conPlantilla(cargada, ahora, true);
   if (riesgo.decision === "rechazada") return conAvisoDeRechazo(cargada, ahora).conversacion;
   const pedido = await clasificarRevision(riesgo.comentario, dependencias);
   return pedido ? conCorreccionPedida(cargada, "revision-simulada", pedido, ahora).conversacion : pasarAVendedor(cargada, dependencias, `Riesgo pidió: ${riesgo.comentario}`);
