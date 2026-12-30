@@ -8,18 +8,60 @@ export const RECORDATORIO_DEL_ENLACE_MS = 4 * 60 * 60 * 1000;
 // WhatsApp deja escribir dentro de las 24 horas del último mensaje de la persona; se deja un margen para el envío.
 export const VENTANA_PARA_ESCRIBIR_MS = 24 * 60 * 60 * 1000 - 5 * 60 * 1000;
 
-export type PasoDelEnlace = "enviar" | "recordar";
+// Pasadas las 24 horas, Nexo le manda una plantilla para que conteste. Si no contesta, va otra a los 3 días y a los 8 de la
+// primera se cierra: un día más que los 7 que Nexo mantiene viva la gestión desde ese pedido, como con el recibo.
+export const SEGUNDA_PLANTILLA_MS = 3 * 24 * 60 * 60 * 1000;
+export const CIERRE_SIN_CONTESTAR_MS = 8 * 24 * 60 * 60 * 1000;
+// Después de esto ya no se pregunta por la decisión de Riesgo.
+export const SEGUIMIENTO_MS = 15 * 24 * 60 * 60 * 1000;
+// Lo que dice la plantilla de retorno de Nexo (Edna 58749; apps/nexo/integraciones/envios.py), para que el modelo sepa
+// qué se le mandó.
+const TEXTO_DE_LA_PLANTILLA = "¡Hola! Vimos que tu consulta quedó pendiente. ¿Continuamos por este medio?";
 
-// Qué falta hacer, si la solicitud está preaprobada. Fuera de la ventana no se hace nada: cuando la persona
-// vuelve a escribir, la revisión siguiente lo retoma. Un enlace vencido se reemplaza por uno nuevo.
+export type PasoDelEnlace = "enviar" | "recordar" | "pedir_plantilla" | "cerrar";
+
+// Qué falta hacer, si la solicitud está preaprobada. Un enlace vencido se reemplaza por uno nuevo.
 export function pasoDelEnlace(conversacion: Conversacion, ahora: Date): PasoDelEnlace | undefined {
   if (conversacion.estado !== "documentacion_cargada" || !conversacion.solicitud || conversacion.cierre || esDePrueba(conversacion)) return undefined;
-  if (!puedeEscribirle(conversacion, ahora)) return undefined;
+  if (!esHorarioDeEscribir(ahora)) return undefined;
+  if (!ventanaAbierta(conversacion, ahora)) return pasoConLaVentanaCerrada(conversacion, conversacion.solicitud.desde, ahora);
   const { enlace } = conversacion;
   if (!enlace || new Date(enlace.venceEn) <= ahora) return "enviar";
   if (!enlace.recordatorio && ahora.getTime() - new Date(enlace.enviado).getTime() >= RECORDATORIO_DEL_ENLACE_MS) return "recordar";
   return undefined;
 }
+
+// Si el enlace ya se le mandó, sabe que está preaprobada: no se le insiste con la plantilla.
+function pasoConLaVentanaCerrada({ enlace, plantilla }: Conversacion, creada: string, ahora: Date): PasoDelEnlace | undefined {
+  if (enlace) return undefined;
+  if (plantilla) {
+    const espera = ahora.getTime() - new Date(plantilla.pedida).getTime();
+    if (espera >= CIERRE_SIN_CONTESTAR_MS) return espera < SEGUIMIENTO_MS ? "cerrar" : undefined;
+    return !plantilla.segunda && espera >= SEGUNDA_PLANTILLA_MS ? "pedir_plantilla" : undefined;
+  }
+  return ahora.getTime() - new Date(creada).getTime() < SEGUIMIENTO_MS ? "pedir_plantilla" : undefined;
+}
+
+export function conPlantilla(conversacion: Conversacion, at: Date): Conversacion {
+  const evento = { at, tipo: "accion_crm" as const, detalle: { accion: "plantilla_de_retorno" } };
+  return { ...conEvento(conMensaje(conversacion, { direccion: "saliente", texto: TEXTO_DE_LA_PLANTILLA, at }), evento), plantilla: conversacion.plantilla ? { ...conversacion.plantilla, segunda: at.toISOString() } : { pedida: at.toISOString() } };
+}
+
+export function sinPlantilla(conversacion: Conversacion): Conversacion {
+  const { plantilla: _yaNo, ...resto } = conversacion;
+  return resto;
+}
+
+// Sólo los botones de la plantilla o un sí o un no a secas: cualquier otra cosa la contesta el modelo. Se mira el último
+// renglón por si el canal antepone el mensaje citado.
+export function respuestaALaPlantilla(texto: string): "si" | "no" | undefined {
+  const renglon = texto.trim().split("\n").at(-1)!.trim().toLowerCase().replace(/[.!¡]/g, "").trim();
+  if (/^(sí|si)(,? (quiero asesoramiento|gracias))?$/.test(renglon)) return "si";
+  return /^no(,? gracias)?$/.test(renglon) ? "no" : undefined;
+}
+
+// Lo que ve el modelo si contestó la plantilla con otra cosa y todavía no se le mandó el enlace.
+export const TEXTO_CON_LA_PLANTILLA = "La solicitud fue preaprobada. El sistema le manda en un rato, por este chat, el enlace para elegir monto y cuotas: avisale eso y contestá lo que pregunte, sin prometer montos ni cuotas. No pidas más datos. El mensaje que contestó no decía que estaba preaprobada: si dijo que no sin saberlo, primero contáselo. Si ya lo sabe y dice con claridad que no quiere el crédito, seguí E18.";
 
 export function puedeEscribirle(conversacion: Conversacion, ahora: Date): boolean {
   return esHorarioDeEscribir(ahora) && ventanaAbierta(conversacion, ahora);
@@ -31,10 +73,13 @@ export function ventanaAbierta(conversacion: Conversacion, ahora: Date): boolean
 }
 
 // El mensaje queda en la conversación como uno del agente: si la persona pregunta, el modelo sabe qué se le mandó.
-export function conEnlace(conversacion: Conversacion, enlace: { url: string; venceEn: string }, at: Date): { conversacion: Conversacion; texto: string } {
-  const texto = `${saludo(conversacion)} ¡tu préstamo fue preaprobado! Entrá a este enlace para elegir el monto y las cuotas: ${enlace.url} Tenés hasta 3 días para hacerlo.`;
+// dijoQueNo: contestó «No, gracias» a la plantilla, que no dice que está preaprobada.
+export function conEnlace(conversacion: Conversacion, enlace: { url: string; venceEn: string }, at: Date, dijoQueNo = false): { conversacion: Conversacion; texto: string } {
+  const texto = dijoQueNo
+    ? `${saludo(conversacion)} gracias por contestar. Te escribíamos porque tu préstamo ya está preaprobado. Si querés verlo, en este enlace elegís el monto y las cuotas, sin compromiso: ${enlace.url} Vale por 3 días. Si preferís no seguir, avisame por acá y cierro la solicitud.`
+    : `${saludo(conversacion)} ¡tu préstamo fue preaprobado! Entrá a este enlace para elegir el monto y las cuotas: ${enlace.url} Tenés hasta 3 días para hacerlo.`;
   const evento = { at, tipo: "accion_crm" as const, detalle: { accion: "enlace_del_prestamo" } };
-  return { texto, conversacion: { ...conEvento(conMensaje(conversacion, { direccion: "saliente", texto, at }), evento), enlace: { ...enlace, enviado: at.toISOString() } } };
+  return { texto, conversacion: { ...conEvento(conMensaje(sinPlantilla(conversacion), { direccion: "saliente", texto, at }), evento), enlace: { ...enlace, enviado: at.toISOString() } } };
 }
 
 export function conRecordatorioDelEnlace(conversacion: Conversacion, at: Date): { conversacion: Conversacion; texto: string } | undefined {

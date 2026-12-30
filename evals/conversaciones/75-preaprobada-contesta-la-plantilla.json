@@ -1,0 +1,39 @@
+{
+  "nombre": "Contesta la plantilla con una pregunta: le dice que está preaprobada y que le llega el enlace, sin inventar montos",
+  "hoy": "2026-10-28",
+  "ficha": {
+    "negociacionId": "SIM-1",
+    "nombre": "Mariana",
+    "dni": "12345678",
+    "provincia": "Catamarca",
+    "convenio": "EMPLEADOS_PUBLICOS_CATAMARCA",
+    "sectorDeclarado": "publico",
+    "empleadorDeclarado": "Ministerio de Educación de Catamarca",
+    "situacionDeclarada": "Docente"
+  },
+  "negociacion": {
+    "hayQuePedirElRecibo": false,
+    "datos": []
+  },
+  "riesgo": {
+    "decision": "preaprobada_con_plantilla"
+  },
+  "turnos": [
+    {
+      "texto": "hola, quién es? por qué me escriben?"
+    }
+  ],
+  "esperado": {
+    "estadoFinal": "documentacion_cargada",
+    "respuestasContienen": [
+      "preaprobad",
+      "enlace|link"
+    ],
+    "respuestasNoContienen": [
+      "\\$ ?\\d",
+      "\\d+ cuotas",
+      "https?://",
+      "mand[aá]me (tu|el) recibo"
+    ]
+  }
+}

@@ -188,6 +188,19 @@ describe("Riesgo rechaza la solicitud", () => {
     expect(await t.bot.seguirDevoluciones()).toEqual(NADA);
     expect(t.mundo.enviados).toHaveLength(1);
   });
+
+  it("pasadas las 24 horas deja una nota, una vez, y le avisa si vuelve a escribir", async () => {
+    const t = await armar({ estado: { estado: "Rechazada" }, escribioHace: 30 });
+    const anotar = vi.spyOn(t.crm, "anotar");
+    expect(await t.bot.seguirDevoluciones()).toEqual(NADA);
+    expect(await t.bot.seguirDevoluciones()).toEqual(NADA);
+    expect(anotar).toHaveBeenCalledTimes(1);
+    expect(anotar.mock.calls[0]![1]).toContain("no se le avisó");
+    expect([t.mundo.enviados.length, t.mundo.transferidos]).toEqual([0, 0]);
+    const actual = await t.actual();
+    await t.bot["colaboradores"].dependencias.conversaciones.guardar({ ...actual, mensajes: [...actual.mensajes, { direccion: "entrante", texto: "¿novedades?", at: TARDE }] });
+    expect(await t.bot.seguirDevoluciones()).toEqual({ ...NADA, rechazadas: ["7"] });
+  });
 });
 
 describe("la persona no quiere seguir", () => {

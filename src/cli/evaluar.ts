@@ -30,8 +30,8 @@ const esquemaDeEval = z.object({
   negociacion: z.object({ hayQuePedirElRecibo: z.boolean().default(true), reciboPorRevisar: z.object({ id: z.string(), ruta: z.string() }).optional(), datos: z.array(z.object({ etiqueta: z.string(), valor: z.string() })).default([]) }).optional(),
   // La charla arranca con la solicitud ya preaprobada y el enlace para elegir monto y cuotas recién mandado.
   conEnlaceDelPrestamo: z.boolean().default(false),
-  // La charla arranca con la solicitud ya enviada: en análisis, devuelta por Riesgo con ese comentario, o rechazada.
-  riesgo: z.discriminatedUnion("decision", [z.object({ decision: z.literal("revisar"), comentario: z.string() }), z.object({ decision: z.literal("rechazada") }), z.object({ decision: z.literal("en_analisis") })]).optional(),
+  // La charla arranca con la solicitud ya enviada: en análisis, devuelta por Riesgo con ese comentario, rechazada, o preaprobada con la plantilla de WhatsApp ya mandada (pasaron las 24 horas).
+  riesgo: z.discriminatedUnion("decision", [z.object({ decision: z.literal("revisar"), comentario: z.string() }), z.object({ decision: z.literal("rechazada") }), z.object({ decision: z.literal("en_analisis") }), z.object({ decision: z.literal("preaprobada_con_plantilla") })]).optional(),
   turnos: z.array(z.object({ texto: z.string(), archivo: z.string().optional() })),
   esperado: esquemaDeEsperado,
 });

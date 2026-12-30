@@ -4,14 +4,12 @@ import { type CorreccionEnCurso, entranEnUnaCorreccion, type Mes, mensajeDeCorre
 import { herramientaDeClasificacion } from "../dominio/agente/herramientas.js";
 import type { Dependencias } from "./dependencias.js";
 import type { ResultadoDeHerramienta } from "./ejecutar-herramienta.js";
-import { puedeEscribirle, saludo } from "./enlace-del-prestamo.js";
+import { puedeEscribirle, saludo, SEGUIMIENTO_MS } from "./enlace-del-prestamo.js";
 import { siNoEstanAnalizando, siNoEstanAtendiendo } from "./horario-de-analisis.js";
 
 // A las 4 horas se le recuerda lo que falta, una vez; a las 24 sigue un vendedor.
 const RECORDATORIO_MS = 4 * 60 * 60 * 1000;
 const ESPERA_MS = 24 * 60 * 60 * 1000;
-// Después de esto ya no se pregunta por la decisión de Riesgo.
-const SEGUIMIENTO_MS = 15 * 24 * 60 * 60 * 1000;
 
 // Creada por el agente y esperando la decisión de Riesgo.
 export function esperaARiesgo(conversacion: Conversacion, ahora: Date): boolean {
@@ -49,7 +47,7 @@ export function conCorreccionPedida(conversacion: Conversacion, revisionId: stri
   const texto = mensajeDeCorreccion(saludo(conversacion), correccion);
   const evento = { at, tipo: "accion_crm" as const, detalle: { accion: "correccion_pedida", pedidos: pedido.pedidos } };
   // El enlace anterior, si lo hubo, ya no sirve: si Riesgo vuelve a preaprobar, se manda uno nuevo.
-  const { enlace: _anterior, ...resto } = conversacion;
+  const { enlace: _anterior, plantilla: _tampoco, ...resto } = conversacion;
   return { texto, conversacion: { ...conEvento(conMensaje(resto, { direccion: "saliente", texto, at }), evento), estado: "corrigiendo", correccion } };
 }
 
@@ -79,6 +77,9 @@ export function conAvisoDeRechazo(conversacion: Conversacion, at: Date): { conve
   const evento = { at, tipo: "accion_crm" as const, detalle: { accion: "aviso_de_rechazo" } };
   return { texto, conversacion: { ...conEvento(conMensaje(conversacion, { direccion: "saliente", texto, at }), evento), cierre: { motivo: "rechazada", at: at.toISOString() } } };
 }
+
+// La nota va una sola vez; si la persona vuelve a escribir, el aviso de rechazo sale igual.
+export const NOTA_DE_RECHAZO_SIN_AVISAR = "Agente documental: Riesgo rechazó la solicitud y no se le avisó a la persona, porque pasaron más de 24 horas de su último mensaje y WhatsApp no deja escribirle.";
 
 // Lo mismo que hace la herramienta derivar: la negociación queda para revisar y el chat pasa a un vendedor.
 export async function pasarAVendedor(conversacion: Conversacion, dependencias: Dependencias, motivo: string): Promise<Conversacion> {

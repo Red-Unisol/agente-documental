@@ -79,6 +79,11 @@ export interface Conversacion {
   reciboYaMirado?: string;
   solicitud?: DatosParaLaSolicitud;
   enlace?: EnlaceDelPrestamo;
+  // Riesgo preaprobó con WhatsApp ya cerrado: cuándo se le pidió a Nexo la plantilla y cuándo la segunda (ISO). Se borra
+  // al mandar el enlace.
+  plantilla?: { pedida: string; segunda?: string };
+  // Riesgo la rechazó con WhatsApp ya cerrado: cuándo quedó anotado en la negociación que no se le avisó (ISO).
+  rechazoAnotado?: string;
   correccion?: CorreccionEnCurso;
   // La solicitud terminó y ya se le avisó: Riesgo la rechazó o la persona no quiso seguir. Fecha en ISO.
   cierre?: { motivo: "rechazada" | "no_quiere_seguir"; at: string };
