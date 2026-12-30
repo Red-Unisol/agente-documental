@@ -67,7 +67,7 @@ export function mapeoDelEmbudoDePrueba(usuarioDePrueba: number): MapeoDeBitrix {
     cierre: cierreEn("C19:LOSE"),
     campos: CAMPOS,
     datosParaElSocio: DATOS_PARA_EL_SOCIO,
-    usuariosDeDerivacion: { vendedor: usuarioDePrueba, analista: usuarioDePrueba },
+    usuariosDeDerivacion: { vendedor: usuarioDePrueba, analista: usuarioDePrueba, cobranzas: usuarioDePrueba, beneficios: usuarioDePrueba },
   };
 }
 

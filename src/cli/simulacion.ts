@@ -10,7 +10,7 @@ import type { GestionDeSolicitudes } from "../puertos/solicitudes.js";
 import { conEnlace, conPlantilla } from "../aplicacion/enlace-del-prestamo.js";
 import type { Dependencias } from "../aplicacion/dependencias.js";
 import { leerEntorno } from "../configuracion/entorno.js";
-import { type Archivo, type Conversacion, nuevaConversacion } from "../dominio/conversacion/conversacion.js";
+import { type Archivo, conMensaje, type Conversacion, nuevaConversacion } from "../dominio/conversacion/conversacion.js";
 import type { EstadoDeNegociacion, Ficha } from "../dominio/tipos.js";
 
 const TIPOS_MIME: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".pdf": "application/pdf", ".ogg": "audio/ogg", ".wav": "audio/wav" };
@@ -22,7 +22,7 @@ export interface Simulacion {
   conversacion(): Promise<Conversacion>;
 }
 
-export async function iniciarSimulacion(ficha: Ficha, hoy?: Date, negociacion?: EstadoDeNegociacion, conEnlaceDelPrestamo = false, riesgo?: DecisionDeRiesgo): Promise<Simulacion> {
+export async function iniciarSimulacion(ficha: Ficha, hoy?: Date, negociacion?: EstadoDeNegociacion, conEnlaceDelPrestamo = false, riesgo?: DecisionDeRiesgo, previos: { de: "socio" | "equipo"; texto: string }[] = []): Promise<Simulacion> {
   const entorno = leerEntorno();
   const crm = new CrmSimulado(negociacion);
   crm.bajarRecibo = ({ ruta }) => cargarArchivo(ruta);
@@ -36,7 +36,10 @@ export async function iniciarSimulacion(ficha: Ficha, hoy?: Date, negociacion?: 
     reloj: hoy ? new RelojFijo(hoy) : new RelojDelSistema(),
   };
   const conversacionId = "simulada";
-  const nueva = nuevaConversacion(conversacionId, "chat-simulado", ficha);
+  const nueva = previos.reduce(
+    (conversacion, { de, texto }) => conMensaje(conversacion, { ...(de === "socio" ? { direccion: "entrante" as const } : { direccion: "saliente" as const, autor: "equipo" as const }), texto, at: dependencias.reloj.ahora() }),
+    nuevaConversacion(conversacionId, "chat-simulado", ficha),
+  );
   await conversaciones.guardar(conEnlaceDelPrestamo ? preaprobada(nueva, dependencias.reloj.ahora()) : riesgo ? await conDecision(nueva, riesgo, dependencias) : nueva);
 
   return {

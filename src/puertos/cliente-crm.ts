@@ -1,7 +1,8 @@
 import type { Archivo, Etapa } from "../dominio/conversacion/conversacion.js";
 import type { EstadoDeNegociacion, ReciboCargado } from "../dominio/tipos.js";
 
-export type DestinoDeDerivacion = "vendedor" | "analista";
+// cobranzas: deuda, pagos y estado de un crédito. beneficios: billetera y programa de beneficios. Nexo sabe quién atiende cada tema.
+export type DestinoDeDerivacion = "vendedor" | "analista" | "cobranzas" | "beneficios";
 
 // Lo leído del recibo aceptado que sirve para la solicitud.
 import type { DatosDelRecibo, Domicilio } from "../dominio/solicitud/datos.js";

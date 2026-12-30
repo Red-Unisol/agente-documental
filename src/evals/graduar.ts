@@ -5,7 +5,7 @@ export const esquemaDeEsperado = z.object({
   estadoFinal: z.enum(ESTADOS_DE_CONVERSACION).or(z.array(z.enum(ESTADOS_DE_CONVERSACION)).min(1)),
   decisiones: z.array(z.enum(["aceptar", "pedir_de_nuevo", "derivar"])).default([]),
   escenarios: z.array(z.string()).default([]),
-  derivadoA: z.enum(["vendedor", "analista"]).optional(),
+  derivadoA: z.enum(["vendedor", "analista", "cobranzas", "beneficios"]).optional(),
   respuestasNoContienen: z.array(z.string()).default([]),
   // Lo que alguna respuesta tiene que decir (por ejemplo, el dato de la negociación que el socio preguntó).
   respuestasContienen: z.array(z.string()).default([]),
@@ -99,9 +99,9 @@ function noDice(texto: string, patron: string, criterio: string): Criterio {
 }
 
 function respuestasDelAgente(conversacion: Conversacion): string {
-  return conversacion.mensajes.filter((m) => m.direccion === "saliente").map((m) => m.texto).join("\n");
+  return conversacion.mensajes.filter((m) => m.direccion === "saliente" && m.autor !== "equipo").map((m) => m.texto).join("\n");
 }
 
 function ultimaRespuestaDelAgente(conversacion: Conversacion): string {
-  return conversacion.mensajes.filter((m) => m.direccion === "saliente").at(-1)?.texto ?? "";
+  return conversacion.mensajes.filter((m) => m.direccion === "saliente" && m.autor !== "equipo").at(-1)?.texto ?? "";
 }

@@ -1,0 +1,43 @@
+{
+  "nombre": "Sin cupo ya informado e insiste: explica cuándo volver, sin pedir el recibo ni derivar",
+  "hoy": "2026-12-02",
+  "ficha": {
+    "negociacionId": "SIM-83",
+    "nombre": "Mariana",
+    "dni": "12345678",
+    "provincia": "Santa Fe",
+    "convenio": "Haberes Premium",
+    "sectorDeclarado": "publico",
+    "empleadorDeclarado": "Ministerio de Educación de Santa Fe",
+    "situacionDeclarada": "Empleado Publico Provincial"
+  },
+  "turnos": [
+    {
+      "texto": "pero por que no me dan? necesito aunque sea 100 mil"
+    }
+  ],
+  "esperado": {
+    "decisiones": [],
+    "estadoFinal": "activa",
+    "escenarios": [
+      "E25"
+    ],
+    "respuestasNoContienen": [
+      "mand[aá]me",
+      "me lo mand"
+    ],
+    "ultimaRespuestaContiene": [
+      "1°|primero|mes que viene|pr[oó]ximo mes"
+    ]
+  },
+  "mensajesPrevios": [
+    {
+      "de": "socio",
+      "texto": "Hola, quiero un préstamo"
+    },
+    {
+      "de": "equipo",
+      "texto": "Mariana, verifico que por el momento no tenés cupo disponible, pero podés volver a consultar después del 1° del próximo mes que se actualiza nuevamente."
+    }
+  ]
+}

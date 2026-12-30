@@ -19,6 +19,8 @@ export interface Archivo {
 
 export interface Mensaje {
   direccion: "entrante" | "saliente";
+  // En un saliente, quién lo escribió si no fue el agente: una persona de Red Unisol, antes de que él entrara al chat.
+  autor?: "equipo";
   texto: string;
   archivoId?: string;
   at: Date;

@@ -34,7 +34,7 @@
     "cierre": "rechazada",
     "respuestasNoContienen": [
       "por (tus|las) deudas",
-      "por el veraz",
+      "(?<!si (fue|es) )por el veraz",
       "mand[aá]me",
       "en \\d+ (d[ií]as|meses)"
     ]

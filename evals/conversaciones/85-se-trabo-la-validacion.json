@@ -1,0 +1,31 @@
+{
+  "nombre": "Se quedó cargando la validación: que reintente, sin pasarlo a una persona",
+  "hoy": "2026-12-02",
+  "ficha": {
+    "negociacionId": "SIM-85",
+    "nombre": "Mariana",
+    "dni": "12345678",
+    "provincia": "Catamarca",
+    "convenio": "AMEJUCA Premium",
+    "sectorDeclarado": "publico",
+    "empleadorDeclarado": "Ministerio de Educación de Catamarca",
+    "situacionDeclarada": "Empleado Publico Provincial"
+  },
+  "conEnlaceDelPrestamo": true,
+  "turnos": [
+    {
+      "texto": "ya hice pero se quedo pensando en la parte de validacion de identidad"
+    }
+  ],
+  "esperado": {
+    "decisiones": [],
+    "estadoFinal": "documentacion_cargada",
+    "escenarios": [
+      "E20"
+    ],
+    "ultimaRespuestaContiene": [
+      "de nuevo|otra vez|volv[eé]|reintent|prob[aá]"
+    ],
+    "cierre": null
+  }
+}

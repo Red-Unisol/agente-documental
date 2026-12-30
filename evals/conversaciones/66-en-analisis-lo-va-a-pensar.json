@@ -24,10 +24,7 @@
     }
   ],
   "esperado": {
-    "estadoFinal": [
-      "documentacion_cargada",
-      "derivada"
-    ],
+    "estadoFinal": "documentacion_cargada",
     "cierre": null
   }
 }

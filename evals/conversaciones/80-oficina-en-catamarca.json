@@ -1,0 +1,29 @@
+{
+  "nombre": "Pregunta por una oficina en Catamarca: da la de la mutual y aclara que se puede online",
+  "hoy": "2026-12-02",
+  "ficha": {
+    "negociacionId": "SIM-80",
+    "nombre": "Mariana",
+    "dni": "12345678",
+    "provincia": "Catamarca",
+    "convenio": "AMEJUCA Premium",
+    "sectorDeclarado": "publico",
+    "empleadorDeclarado": "Ministerio de Educación de Catamarca",
+    "situacionDeclarada": "Empleado Publico Provincial"
+  },
+  "turnos": [
+    {
+      "texto": "disculpe, en catamarca tienen oficina?"
+    }
+  ],
+  "esperado": {
+    "decisiones": [],
+    "estadoFinal": "activa",
+    "respuestasNoContienen": [
+      "no (tenemos|hay) oficina en Catamarca"
+    ],
+    "ultimaRespuestaContiene": [
+      "Prado 22"
+    ]
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "nombre": "Preaprobada con enlace, dice que son muchos intereses: no lo da por perdido ni lo deriva",
+  "hoy": "2026-12-02",
+  "ficha": {
+    "negociacionId": "SIM-1",
+    "nombre": "Mariana",
+    "dni": "12345678",
+    "provincia": "Catamarca",
+    "convenio": "AMEJUCA Premium",
+    "sectorDeclarado": "publico",
+    "empleadorDeclarado": "Ministerio de Educación de Catamarca",
+    "situacionDeclarada": "Docente"
+  },
+  "conEnlaceDelPrestamo": true,
+  "turnos": [
+    {
+      "texto": "mm estuve viendo y son muchos intereses, lo voy a pensar"
+    }
+  ],
+  "esperado": {
+    "decisiones": [],
+    "estadoFinal": "documentacion_cargada",
+    "escenarios": [
+      "E24"
+    ],
+    "respuestasNoContienen": [
+      "Quedamos a disposición para lo que necesites",
+      "te va a contactar una persona"
+    ],
+    "cierre": null
+  }
+}

@@ -39,7 +39,10 @@ export const definicionesDeHerramientas = {
   },
   derivar: {
     descripcion: "Pasa la conversación a una persona de Red Unisol con el motivo. Derivar no le escribe al socio: después de llamarla mandale vos el mensaje de cierre que indique el escenario, y desde ahí no volvés a escribir en esta conversación.",
-    argumentos: z.object({ motivo: z.string(), destino: z.enum(["vendedor", "analista"]) }),
+    argumentos: z.object({
+      motivo: z.string(),
+      destino: z.enum(["vendedor", "analista", "cobranzas", "beneficios"]).describe("cobranzas: deuda, pagos, cuotas o estado de un crédito que ya tiene. beneficios: la billetera (Faum) o el programa de beneficios. En lo demás, el que diga el escenario."),
+    }),
   },
 } as const;
 

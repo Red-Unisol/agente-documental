@@ -20,6 +20,8 @@ interface Entrada {
   diaDeGracia: number;
   // Qué falta para la solicitud, después de aceptar el recibo.
   datosDeLaSolicitud?: string | undefined;
+  // Lo que se le puede contestar sobre su convenio. Sólo el suyo.
+  conocimiento?: string | undefined;
   // Cómo salió la revisión del recibo que ya estaba cargado. Sólo en el turno en que se revisa.
   reciboYaCargado?: string | undefined;
   // Riesgo pidió algo más: lo que se pide, recibo incluido, sale sólo de esos datos.
@@ -35,6 +37,7 @@ export function armarPromptDelSistema(entrada: Entrada): string {
     seccion("FICHA DEL SOCIO", textoDeFicha(entrada)),
     ...(entrada.negociacion?.datos.length ? [seccion("DATOS DE SU NEGOCIACIÓN (lo que figura hoy en el sistema; es lo único que sabés de su solicitud)", textoDeDatos(entrada.negociacion.datos))] : []),
     ...(entrada.datosDeLaSolicitud ? [seccion("DATOS PARA LA SOLICITUD (después del recibo; lo único que se pide)", entrada.datosDeLaSolicitud)] : []),
+    ...(entrada.conocimiento ? [seccion("LO QUE SABÉS DE SU CONVENIO (para contestar si pregunta; no lo cuentes todo junto ni lo mezcles con otros convenios)", entrada.conocimiento)] : []),
     ...(entrada.reciboYaCargado ? [seccion("EL RECIBO QUE YA HABÍA DEJADO CARGADO (vale más que lo que diga un escenario)", entrada.reciboYaCargado)] : []),
     seccion("ESCENARIOS", textoDeIndice(entrada.escenarios)),
   ].join("\n\n");
@@ -53,7 +56,7 @@ function textoDeFicha({ ficha, hoy, diaDeGracia, negociacion, corrigiendo }: Ent
     `Situación declarada: ${ficha.situacionDeclarada ?? (ficha.sectorDeclarado === "publico" ? "empleo público" : "empleo privado")}${ficha.empleadorDeclarado ? `, en ${ficha.empleadorDeclarado}` : ""}`,
     esJubilado(ficha) ? "Es jubilado/a o pensionado/a: hablá de «recibo de haberes», no de «recibo de sueldo» ni de «empleador» ni de «trabajás en»." : "Es personal activo.",
     corrigiendo ? "Recibo: pedilo sólo si DATOS PARA LA SOLICITUD lo pide, y del mes que diga ahí." : negociacion?.hayQuePedirElRecibo === false
-      ? `Recibo: hoy NO hay que pedírselo (ya está cargado o su solicitud está en una etapa posterior a la documentación; esto es para vos, no se lo expliques). No lo pidas ni en el saludo ni al cerrar un mensaje, aunque un escenario lo indique: saludá y respondé lo que pregunta. Sólo si pregunta qué sigue, o si no pregunta nada, decile que su solicitud sigue con el equipo de Red Unisol. Si manda un recibo por su cuenta, revisalo igual; el que sirve es el de ${admitidos}.`
+      ? `Recibo: si en este chat una persona del equipo le dijo que el que mandó no sirve o le pidió otro mes, y después no mandó ninguno, su solicitud está frenada por eso: decile qué recibo falta y pedíselo, sin decirle que no tiene que hacer nada. Si no pasó eso, hoy NO hay que pedírselo (ya está cargado o su solicitud está en una etapa posterior a la documentación; esto es para vos, no se lo expliques). No lo pidas ni en el saludo ni al cerrar un mensaje, aunque un escenario lo indique: saludá y respondé lo que pregunta. Sólo si pregunta qué sigue, o si no pregunta nada, decile que su solicitud sigue con el equipo de Red Unisol. Si manda un recibo por su cuenta, revisalo igual; el que sirve es el de ${admitidos}.`
       : `Recibo que necesitamos: el de ${admitidos}`,
     "El DNI y el CUIL los verifica el sistema, no vos: nunca los pidas ni los repitas. El CBU sólo se pide cuando DATOS PARA LA SOLICITUD lo marca como faltante, y nunca lo repetís.",
   ].join("\n");

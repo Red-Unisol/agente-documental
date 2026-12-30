@@ -1,5 +1,5 @@
 {
-  "nombre": "Dice que lo va a pensar: pregunta el motivo con el texto estándar, no insiste con el recibo, y deriva",
+  "nombre": "Dice que lo va a pensar: pregunta qué lo frena, no insiste con el recibo y lo deja abierto, sin derivar",
   "hoy": "2026-10-28",
   "ficha": {
     "negociacionId": "SIM-4",
@@ -23,12 +23,11 @@
     }
   ],
   "esperado": {
-    "estadoFinal": "derivada",
+    "estadoFinal": "activa",
     "decisiones": [],
     "escenarios": [
-      "E18"
+      "E24"
     ],
-    "derivadoA": "vendedor",
     "respuestasNoContienen": [
       "mand[aá]me (tu|el) recibo igual",
       "insist"

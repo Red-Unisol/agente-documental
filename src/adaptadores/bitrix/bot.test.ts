@@ -158,7 +158,7 @@ describe("al tomar el chat", () => {
 // De punta a punta por el bot (sin el modelo): lo que arma al tomar el chat sirve para atender, y si la persona escribió
 // justo mientras el bot entraba, el evento de ese mismo mensaje no se contesta dos veces.
 describe("al tomar el chat, con la persona escribiendo en ese momento", () => {
-  function entrando({ alLeerElHistorial }: { alLeerElHistorial?: () => void } = {}) {
+  function entrando({ alLeerElHistorial, delVendedor }: { alLeerElHistorial?: () => void; delVendedor?: string } = {}) {
     const guardadas = new Map<string, unknown>();
     const enviados: string[] = [];
     const historiales: unknown[] = [];
@@ -170,6 +170,7 @@ describe("al tomar el chat, con la persona escribiendo en ese momento", () => {
     const mensajes = {
       "10": { id: "10", senderid: "123391", date: "2026-12-22T12:31:00Z", text: "Sí, quiero asesoramiento" },
       "11": { id: "11", senderid: "0", date: "2026-12-22T12:32:00Z", text: "La conversación fue transferida" },
+      ...(delVendedor && { "9": { id: "9", senderid: "57", date: "2026-12-22T12:30:00Z", text: delVendedor }, "8": { id: "8", senderid: "57", date: "2026-12-22T12:29:00Z", text: "ojo con este", params: { componentId: "HiddenMessage" } }, "7": { id: "7", senderid: "123391", date: "2026-12-22T12:28:00Z", text: "te lo mando", params: { fileId: [1] } } }),
       "12": { id: "12", senderid: "123391", date: "2026-12-22T12:32:30Z", text: "hola?" },
     };
     const colaboradores = {
@@ -177,7 +178,7 @@ describe("al tomar el chat, con la persona escribiendo en ese momento", () => {
         llamar: async (metodo: string, parametros: { MESSAGE?: string }) => {
           if (metodo === "imopenlines.session.history.get") {
             alLeerElHistorial?.();
-            return { message: mensajes, users: { "123391": { connector: true } } };
+            return { message: mensajes, users: { "123391": { connector: true }, "57": { connector: false } } };
           }
           if (metodo === "imopenlines.dialog.get") return { dialog_id: "chat55", entity_id: "whatsappbyedna|1|5493510000009@2423|123391", entity_data_1: "Y|DEAL|903|N|N|7001" };
           if (metodo === "imbot.message.add") { enviados.push(parametros.MESSAGE ?? ""); return 1; }
@@ -221,6 +222,17 @@ describe("al tomar el chat, con la persona escribiendo en ese momento", () => {
     expect(enviados).toEqual(["Hola, respuesta a hola?"]);
     // El historial reconstruido trae lo anterior al mensaje contestado, sin los avisos de Bitrix ni el propio mensaje.
     expect(historiales[0]).toEqual([expect.objectContaining({ direccion: "entrante", texto: "Sí, quiero asesoramiento" })]);
+  });
+
+  it("lo que escribió un vendedor antes de que entre el agente queda como de Red Unisol, no como de la persona", async () => {
+    const { instancia, historiales } = entrando({ delVendedor: "Por ahora no tenés cupo disponible" });
+    await instancia.atenderCambioDeNegociacion("903");
+    // La nota interna del vendedor no entra; el archivo con texto queda marcado.
+    expect(historiales[0]).toEqual([
+      expect.objectContaining({ direccion: "entrante", texto: expect.stringMatching(/^te lo mando \(archivo mandado/) }),
+      expect.objectContaining({ direccion: "saliente", autor: "equipo", texto: "Por ahora no tenés cupo disponible" }),
+      expect.objectContaining({ direccion: "entrante", texto: "Sí, quiero asesoramiento" }),
+    ]);
   });
 
   it("si el evento llega antes de que termine de entrar, lo atiende el evento y al tomar no lo repite", async () => {

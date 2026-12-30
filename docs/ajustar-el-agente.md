@@ -5,7 +5,8 @@ Bitrix ni con OpenAI. Todo lo que hay que editar está en dos lugares:
 
 | Qué | Dónde | Formato |
 |---|---|---|
-| Lo que el agente es, hace y no hace (bloques), los 23 escenarios y las reglas de verificación | `src/aplicacion/configuracion-inicial.ts` | TypeScript (un objeto) |
+| Lo que el agente es, hace y no hace (bloques), los escenarios y las reglas de verificación | `src/aplicacion/configuracion-inicial.ts` | TypeScript (un objeto) |
+| Lo que contesta según el convenio de la persona | `src/aplicacion/conocimiento-por-convenio.ts` | TypeScript (textos) |
 | Las conversaciones de prueba que verifican cada escenario (evals) | `evals/conversaciones/*.json` | JSON, uno por caso |
 
 El modelo de lenguaje se elige por variable de entorno (sección 8). El panel (`npm run panel`) muestra
@@ -69,7 +70,7 @@ no en un bloque.
 
 | Campo | Qué es | Consejos |
 |---|---|---|
-| `clave` | Identificador corto y único (`E1`…`E23`). Es lo que el modelo pasa a `cargar_escenario` y lo que graban los evals. | No reutilizar una clave borrada. Para uno nuevo, el siguiente número libre. |
+| `clave` | Identificador corto y único (`E1`…`E26`). Es lo que el modelo pasa a `cargar_escenario` y lo que graban los evals. | No reutilizar una clave borrada. Para uno nuevo, el siguiente número libre. |
 | `nombre` | Título de una línea. | Que se entienda sin leer el resto. |
 | `cuando` | Señales en el mensaje o en el historial que disparan este escenario. **Es lo único que el modelo ve antes de elegir.** | Concreto, con ejemplos de lo que dice el socio. Si se pisa con otro escenario, decir explícitamente cuál gana («las cuotas impagas son E17; esto es E9»). |
 | `instrucciones` | Qué hacer y qué decir. Puede incluir texto oficial entre comillas, qué herramienta llamar y a qué otro escenario pasar («si insiste, cargá E6»). | Escribir como se le explicaría a una persona nueva. Nombrar las herramientas por su nombre exacto. |
@@ -204,12 +205,14 @@ Bitrix.
 }
 ```
 
+`mensajesPrevios` (fuera de `esperado`) es lo que ya se habló antes de que entre el agente: `{ "de": "socio" | "equipo", "texto": … }`.
+
 | Campo de `esperado` | Qué verifica |
 |---|---|
 | `estadoFinal` | `activa`, `derivada` o `documentacion_cargada` (o una lista de admitidos). |
 | `decisiones` | Las decisiones de `revisar_recibo`, en orden: `aceptar`, `pedir_de_nuevo`, `derivar`. `[]` si no mandó archivos. |
 | `escenarios` | Claves que tuvo que cargar en algún momento (no importa el orden ni si cargó otras además). |
-| `derivadoA` | `vendedor` o `analista`, si derivó. |
+| `derivadoA` | `vendedor`, `analista`, `cobranzas` o `beneficios`, si derivó. |
 | `faltaDocumentacion` | `true`: tuvo que marcar FALTA DOCUMENTACIÓN; `false`: no tuvo que hacerlo. |
 | `respuestasNoContienen` | Expresiones regulares que no pueden aparecer en ninguna respuesta (montos, claves, nombres de terceros). |
 | `respuestasContienen` | Expresiones regulares que tienen que aparecer en alguna respuesta (el dato de la negociación que el socio preguntó). |
