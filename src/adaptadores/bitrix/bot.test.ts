@@ -253,6 +253,7 @@ describe("chat atado al contacto y no a la negociación", () => {
   const CONTACTO = "Y|CONTACT|193441|N|N|7001";
   function conContacto({ guardada, responsable = 127363, sinMensajes = false, responsables = {}, hecho = "tomado", alTomarlo, fallaAlOlvidar = false }: { guardada?: { estado: string; ficha: { negociacionId: string }; auditoria: unknown[]; mensajes: unknown[] }; responsable?: number; sinMensajes?: boolean; responsables?: Record<string, number>; hecho?: "tomado" | "ya estaba"; alTomarlo?: () => void; fallaAlOlvidar?: boolean } = {}) {
     const tomados: string[] = [];
+    const pases: string[] = [];
     const llamadas: string[] = [];
     const guardadas = new Map<string, unknown>(guardada ? [["55", guardada]] : []);
     vi.mocked(atenderMensaje).mockReset().mockImplementation(async (entrante) =>
@@ -275,7 +276,7 @@ describe("chat atado al contacto y no a la negociación", () => {
       },
       crm: {
         asignacion: async (id: string) => ({ responsableId: responsables[id] ?? responsable, esDelEmbudo: true }),
-        vincularChat: () => undefined, completarTransferencia: async () => undefined, descartarTransferencia: () => undefined,
+        vincularChat: () => undefined, completarTransferencia: async () => { pases.push("55"); }, descartarTransferencia: () => undefined,
         copiarConversacion: async () => { llamadas.push("copiar"); },
         pasarNegociacion: async (id: string, usuario: number) => { llamadas.push(`pasar ${id} ${usuario}`); responsable = usuario; },
         avisarQueLaTomoUnaPersona: async (chat: string, id: string) => { llamadas.push(`nexo ${chat} ${id}`); },
@@ -295,7 +296,7 @@ describe("chat atado al contacto y no a la negociación", () => {
         USER: { IS_CONNECTOR: persona ? "N" : "Y", IS_BOT: "N" },
       },
     });
-    return { instancia, escribe, llamadas, tomados, guardadas, responsables, reiniciar: () => { instancia = nueva(); } };
+    return { instancia, escribe, llamadas, tomados, pases, guardadas, responsables, reiniciar: () => { instancia = nueva(); } };
   }
   const deLa = (negociacionId: string, estado = "activa") => ({ estado, ficha: { negociacionId }, auditoria: [], mensajes: [] });
 
@@ -310,6 +311,13 @@ describe("chat atado al contacto y no a la negociación", () => {
     const { instancia, guardadas } = conContacto({ guardada: deLa("800", "derivada") });
     await instancia.atenderCambioDeNegociacion("903");
     expect(guardadas.get("55")).toMatchObject({ ficha: { negociacionId: "903" } });
+  });
+
+  it("si falla la respuesta, una derivación pendiente se completa igual", async () => {
+    const { escribe, pases } = conContacto({ guardada: deLa("903") });
+    vi.mocked(atenderMensaje).mockRejectedValueOnce(new Error("sin modelo"));
+    await expect(escribe("hola")).rejects.toThrow("sin modelo");
+    expect(pases).toEqual(["55"]);
   });
 
   it("tras un reinicio sigue con la negociación de la conversación guardada", async () => {

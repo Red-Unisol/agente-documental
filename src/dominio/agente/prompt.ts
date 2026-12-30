@@ -20,6 +20,8 @@ interface Entrada {
   diaDeGracia: number;
   // Qué falta para la solicitud, después de aceptar el recibo.
   datosDeLaSolicitud?: string | undefined;
+  // Cómo salió la revisión del recibo que ya estaba cargado. Sólo en el turno en que se revisa.
+  reciboYaCargado?: string | undefined;
   // Riesgo pidió algo más: lo que se pide, recibo incluido, sale sólo de esos datos.
   corrigiendo?: boolean;
 }
@@ -33,6 +35,7 @@ export function armarPromptDelSistema(entrada: Entrada): string {
     seccion("FICHA DEL SOCIO", textoDeFicha(entrada)),
     ...(entrada.negociacion?.datos.length ? [seccion("DATOS DE SU NEGOCIACIÓN (lo que figura hoy en el sistema; es lo único que sabés de su solicitud)", textoDeDatos(entrada.negociacion.datos))] : []),
     ...(entrada.datosDeLaSolicitud ? [seccion("DATOS PARA LA SOLICITUD (después del recibo; lo único que se pide)", entrada.datosDeLaSolicitud)] : []),
+    ...(entrada.reciboYaCargado ? [seccion("EL RECIBO QUE YA HABÍA DEJADO CARGADO (vale más que lo que diga un escenario)", entrada.reciboYaCargado)] : []),
     seccion("ESCENARIOS", textoDeIndice(entrada.escenarios)),
   ].join("\n\n");
 }

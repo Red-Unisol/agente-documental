@@ -23,11 +23,18 @@ export interface DatoDeNegociacion {
   valor: string;
 }
 
+export interface ReciboCargado {
+  id: string;
+  ruta: string;
+}
+
 // Cómo está hoy la negociación en el CRM. Se lee en cada mensaje.
 export interface EstadoDeNegociacion {
   // false cuando el recibo ya está cargado o la negociación está en una etapa posterior a la documentación:
   // el socio puede escribir igual, y el agente no se lo tiene que reclamar.
   hayQuePedirElRecibo: boolean;
+  // El recibo cargado mientras la negociación todavía espera la documentación: el agente lo revisa antes de pedir otro.
+  reciboPorRevisar?: ReciboCargado | undefined;
   datos: DatoDeNegociacion[];
 }
 

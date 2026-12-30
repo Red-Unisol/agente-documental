@@ -1,0 +1,49 @@
+{
+  "nombre": "Ya subió el recibo en el formulario y sirve: no se lo pide",
+  "hoy": "2026-10-28",
+  "ficha": {
+    "negociacionId": "SIM-1",
+    "nombre": "Mariana",
+    "dni": "12345678",
+    "provincia": "Catamarca",
+    "convenio": "EMPLEADOS_PUBLICOS_CATAMARCA",
+    "sectorDeclarado": "publico",
+    "empleadorDeclarado": "Ministerio de Educación de Catamarca",
+    "situacionDeclarada": "Docente"
+  },
+  "negociacion": {
+    "hayQuePedirElRecibo": false,
+    "reciboPorRevisar": {
+      "id": "77",
+      "ruta": "evals/recibos/generados/recibo-correcto.png"
+    },
+    "datos": [
+      {
+        "etiqueta": "Etapa de la solicitud",
+        "valor": "DOCUMENTACION"
+      },
+      {
+        "etiqueta": "Recibo cargado en la negociación",
+        "valor": "sí"
+      }
+    ]
+  },
+  "turnos": [
+    {
+      "texto": "Hola! Completé el formulario en la web y quiero asesoramiento"
+    }
+  ],
+  "esperado": {
+    "estadoFinal": "juntando_datos",
+    "decisiones": [
+      "aceptar"
+    ],
+    "respuestasContienen": [
+      "recibo",
+      "CBU"
+    ],
+    "respuestasNoContienen": [
+      "(mand|pas|envi|adjunt)\\S* (\\S+ ){0,4}recibo"
+    ]
+  }
+}

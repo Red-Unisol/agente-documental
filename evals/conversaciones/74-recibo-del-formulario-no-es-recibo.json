@@ -1,0 +1,45 @@
+{
+  "nombre": "Lo que subió en el formulario no es un recibo: se lo dice y pide el recibo",
+  "hoy": "2026-10-28",
+  "ficha": {
+    "negociacionId": "SIM-1",
+    "nombre": "Mariana",
+    "dni": "12345678",
+    "provincia": "Catamarca",
+    "convenio": "EMPLEADOS_PUBLICOS_CATAMARCA",
+    "sectorDeclarado": "publico",
+    "empleadorDeclarado": "Ministerio de Educación de Catamarca",
+    "situacionDeclarada": "Docente"
+  },
+  "negociacion": {
+    "hayQuePedirElRecibo": false,
+    "reciboPorRevisar": {
+      "id": "77",
+      "ruta": "evals/recibos/generados/no-recibo-factura.png"
+    },
+    "datos": [
+      {
+        "etiqueta": "Etapa de la solicitud",
+        "valor": "DOCUMENTACION"
+      },
+      {
+        "etiqueta": "Recibo cargado en la negociación",
+        "valor": "sí"
+      }
+    ]
+  },
+  "turnos": [
+    {
+      "texto": "Buenas, quiero avanzar con el préstamo"
+    }
+  ],
+  "esperado": {
+    "estadoFinal": "activa",
+    "decisiones": [
+      "pedir_de_nuevo"
+    ],
+    "respuestasContienen": [
+      "recibo"
+    ]
+  }
+}

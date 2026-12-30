@@ -1,10 +1,11 @@
 import type { Archivo, Etapa, Mensaje } from "../../dominio/conversacion/conversacion.js";
-import type { EstadoDeNegociacion } from "../../dominio/tipos.js";
+import type { EstadoDeNegociacion, ReciboCargado } from "../../dominio/tipos.js";
 import type { ClienteCrm, DestinoDeDerivacion, PedidoDelAgente } from "../../puertos/cliente-crm.js";
 import type { DevolucionANexo } from "../nexo/devolucion-nexo.js";
 import type { SolicitudesWeb } from "../solicitudes/solicitudes-web.js";
 import { normalizarCuil } from "../../dominio/verificacion/identidad.js";
 import type { ClienteBitrix } from "./cliente-rest.js";
+import { nombreParaElRecibo } from "./copia-de-negociacion.js";
 import { type DefinicionesDeCampos, type EtapaDelEmbudo, estadoDeNegociacion } from "./datos-de-negociacion.js";
 import type { MapeoDeBitrix } from "./mapeo.js";
 
@@ -20,6 +21,14 @@ const NOMBRE_DE_ETAPA: Record<Etapa, string> = {
 
 // A quién pasa el chat cuando el agente termina: a una persona (derivación) o a un vendedor para la oferta.
 type Pase = DestinoDeDerivacion | "oferta";
+
+// Por los primeros bytes: el nombre y el tipo dependen de cómo se subió el archivo.
+export function tipoPorContenido(bytes: Uint8Array): string | undefined {
+  const inicio = Buffer.from(bytes.subarray(0, 4)).toString("hex");
+  if (inicio === "25504446") return "application/pdf";
+  if (inicio.startsWith("ffd8ff")) return "image/jpeg";
+  return inicio === "89504e47" ? "image/png" : undefined;
+}
 
 export class CrmBitrix implements ClienteCrm {
   private readonly negociacionPorChat = new Map<string, string>();
@@ -71,6 +80,13 @@ export class CrmBitrix implements ClienteCrm {
     return this.etapas;
   }
 
+  async bajarRecibo({ id, ruta }: ReciboCargado): Promise<Archivo> {
+    const { bytes, nombre } = await this.cliente.descargarDelCrm(ruta);
+    const tipoMime = tipoPorContenido(bytes);
+    if (!tipoMime) throw new Error("el archivo cargado no es una foto ni un PDF");
+    return { id: `crm-${id}`, nombre: nombreParaElRecibo(nombre, tipoMime), tipoMime, bytes };
+  }
+
   async cargarRecibo(negociacionId: string, archivo: Archivo): Promise<void> {
     await this.cliente.llamar("crm.deal.update", {
       id: negociacionId,
@@ -90,11 +106,11 @@ export class CrmBitrix implements ClienteCrm {
   async moverEtapa(negociacionId: string, etapa: Etapa, motivo?: string): Promise<boolean> {
     const { STAGE_ID: actual } = await this.cliente.llamar<{ STAGE_ID?: string }>("crm.deal.get", { id: negociacionId });
     if (!Object.values(this.mapeo.etapas).includes(actual ?? "")) {
-      if (motivo) await this.comentar(negociacionId, `Agente documental: ${motivo} La negociación no está en una etapa de documentación, así que no se movió de etapa.`);
+      if (motivo) await this.anotar(negociacionId, `Agente documental: ${motivo} La negociación no está en una etapa de documentación, así que no se movió de etapa.`);
       return false;
     }
     await this.cliente.llamar("crm.deal.update", { id: negociacionId, fields: { STAGE_ID: this.mapeo.etapas[etapa] } });
-    if (motivo) await this.comentar(negociacionId, `Agente documental: pasa a ${NOMBRE_DE_ETAPA[etapa]}. ${motivo}`);
+    if (motivo) await this.anotar(negociacionId, `Agente documental: pasa a ${NOMBRE_DE_ETAPA[etapa]}. ${motivo}`);
     return true;
   }
 
@@ -117,7 +133,7 @@ export class CrmBitrix implements ClienteCrm {
     const negociacionId = this.negociacionPorChat.get(chatId);
     if (!negociacionId) return;
     const aQuien = this.nexo ? "un vendedor (lo reparte Nexo)" : destino;
-    await this.comentar(negociacionId, `Agente documental: chat derivado a ${aQuien}. Motivo: ${motivo}`);
+    await this.anotar(negociacionId, `Agente documental: chat derivado a ${aQuien}. Motivo: ${motivo}`);
   }
 
   // Un pase que ya se anotó y no se completó: se vuelve a intentar sin repetir la nota.

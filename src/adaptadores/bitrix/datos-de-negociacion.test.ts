@@ -67,6 +67,15 @@ describe("datos de la negociación para el socio", () => {
     expect(hayQuePedirlo({})).toBe(true);
   });
 
+  it("el recibo cargado se revisa sólo mientras la negociación espera la documentación", () => {
+    const porRevisar = (etapa: string, recibo: unknown) => estadoDeNegociacion({ STAGE_ID: etapa, UF_RECIBO: recibo }, definiciones, etapas, mapeo).reciboPorRevisar;
+    const cargado = { id: 77, showUrl: "/ver", downloadUrl: "/bajar" };
+    expect(porRevisar("C19:UC_53P7WJ", cargado)).toEqual({ id: "77", ruta: "/bajar" });
+    expect(porRevisar("C19:NEW", [cargado])).toEqual({ id: "77", ruta: "/bajar" });
+    expect(porRevisar("C19:EXECUTING", cargado)).toBeUndefined();
+    expect(porRevisar("C19:NEW", null)).toBeUndefined();
+  });
+
   it("de una etapa de cierre no pasa el nombre, que dice el motivo: sólo que está cerrada", () => {
     const nombres = nombresParaElSocio([
       { STATUS_ID: "C19:UC_53P7WJ", NAME: "DOCUMENTACION", SEMANTICS: null },

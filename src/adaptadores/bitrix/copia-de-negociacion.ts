@@ -1,5 +1,6 @@
 import type { Mensaje } from "../../dominio/conversacion/conversacion.js";
 import type { ClienteBitrix } from "./cliente-rest.js";
+import { archivoCargado } from "./datos-de-negociacion.js";
 import type { MapeoDeBitrix } from "./mapeo.js";
 
 // Probar el agente con un caso real sin tocarlo: quien prueba manda en el chat de prueba el enlace de
@@ -28,12 +29,8 @@ export type ReciboDeLaCopia = { estado: "copiado" } | { estado: "sin recibo" } |
 
 const EXTENSIONES: Record<string, string> = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
-// Un campo de archivo viene como { id, showUrl, downloadUrl }, o una lista de esos si es múltiple.
 export function rutaDelArchivo(valor: unknown): string | undefined {
-  const uno: unknown = Array.isArray(valor) ? valor[0] : valor;
-  if (typeof uno !== "object" || uno === null) return undefined;
-  const ruta = (uno as { downloadUrl?: unknown }).downloadUrl;
-  return typeof ruta === "string" && ruta ? ruta : undefined;
+  return archivoCargado(valor)?.ruta;
 }
 
 export function nombreParaElRecibo(nombre: string | undefined, tipoMime: string): string {

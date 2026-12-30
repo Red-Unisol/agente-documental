@@ -27,7 +27,7 @@ const esquemaDeEval = z.object({
     email: z.string().optional(),
   }),
   // Lo que la negociación tiene cargado en el CRM, para los casos en que el socio pregunta por su solicitud.
-  negociacion: z.object({ hayQuePedirElRecibo: z.boolean().default(true), datos: z.array(z.object({ etiqueta: z.string(), valor: z.string() })).default([]) }).optional(),
+  negociacion: z.object({ hayQuePedirElRecibo: z.boolean().default(true), reciboPorRevisar: z.object({ id: z.string(), ruta: z.string() }).optional(), datos: z.array(z.object({ etiqueta: z.string(), valor: z.string() })).default([]) }).optional(),
   // La charla arranca con la solicitud ya preaprobada y el enlace para elegir monto y cuotas recién mandado.
   conEnlaceDelPrestamo: z.boolean().default(false),
   // La charla arranca con la solicitud ya enviada: en análisis, devuelta por Riesgo con ese comentario, o rechazada.
