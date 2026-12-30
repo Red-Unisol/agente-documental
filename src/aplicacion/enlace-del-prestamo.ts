@@ -8,8 +8,8 @@ export const RECORDATORIO_DEL_ENLACE_MS = 4 * 60 * 60 * 1000;
 // WhatsApp deja escribir dentro de las 24 horas del último mensaje de la persona; se deja un margen para el envío.
 export const VENTANA_PARA_ESCRIBIR_MS = 24 * 60 * 60 * 1000 - 5 * 60 * 1000;
 
-// Pasadas las 24 horas, Nexo le manda una plantilla para que conteste. Si no contesta, va otra a los 3 días y a los 8 de la
-// primera se cierra: un día más que los 7 que Nexo mantiene viva la gestión desde ese pedido, como con el recibo.
+// Pasadas las 24 horas, Nexo le manda una plantilla para que conteste. Si no contesta, va otra a los 3 días y a los 8 de
+// la primera se cierra; Nexo mantiene viva la gestión hasta ahí. Sin la segunda no se cierra.
 export const SEGUNDA_PLANTILLA_MS = 3 * 24 * 60 * 60 * 1000;
 export const CIERRE_SIN_CONTESTAR_MS = 8 * 24 * 60 * 60 * 1000;
 // Si en este tiempo Nexo no confirma que la plantilla salió, no se da por mandada.
@@ -20,12 +20,12 @@ export const SEGUIMIENTO_MS = 15 * 24 * 60 * 60 * 1000;
 // qué se le mandó.
 const TEXTO_DE_LA_PLANTILLA = "¡Hola! Vimos que tu consulta quedó pendiente. ¿Continuamos por este medio?";
 
-export type PasoDelEnlace = "enviar" | "recordar" | "pedir_plantilla" | "sin_confirmar" | "cerrar";
+export type PasoDelEnlace = "enviar" | "recordar" | "pedir_plantilla" | "sin_confirmar" | "esperar" | "cerrar";
 
 // Qué falta hacer, si la solicitud está preaprobada. Un enlace vencido se reemplaza por uno nuevo.
 export function pasoDelEnlace(conversacion: Conversacion, ahora: Date): PasoDelEnlace | undefined {
   if (conversacion.estado !== "documentacion_cargada" || !conversacion.solicitud || conversacion.cierre || esDePrueba(conversacion)) return undefined;
-  if (conversacion.cierreEnCurso) return "cerrar"; // Quedó a medias.
+  if (conversacion.cierreEnCurso && !ventanaAbierta(conversacion, ahora)) return "cerrar"; // Quedó a medias.
   if (!esHorarioDeEscribir(ahora)) return undefined;
   if (!ventanaAbierta(conversacion, ahora)) return pasoConLaVentanaCerrada(conversacion, conversacion.solicitud.desde, ahora);
   const { enlace } = conversacion;
@@ -43,8 +43,11 @@ function pasoConLaVentanaCerrada({ enlace, plantilla }: Conversacion, creada: st
       const ultima = ahora.getTime() - new Date(plantilla.segunda ?? plantilla.pedida).getTime();
       return ultima >= CONFIRMACION_MS ? "sin_confirmar" : "pedir_plantilla";
     }
-    if (espera >= CIERRE_SIN_CONTESTAR_MS) return espera < SEGUIMIENTO_MS ? "cerrar" : undefined;
-    return !plantilla.segunda && espera >= SEGUNDA_PLANTILLA_MS ? "pedir_plantilla" : undefined;
+    if (espera >= SEGUIMIENTO_MS) return undefined;
+    if (!plantilla.segunda) return espera >= SEGUNDA_PLANTILLA_MS ? "pedir_plantilla" : "esperar";
+    // Si la segunda se atrasó, tiene igual sus días para contestar.
+    const desdeLaSegunda = ahora.getTime() - new Date(plantilla.segunda).getTime();
+    return desdeLaSegunda >= CIERRE_SIN_CONTESTAR_MS - SEGUNDA_PLANTILLA_MS ? "cerrar" : "esperar";
   }
   return ahora.getTime() - new Date(creada).getTime() < SEGUIMIENTO_MS ? "pedir_plantilla" : undefined;
 }
