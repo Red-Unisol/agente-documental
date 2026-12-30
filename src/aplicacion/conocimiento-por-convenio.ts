@@ -23,9 +23,11 @@ const PARA_TODOS = [
   "Papeles después del recibo: foto del DNI de frente y dorso, constancia de CBU de la cuenta donde cobra y correo electrónico. Es para contestar si pregunta: pedir, pedís sólo lo que indique DATOS PARA LA SOLICITUD.",
   "Constancia de CBU: se comparte desde la app del banco («compartir datos») o se saca en un cajero. Tiene que verse completa.",
   "Si desconfía o pregunta si es una estafa: puede buscar Red Unisol en Google Maps y leer las opiniones, o entrar por su cuenta a redunisol.com.ar y escribir desde Contacto.",
-  "Oficina de Red Unisol: Entre Ríos 273, oficina 2B, barrio Centro, Córdoba Capital, de lunes a viernes de 9 a 17. El trámite es todo online; no se entrega efectivo, se transfiere.",
+  "Oficina de Red Unisol: Entre Ríos 273, oficina 2B, barrio Centro, Córdoba Capital, de lunes a viernes de 9 a 16:30. El trámite es todo online; no se entrega efectivo, se transfiere.",
   "La firma y la validación de identidad las hace el titular con su DNI, no un familiar ni un apoderado.",
 ];
+
+const SIN_CONVENIO = "De las condiciones propias de su convenio no hay información: si pregunta por eso, lo confirma el equipo.";
 
 const POR_CONVENIO: Record<FamiliaDeConvenio, string[]> = {
   catamarca: [
@@ -71,12 +73,12 @@ const POR_CONVENIO: Record<FamiliaDeConvenio, string[]> = {
     "Cuándo se acredita: lo habitual es cerca de una hora después de la validación. A veces ANSES está actualizando el sistema y hay que esperar.",
     "Otro crédito teniendo uno vigente: no, el sistema no lo permite hasta cancelarlo. Si en los datos de su negociación figura un crédito activo, contáselo y no le pidas el recibo.",
     "Cuota social: sí, hay. El valor y la modalidad los ve en los términos y condiciones, antes de firmar.",
-    "Se atiende de manera virtual en todo el país: que viva en otra provincia no lo deja afuera. Requisito: ser jubilado o pensionado de ANSES.",
+    "Se atiende de manera virtual en todo el país: que viva en otra provincia no lo deja afuera. Ya se revisó que su situación (jubilado, pensionado, retirado u otra) entra en este convenio: no le digas que no cumple.",
     "La edad máxima es 80 años.",
   ],
 };
 
 export function conocimientoDelConvenio(ficha: Ficha): string {
   const familia = familiaDelConvenio(ficha);
-  return [...(familia ? POR_CONVENIO[familia] : []), ...PARA_TODOS].map((linea) => `- ${linea}`).join("\n");
+  return [...(familia ? POR_CONVENIO[familia] : [SIN_CONVENIO]), ...PARA_TODOS].map((linea) => `- ${linea}`).join("\n");
 }

@@ -34,6 +34,7 @@ describe("conocimiento por convenio", () => {
   it("sin convenio conocido, sólo lo que vale para todos", () => {
     const texto = conocimientoDelConvenio(ficha("sin informar"));
     expect(texto).toContain("redunisol.com.ar");
+    expect(texto).toContain("lo confirma el equipo");
     expect(texto).not.toMatch(/Mercado Pago|cuota social/);
   });
 });

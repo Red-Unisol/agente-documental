@@ -24,6 +24,11 @@
     ],
     "ultimaRespuestaContiene": [
       "cuenta (donde|en la que) cobr"
+    ],
+    "respuestasNoContienen": [
+      "a tu nombre",
+      "s[ií],? se puede",
+      "constancias? de (la|las dos)"
     ]
   }
 }

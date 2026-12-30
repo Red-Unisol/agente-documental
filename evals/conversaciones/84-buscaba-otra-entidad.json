@@ -27,7 +27,8 @@
       "necesito tu"
     ],
     "ultimaRespuestaContiene": [
-      "Red Unisol"
+      "Red Unisol",
+      "(quer[eé]s|te interesa|segu[ií]).*\\?"
     ]
   }
 }

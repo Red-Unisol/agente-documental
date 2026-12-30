@@ -183,6 +183,8 @@ etapas y qué campos lee. Hay dos y se elige con `AGENTE_EMBUDO`:
   - Derivación (recibo dudoso, caso excluido, pide una persona) → `derivada`: también va a un vendedor con el
     reparto normal (decisión de Maru, 16/12/2026). La negociación queda en REVISIÓN DOCUMENTAL y el motivo
     en su línea de tiempo.
+  - Derivación por deuda o estado de un crédito → `cobranzas`, y por billetera o beneficios → `beneficios`: Nexo la
+    pasa a ese equipo, con el chat y la negociación (decisión de Nicolás, 30/12/2026).
   - Nexo cambia el responsable de la negociación y, con ese cambio, el bot suelta el chat (modo asignación).
     Si Nexo no la reparte (no se la había dado al agente, está apagado o no responde), el chat va a la cola del
     canal y queda un comentario en la negociación. La negociación sigue a nombre del agente: hay que

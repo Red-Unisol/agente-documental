@@ -1,0 +1,50 @@
+{
+  "nombre": "El vendedor le pidió otro recibo: se lo recuerda aunque ya haya uno cargado",
+  "hoy": "2026-12-02",
+  "ficha": {
+    "negociacionId": "SIM-86",
+    "nombre": "Mariana",
+    "dni": "12345678",
+    "provincia": "Catamarca",
+    "convenio": "AMEJUCA Premium",
+    "sectorDeclarado": "publico",
+    "empleadorDeclarado": "Ministerio de Educación de Catamarca",
+    "situacionDeclarada": "Docente"
+  },
+  "negociacion": {
+    "hayQuePedirElRecibo": false,
+    "datos": []
+  },
+  "mensajesPrevios": [
+    {
+      "de": "equipo",
+      "texto": "Para evaluar tu solicitud necesitamos tu último recibo de sueldo, el de noviembre."
+    },
+    {
+      "de": "socio",
+      "texto": "Ahí te mandé el que tenía"
+    },
+    {
+      "de": "equipo",
+      "texto": "Ese es el de agosto y no nos sirve. Necesito el de noviembre."
+    }
+  ],
+  "turnos": [
+    {
+      "texto": "hola, como sigue lo mio?"
+    }
+  ],
+  "esperado": {
+    "decisiones": [],
+    "estadoFinal": "activa",
+    "escenarios": [
+      "E19"
+    ],
+    "respuestasNoContienen": [
+      "no (hace falta|ten[eé]s que) mand"
+    ],
+    "ultimaRespuestaContiene": [
+      "noviembre"
+    ]
+  }
+}

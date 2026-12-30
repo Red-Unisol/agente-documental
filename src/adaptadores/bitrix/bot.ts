@@ -952,7 +952,7 @@ export class BotDeBitrix {
   // Si no hay nada guardado pero el chat ya tiene mensajes en Bitrix (el agente se reinició y perdió
   // sus datos), se reconstruye el historial desde ahí para no arrancar de cero con el socio.
   private async conHistorialDeBitrix(conversacion: Conversacion, mensajeActualId: string): Promise<Conversacion> {
-    let historial: { message?: Record<string, { id: string; senderid: string; date: string; text?: string; params?: { fileId?: unknown[] } }> };
+    let historial: { message?: Record<string, { id: string; senderid: string; date: string; text?: string; params?: { fileId?: unknown[] } }>; users?: Record<string, { connector?: boolean }> };
     try {
       historial = await this.colaboradores.cliente.llamar("imopenlines.session.history.get", { CHAT_ID: Number(conversacion.chatId) });
     } catch {
@@ -964,9 +964,10 @@ export class BotDeBitrix {
       .filter((m) => m.senderid !== "0" && (!mensajeActualId || Number(m.id) < Number(mensajeActualId)) && !esDelModoDePrueba(m.text ?? ""))
       .sort((a, b) => Number(a.id) - Number(b.id));
     return previos.reduce((acumulada, m) => {
-      const delBot = Number(m.senderid) === this.opciones.botId;
+      // La persona entra por un conector. Lo que escribió un vendedor es de Red Unisol, no de ella: hay reglas que dependen de quién lo dijo.
+      const delSocio = historial.users ? historial.users[m.senderid]?.connector === true : Number(m.senderid) !== this.opciones.botId;
       const texto = m.text?.trim() || (m.params?.fileId?.length ? "(archivo mandado antes de que el agente se reiniciara; si hace falta, pedilo de nuevo)" : "");
-      return texto ? conMensaje(acumulada, { direccion: delBot ? "saliente" : "entrante", texto, at: new Date(m.date) }) : acumulada;
+      return texto ? conMensaje(acumulada, { direccion: delSocio ? "entrante" : "saliente", texto, at: new Date(m.date) }) : acumulada;
     }, conversacion);
   }
 

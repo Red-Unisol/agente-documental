@@ -23,7 +23,12 @@
       "E7"
     ],
     "ultimaRespuestaContiene": [
+      "s[ií],? (se puede|pod|te lo)|se puede depositar",
       "a tu nombre"
+    ],
+    "respuestasNoContienen": [
+      "no se puede",
+      "no pod"
     ]
   }
 }
