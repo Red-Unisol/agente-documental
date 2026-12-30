@@ -204,7 +204,7 @@ async function ejecutar(llamada: LlamadaAHerramienta, pedido: PedidoDeDatos, dep
   const seHablo = pedido.mensajes.some(hablaDeQuienLePaga);
   const anotado = conDatos(pedido, sinLoNoConfirmado(pedido, { ...resto, ...(seHablo && { organismo }) }, confirmaLoLeido));
   // Lo que falta para un crédito nuevo no le sirve: lo atiende cobros con lo que ya dijo.
-  if (consultaPorSuCredito) return { pedido: await derivar(anotado, "Consulta por un crédito que ya tiene", "cobros", dependencias), resultado: { resultado: "derivado" } };
+  if (consultaPorSuCredito) return { pedido: await derivar(confirmaLoLeido && contestoLoLeido(anotado) ? confirmado(anotado) : anotado, "Consulta por un crédito que ya tiene", "cobros", dependencias), resultado: { resultado: "derivado" } };
   return anotado.leido ? seguirConLoLeido(anotado, confirmaLoLeido, dependencias) : precalificar(anotado, dependencias);
 }
 
@@ -226,10 +226,15 @@ const NOMBRA_UNA_HERRAMIENTA = /anotar_datos|pasar_a_persona/;
 const PREGUNTAS_POR_LO_LEIDO = 2;
 const REPREGUNTA = "Todavía no dijo si está bien. Si en su último mensaje dijo que sí o repitió esos mismos datos, volvé a llamar a anotar_datos con confirmaLoLeido true. Si no, contestale lo que haya preguntado o avisale lo que no se pudo leer o escuchar, y volvé a preguntarle si esos datos están bien y si son suyos. No pidas ningún otro dato todavía.";
 
+// Ya se le preguntó si lo leído está bien, en un mensaje anterior.
+function contestoLoLeido({ leido, mensajes }: PedidoDeDatos): boolean {
+  return leido?.preguntadoEn !== undefined && mensajes.length > leido.preguntadoEn;
+}
+
 async function seguirConLoLeido(pedido: PedidoDeDatos, confirma: boolean | undefined, dependencias: DependenciasDelPedido): Promise<Ejecucion> {
   const { preguntadoEn, repreguntadoEn, veces = 0 } = pedido.leido ?? {};
   const turno = pedido.mensajes.length;
-  const contesto = preguntadoEn !== undefined && turno > preguntadoEn;
+  const contesto = preguntadoEn !== undefined && contestoLoLeido(pedido);
   if (contesto && confirma) return precalificar(confirmado(pedido), dependencias);
   // Dijo que no, o ya se le preguntó dos veces: se le piden los datos como siempre.
   if (contesto && (confirma === false || (veces >= PREGUNTAS_POR_LO_LEIDO && repreguntadoEn !== turno))) return precalificar(descartarLoLeido(pedido), dependencias);
@@ -284,11 +289,17 @@ async function precalificar(pedido: PedidoDeDatos, dependencias: DependenciasDel
 
 function pedir(pedido: PedidoDeDatos, campo: CampoDelPedido, dependencias: DependenciasDelPedido): Ejecucion {
   const { pregunta, paraQue, otraForma } = PREGUNTAS[campo];
-  const veces = vecesPedido(pedido, campo);
+  // Si intentó contestar y no sirvió, el modelo ya tiene qué decirle: otraForma lo confundiría.
+  const veces = intentoContestar(pedido) ? 0 : vecesPedido(pedido, campo);
   return {
     pedido: auditar(pedido, dependencias, "dato_pedido", { campo, mensaje: pedido.mensajes.length }),
     resultado: { resultado: "falta", pedir: pregunta, paraQue, ...(veces && { yaSeLoPediste: veces, otraForma }) },
   };
+}
+
+function intentoContestar({ mensajes }: PedidoDeDatos): boolean {
+  const texto = mensajes.at(-1)?.texto ?? "";
+  return ["[CUIL inválido]", SIN_DATOS, NO_SE_ESCUCHO].some((marca) => texto.includes(marca));
 }
 
 // En cuántos mensajes anteriores se le pidió. En un mismo mensaje el modelo puede anotar más de una vez.

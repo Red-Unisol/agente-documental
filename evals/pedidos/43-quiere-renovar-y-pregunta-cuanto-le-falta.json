@@ -1,0 +1,1 @@
+{"nombre": "Quiere renovar y pregunta cuánto le falta pagar: sigue con los datos", "turnos": ["Hola, tengo un préstamo con ustedes y quiero renovarlo, ¿cuánto me falta pagar?"], "esperado": {"estado": "pidiendo"}}

@@ -239,6 +239,25 @@ describe("pedido de datos", () => {
     expect(respuesta).toBe("Te paso con el equipo.");
   });
 
+  it("si confirma lo leído y consulta por su crédito, a cobros van también esos datos; sin confirmar, no", async () => {
+    const leido = { datos: { banco: "Banco de la Nacion Argentina" as const }, preguntadoEn: 1, veces: 1 };
+    const mensajes = [{ direccion: "entrante" as const, texto: "[Mandó una imagen]", at: new Date(2026, 11, 11) }, { direccion: "saliente" as const, texto: "¿Está bien?", at: new Date(2026, 11, 11) }];
+    for (const [confirma, datos] of [[{ confirmaLoLeido: true }, { situacionLaboral: "Docente", banco: "Banco de la Nacion Argentina" }], [{}, { situacionLaboral: "Docente" }]] as const) {
+      const pases: unknown[] = [];
+      const { dependencias } = armar([anotar({ consultaPorSuCredito: true, ...confirma }), decir("Te paso.")], { precalificar: async () => Promise.reject(new Error("no se consulta")), pasarAPersona: async (...pase) => (pases.push(pase), "persona" as const) });
+      await atenderPedido({ ...pedido({ situacionLaboral: "Docente" }), mensajes, leido }, { texto: "sí, pero quiero mi saldo" }, dependencias);
+      expect(pases).toEqual([["c1", datos, "cobros"]]);
+    }
+  });
+
+  it("si mandó un CUIL con un número mal, no le indica otra forma de preguntarlo", async () => {
+    const { modelo, dependencias } = armar([anotar({ situacionLaboral: "Jubilado", organismo: "anses" }), decir("¿Tu CUIL?"), anotar({}), decir("Hay un número equivocado.")]);
+    const primero = await atenderPedido(pedido(), { texto: "jubilado de anses" }, dependencias);
+    await atenderPedido(primero.pedido, { texto: "20-12345678-9" }, dependencias);
+    expect(modelo.peticiones[3]?.mensajes.at(-1)).toMatchObject({ resultado: { pedir: expect.stringContaining("CUIL") } });
+    expect(modelo.peticiones[3]?.mensajes.at(-1)).not.toHaveProperty("resultado.otraForma");
+  });
+
   it("si no contestó el dato, le indica al modelo cuántas veces lo pidió y otra forma de preguntarlo", async () => {
     // En el segundo mensaje anota dos veces: cuenta como un solo pedido.
     const { modelo, dependencias } = armar([anotar({}), decir("¿De qué trabajás?"), anotar({}), anotar({}), decir("¿Tenés recibo o trabajás por tu cuenta?"), anotar({}), decir("Cuando puedas, decime.")]);
