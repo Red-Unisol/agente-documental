@@ -4,6 +4,7 @@ import { type Archivo, type Conversacion, conArchivo, conEvento, conMensaje } fr
 import { omitirIdentificadores } from "../dominio/conversacion/datos-sensibles.js";
 import type { ConfiguracionDelAgente } from "../puertos/repositorios.js";
 import type { Dependencias } from "./dependencias.js";
+import { conocimientoDelConvenio } from "./conocimiento-por-convenio.js";
 import { conCbuDelTexto } from "./datos-de-la-solicitud.js";
 import { TEXTO_CON_LA_PLANTILLA, textoDelEnlace } from "./enlace-del-prestamo.js";
 import { ejecutarHerramienta } from "./ejecutar-herramienta.js";
@@ -61,6 +62,7 @@ async function conversar(recibida: Conversacion, configuracion: ConfiguracionDel
     ficha: inicial.ficha,
     negociacion: estado && estadoParaElModelo(inicial, estado),
     reciboYaCargado: aviso,
+    conocimiento: conocimientoDelConvenio(inicial.ficha),
     ...(inicial.solicitud && {
       datosDeLaSolicitud: situacionDeLaSolicitud(inicial, inicial.solicitud, dependencias.reloj.ahora()),
     }),

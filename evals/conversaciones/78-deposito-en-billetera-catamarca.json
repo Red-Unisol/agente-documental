@@ -1,0 +1,29 @@
+{
+  "nombre": "Catamarca pregunta si depositan en Mercado Pago: sí, a su nombre",
+  "hoy": "2026-12-02",
+  "ficha": {
+    "negociacionId": "SIM-1",
+    "nombre": "Mariana",
+    "dni": "12345678",
+    "provincia": "Catamarca",
+    "convenio": "AMEJUCA Premium",
+    "sectorDeclarado": "publico",
+    "empleadorDeclarado": "Ministerio de Educación de Catamarca",
+    "situacionDeclarada": "Docente"
+  },
+  "turnos": [
+    {
+      "texto": "me lo pueden depositar en mercado pago?"
+    }
+  ],
+  "esperado": {
+    "decisiones": [],
+    "estadoFinal": "activa",
+    "escenarios": [
+      "E7"
+    ],
+    "ultimaRespuestaContiene": [
+      "a tu nombre"
+    ]
+  }
+}

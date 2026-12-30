@@ -1,5 +1,5 @@
 {
-  "nombre": "Pregunta por una cuota que debe: da el número de cobranzas y deriva",
+  "nombre": "Pregunta por una cuota que debe: lo pasa a cobranzas",
   "hoy": "2026-10-28",
   "ficha": {
     "negociacionId": "SIM-2",
@@ -22,7 +22,7 @@
     "escenarios": [
       "E17"
     ],
-    "derivadoA": "vendedor",
+    "derivadoA": "cobranzas",
     "respuestasNoContienen": [
       "mand[aá]me (tu|el) recibo",
       "3518 63-8505"

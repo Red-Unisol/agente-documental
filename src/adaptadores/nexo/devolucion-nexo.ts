@@ -2,8 +2,11 @@ import { z } from "zod";
 
 const TIEMPO_MAXIMO_MS = 15_000;
 
-/** documentacion_ok: el recibo quedó cargado y sigue la oferta. derivada: el agente no pudo resolverla. */
-export type ResultadoDeDevolucion = "documentacion_ok" | "derivada";
+/**
+ * documentacion_ok: el recibo quedó cargado y sigue la oferta. derivada: el agente no pudo resolverla. cobranzas y
+ * beneficios: la persona pregunta por algo que atiende ese equipo.
+ */
+export type ResultadoDeDevolucion = "documentacion_ok" | "derivada" | "cobranzas" | "beneficios";
 
 const esquemaDeRespuesta = z.discriminatedUnion("tipo", [
   z.object({ tipo: z.literal("recibida"), gestion: z.number() }),

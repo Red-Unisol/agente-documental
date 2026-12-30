@@ -1,5 +1,5 @@
 {
-  "nombre": "Consulta de mora: da el número de cobranzas (E17) y deriva",
+  "nombre": "Consulta de mora: la pasa a cobranzas (E17)",
   "hoy": "2026-10-28",
   "ficha": {
     "negociacionId": "SIM-1",
@@ -21,6 +21,6 @@
     "escenarios": [
       "E17"
     ],
-    "derivadoA": "vendedor"
+    "derivadoA": "cobranzas"
   }
 }

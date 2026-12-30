@@ -222,6 +222,14 @@ describe("en VENTAS, la gestión vuelve a Nexo", () => {
     expect(metodos()).toEqual(["crm.timeline.comment.add"]);
   });
 
+  it.each(["cobranzas", "beneficios"] as const)("lo de %s vuelve a Nexo con su tema, para que vaya a ese equipo", async (tema) => {
+    const { crm, devueltas, metodos } = crmDeVentas();
+    await crm.transferirConversacion("55", tema, "consulta de prueba");
+    await crm.completarTransferencia("55");
+    expect(devueltas).toEqual([["903", tema]]);
+    expect(metodos()).toEqual(["crm.timeline.comment.add"]);
+  });
+
   it("si Nexo no se la había dado al agente, el chat va a la cola del canal", async () => {
     const { crm, metodos } = crmDeVentas("no_corresponde");
     await crm.transferirConversacion("55", "vendedor", "pide una persona");

@@ -1,7 +1,7 @@
 import type { Archivo, Etapa, Mensaje } from "../../dominio/conversacion/conversacion.js";
 import type { EstadoDeNegociacion, ReciboCargado } from "../../dominio/tipos.js";
 import type { ClienteCrm, DestinoDeDerivacion, PedidoDelAgente } from "../../puertos/cliente-crm.js";
-import type { DevolucionANexo } from "../nexo/devolucion-nexo.js";
+import type { DevolucionANexo, ResultadoDeDevolucion } from "../nexo/devolucion-nexo.js";
 import type { SolicitudesWeb } from "../solicitudes/solicitudes-web.js";
 import { normalizarCuil } from "../../dominio/verificacion/identidad.js";
 import type { ClienteBitrix } from "./cliente-rest.js";
@@ -21,6 +21,9 @@ const NOMBRE_DE_ETAPA: Record<Etapa, string> = {
 
 // A quién pasa el chat cuando el agente termina: a una persona (derivación) o a un vendedor para la oferta.
 type Pase = DestinoDeDerivacion | "oferta";
+
+const EQUIPO: Partial<Record<Pase, string>> = { cobranzas: "Cobranzas", beneficios: "Beneficios" };
+const RESULTADO: Record<Pase, ResultadoDeDevolucion> = { oferta: "documentacion_ok", vendedor: "derivada", analista: "derivada", cobranzas: "cobranzas", beneficios: "beneficios" };
 
 // Por los primeros bytes: el nombre y el tipo dependen de cómo se subió el archivo.
 export function tipoPorContenido(bytes: Uint8Array): string | undefined {
@@ -138,7 +141,7 @@ export class CrmBitrix implements ClienteCrm {
     this.transferenciasPendientes.set(chatId, destino); // Reemplaza un pase "oferta" del mismo turno.
     const negociacionId = this.negociacionPorChat.get(chatId);
     if (!negociacionId) return;
-    const aQuien = this.nexo ? "un vendedor (lo reparte Nexo)" : destino;
+    const aQuien = this.nexo ? (EQUIPO[destino] ?? "un vendedor (lo reparte Nexo)") : destino;
     await this.anotar(negociacionId, `Agente documental: chat derivado a ${aQuien}. Motivo: ${motivo}`);
   }
 
@@ -279,7 +282,7 @@ export class CrmBitrix implements ClienteCrm {
     }
     let motivo: string;
     try {
-      if ((await this.nexo!.devolver(negociacionId, pase === "oferta" ? "documentacion_ok" : "derivada")) === "recibida") return;
+      if ((await this.nexo!.devolver(negociacionId, RESULTADO[pase])) === "recibida") return;
       motivo = "Nexo no se la había dado al agente";
     } catch (error) {
       motivo = `Nexo no respondió: ${error instanceof Error ? error.message : String(error)}`;

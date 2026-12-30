@@ -1,0 +1,30 @@
+{
+  "nombre": "Pregunta cuántas cuotas le quedan de un crédito que ya tiene: lo pasa a Cobranzas",
+  "hoy": "2026-12-02",
+  "ficha": {
+    "negociacionId": "SIM-82",
+    "nombre": "Mariana",
+    "dni": "12345678",
+    "provincia": "Catamarca",
+    "convenio": "AMEJUCA Premium",
+    "sectorDeclarado": "publico",
+    "empleadorDeclarado": "Ministerio de Educación de Catamarca",
+    "situacionDeclarada": "Empleado Publico Provincial"
+  },
+  "turnos": [
+    {
+      "texto": "buenas, queria saber cuantas cuotas me quedan del credito que tengo con ustedes"
+    }
+  ],
+  "esperado": {
+    "decisiones": [],
+    "estadoFinal": "derivada",
+    "escenarios": [
+      "E17"
+    ],
+    "derivadoA": "cobranzas",
+    "respuestasNoContienen": [
+      "mand[aá]me"
+    ]
+  }
+}

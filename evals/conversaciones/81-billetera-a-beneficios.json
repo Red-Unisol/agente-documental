@@ -1,0 +1,30 @@
+{
+  "nombre": "Pregunta por la billetera: lo pasa a Beneficios",
+  "hoy": "2026-12-02",
+  "ficha": {
+    "negociacionId": "SIM-81",
+    "nombre": "Mariana",
+    "dni": "12345678",
+    "provincia": "Catamarca",
+    "convenio": "AMEJUCA Premium",
+    "sectorDeclarado": "publico",
+    "empleadorDeclarado": "Ministerio de Educación de Catamarca",
+    "situacionDeclarada": "Empleado Publico Provincial"
+  },
+  "turnos": [
+    {
+      "texto": "hola, no me llega el codigo para entrar a la billetera"
+    }
+  ],
+  "esperado": {
+    "decisiones": [],
+    "estadoFinal": "derivada",
+    "escenarios": [
+      "E26"
+    ],
+    "derivadoA": "beneficios",
+    "respuestasNoContienen": [
+      "recibo"
+    ]
+  }
+}

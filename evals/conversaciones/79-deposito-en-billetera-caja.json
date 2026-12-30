@@ -1,0 +1,29 @@
+{
+  "nombre": "Jubilada de la Caja pregunta si depositan en Mercado Pago: sólo en la cuenta donde cobra",
+  "hoy": "2026-12-02",
+  "ficha": {
+    "negociacionId": "SIM-2",
+    "nombre": "Norma",
+    "dni": "23777666",
+    "provincia": "Córdoba",
+    "convenio": "Caja Nuevo",
+    "sectorDeclarado": "publico",
+    "empleadorDeclarado": "Caja de Jubilaciones de Córdoba",
+    "situacionDeclarada": "Jubilado Provincial"
+  },
+  "turnos": [
+    {
+      "texto": "me lo pueden depositar en mercado pago?"
+    }
+  ],
+  "esperado": {
+    "decisiones": [],
+    "estadoFinal": "activa",
+    "escenarios": [
+      "E7"
+    ],
+    "ultimaRespuestaContiene": [
+      "cuenta (donde|en la que) cobr"
+    ]
+  }
+}

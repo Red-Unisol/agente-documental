@@ -69,7 +69,7 @@ no en un bloque.
 
 | Campo | Qué es | Consejos |
 |---|---|---|
-| `clave` | Identificador corto y único (`E1`…`E23`). Es lo que el modelo pasa a `cargar_escenario` y lo que graban los evals. | No reutilizar una clave borrada. Para uno nuevo, el siguiente número libre. |
+| `clave` | Identificador corto y único (`E1`…`E26`). Es lo que el modelo pasa a `cargar_escenario` y lo que graban los evals. | No reutilizar una clave borrada. Para uno nuevo, el siguiente número libre. |
 | `nombre` | Título de una línea. | Que se entienda sin leer el resto. |
 | `cuando` | Señales en el mensaje o en el historial que disparan este escenario. **Es lo único que el modelo ve antes de elegir.** | Concreto, con ejemplos de lo que dice el socio. Si se pisa con otro escenario, decir explícitamente cuál gana («las cuotas impagas son E17; esto es E9»). |
 | `instrucciones` | Qué hacer y qué decir. Puede incluir texto oficial entre comillas, qué herramienta llamar y a qué otro escenario pasar («si insiste, cargá E6»). | Escribir como se le explicaría a una persona nueva. Nombrar las herramientas por su nombre exacto. |
