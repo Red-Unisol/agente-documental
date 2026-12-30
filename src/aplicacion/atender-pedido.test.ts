@@ -229,6 +229,46 @@ describe("pedido de datos", () => {
     expect(modelo.peticiones).toHaveLength(3);
   });
 
+  it("quien consulta por el crédito que ya tiene pasa a cobros sin precalificar, aunque dé el último dato", async () => {
+    const pases: unknown[] = [];
+    const precalificar = async () => Promise.reject(new Error("no se consulta"));
+    const { dependencias } = armar([anotar({ consultaPorSuCredito: true, banco: "Banco de la Nacion Argentina" }), decir("Te paso con el equipo.")], { precalificar, pasarAPersona: async (...datos) => (pases.push(datos), "persona" as const) });
+    const { pedido: final, respuesta } = await atenderPedido(pedido({ situacionLaboral: "Docente" }), { texto: "ustedes me descuentan, pasame el saldo. Nación" }, dependencias);
+    expect(pases).toEqual([["c1", { situacionLaboral: "Docente", banco: "Banco de la Nacion Argentina" }, "cobros"]]);
+    expect(final.estado).toBe("derivado");
+    expect(respuesta).toBe("Te paso con el equipo.");
+  });
+
+  it("si confirma lo leído y consulta por su crédito, a cobros van también esos datos; sin confirmar, no", async () => {
+    const leido = { datos: { banco: "Banco de la Nacion Argentina" as const }, preguntadoEn: 1, veces: 1 };
+    const mensajes = [{ direccion: "entrante" as const, texto: "[Mandó una imagen]", at: new Date(2026, 11, 11) }, { direccion: "saliente" as const, texto: "¿Está bien?", at: new Date(2026, 11, 11) }];
+    for (const [confirma, datos] of [[{ confirmaLoLeido: true }, { situacionLaboral: "Docente", banco: "Banco de la Nacion Argentina" }], [{}, { situacionLaboral: "Docente" }]] as const) {
+      const pases: unknown[] = [];
+      const { dependencias } = armar([anotar({ consultaPorSuCredito: true, ...confirma }), decir("Te paso.")], { precalificar: async () => Promise.reject(new Error("no se consulta")), pasarAPersona: async (...pase) => (pases.push(pase), "persona" as const) });
+      await atenderPedido({ ...pedido({ situacionLaboral: "Docente" }), mensajes, leido }, { texto: "sí, pero quiero mi saldo" }, dependencias);
+      expect(pases).toEqual([["c1", datos, "cobros"]]);
+    }
+  });
+
+  it("si mandó un CUIL con un número mal, no le indica otra forma de preguntarlo", async () => {
+    const { modelo, dependencias } = armar([anotar({ situacionLaboral: "Jubilado", organismo: "anses" }), decir("¿Tu CUIL?"), anotar({}), decir("Hay un número equivocado.")]);
+    const primero = await atenderPedido(pedido(), { texto: "jubilado de anses" }, dependencias);
+    await atenderPedido(primero.pedido, { texto: "20-12345678-9" }, dependencias);
+    expect(modelo.peticiones[3]?.mensajes.at(-1)).toMatchObject({ resultado: { pedir: expect.stringContaining("CUIL") } });
+    expect(modelo.peticiones[3]?.mensajes.at(-1)).not.toHaveProperty("resultado.otraForma");
+  });
+
+  it("si no contestó el dato, le indica al modelo cuántas veces lo pidió y otra forma de preguntarlo", async () => {
+    // En el segundo mensaje anota dos veces: cuenta como un solo pedido.
+    const { modelo, dependencias } = armar([anotar({}), decir("¿De qué trabajás?"), anotar({}), anotar({}), decir("¿Tenés recibo o trabajás por tu cuenta?"), anotar({}), decir("Cuando puedas, decime.")]);
+    const primero = await atenderPedido(pedido(), { texto: "hola" }, dependencias);
+    const segundo = await atenderPedido(primero.pedido, { texto: "tengo sí o no" }, dependencias);
+    await atenderPedido(segundo.pedido, { texto: "gracias" }, dependencias);
+    const resultados = [1, 3, 4, 6].map((i) => modelo.peticiones[i]?.mensajes.at(-1));
+    expect(resultados[0]).not.toHaveProperty("resultado.yaSeLoPediste");
+    for (const [i, veces] of [[1, 1], [2, 1], [3, 2]] as const) expect(resultados[i]).toMatchObject({ resultado: { yaSeLoPediste: veces, otraForma: expect.stringContaining("por su cuenta") } });
+  });
+
   it("si Nexo no responde, lo sigue una persona", async () => {
     const { crm, dependencias } = armar([anotar({}), decir("")], { precalificar: async () => Promise.reject(new Error("caído")) });
     const resultado = await atenderPedido(pedido(), { texto: "hola" }, dependencias);

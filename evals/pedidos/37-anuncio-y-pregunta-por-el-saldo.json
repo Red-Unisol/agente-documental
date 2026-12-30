@@ -1,0 +1,1 @@
+{"nombre": "El texto del anuncio y pregunta por su saldo: cobros", "turnos": ["¡Hola! Vi un anuncio de *Red Unisol* y quiero info sobre préstamos. Acepto ser contactado por este medio.\nQuiero saber el saldo de préstamos recibidos envienme detalles"], "esperado": {"estado": "derivado", "causa": "cobros"}}

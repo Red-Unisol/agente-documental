@@ -63,6 +63,7 @@ function lineaDeEvento(evento: EventoDeAuditoria): string {
       return `- Modo de prueba: negociación ${evento.detalle.negociacionOriginal} probada sobre la ${evento.detalle.negociacionDePrueba}`;
     case "precalificacion":
       return `- Precalificación → **${evento.detalle.resultado}**${Array.isArray(evento.detalle.faltan) ? ` (falta: ${evento.detalle.faltan.join(", ")})` : ""}`;
+    case "dato_pedido":
     case "uso_de_modelo":
       return "";
   }

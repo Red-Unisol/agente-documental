@@ -1,0 +1,1 @@
+{"nombre": "El texto del anuncio y un reclamo por los resúmenes de su crédito: cobros", "turnos": ["¡Hola! Vi un anuncio de *Red Unisol* y quiero info sobre préstamos. Acepto ser contactado por este medio.\nTengo problemas con mis prestamos", "Hace bastante lo tendria que haber terminado y nunca me mandaron los resumenes"], "esperado": {"estado": "derivado", "causa": "cobros"}}
