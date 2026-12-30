@@ -75,6 +75,8 @@ export interface Conversacion {
   archivos: Archivo[];
   ultimaVerificacion?: Verificacion;
   recordatoriosDelRecibo?: RecordatoriosDelRecibo;
+  // El recibo que ya estaba cargado en la negociación y que el agente ya miró (id del archivo en Bitrix).
+  reciboYaMirado?: string;
   solicitud?: DatosParaLaSolicitud;
   enlace?: EnlaceDelPrestamo;
   correccion?: CorreccionEnCurso;

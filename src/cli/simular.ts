@@ -17,7 +17,7 @@ const esquemaDeGuion = z.object({
     empleadorDeclarado: z.string(),
     situacionDeclarada: z.string().optional(),
   }),
-  negociacion: z.object({ hayQuePedirElRecibo: z.boolean().default(true), datos: z.array(z.object({ etiqueta: z.string(), valor: z.string() })).default([]) }).optional(),
+  negociacion: z.object({ hayQuePedirElRecibo: z.boolean().default(true), reciboPorRevisar: z.object({ id: z.string(), ruta: z.string() }).optional(), datos: z.array(z.object({ etiqueta: z.string(), valor: z.string() })).default([]) }).optional(),
   turnos: z.array(z.object({ texto: z.string(), archivo: z.string().optional() })),
 });
 

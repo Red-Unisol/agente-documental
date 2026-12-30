@@ -1,4 +1,5 @@
-import type { DatoDeNegociacion, EstadoDeNegociacion } from "../../dominio/tipos.js";
+import { DATO_DEL_RECIBO } from "../../aplicacion/recibo-ya-cargado.js";
+import type { DatoDeNegociacion, EstadoDeNegociacion, ReciboCargado } from "../../dominio/tipos.js";
 import type { MapeoDeBitrix } from "./mapeo.js";
 
 export interface DefinicionDeCampo {
@@ -63,7 +64,7 @@ export function estadoDeNegociacion(
     !etapa || etapa === mapeo.etapas.DOCUMENTACION || etapa === mapeo.etapas.FALTA_DOCUMENTACION || etapasAnterioresALaDocumentacion(etapasDelEmbudo, mapeo.etapas).has(etapa);
   const fijos: DatoDeNegociacion[] = [
     ...(etapa ? [{ etiqueta: "Etapa de la solicitud", valor: nombresDeEtapas.get(etapa) ?? etapa }] : []),
-    { etiqueta: "Recibo cargado en la negociación", valor: reciboCargado ? "sí" : "no" },
+    { etiqueta: DATO_DEL_RECIBO, valor: reciboCargado ? "sí" : "no" },
     ...(monto > 0 ? [{ etiqueta: "Monto cargado en la negociación", valor: `$ ${PESOS.format(monto)}` }] : []),
     ...(negociacion.DATE_CREATE ? [{ etiqueta: "Fecha de inicio de la solicitud", valor: fecha(negociacion.DATE_CREATE) }] : []),
   ];
@@ -71,7 +72,16 @@ export function estadoDeNegociacion(
     const valor = valorLegible(negociacion[campo], definiciones[campo]);
     return valor ? [{ etiqueta, valor }] : [];
   });
-  return { hayQuePedirElRecibo: esperaDocumentacion && !reciboCargado, datos: sinRepetirEtiqueta([...fijos, ...elegidos]) };
+  const reciboPorRevisar = esperaDocumentacion ? archivoCargado(negociacion[mapeo.campos.recibo]) : undefined;
+  return { hayQuePedirElRecibo: esperaDocumentacion && !reciboCargado, ...(reciboPorRevisar && { reciboPorRevisar }), datos: sinRepetirEtiqueta([...fijos, ...elegidos]) };
+}
+
+// Un campo de archivo viene como { id, showUrl, downloadUrl }, o una lista de esos si es múltiple.
+export function archivoCargado(valor: unknown): ReciboCargado | undefined {
+  const uno: unknown = Array.isArray(valor) ? valor[0] : valor;
+  if (typeof uno !== "object" || uno === null) return undefined;
+  const { id, downloadUrl } = uno as { id?: unknown; downloadUrl?: unknown };
+  return typeof downloadUrl === "string" && downloadUrl ? { id: String(id ?? downloadUrl), ruta: downloadUrl } : undefined;
 }
 
 // Dos campos del portal pueden guardar lo mismo (hay un "Banco de Cobro" de texto y otro de lista): vale el primero que tenga algo.

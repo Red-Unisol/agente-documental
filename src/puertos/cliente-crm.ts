@@ -1,5 +1,5 @@
 import type { Archivo, Etapa } from "../dominio/conversacion/conversacion.js";
-import type { EstadoDeNegociacion } from "../dominio/tipos.js";
+import type { EstadoDeNegociacion, ReciboCargado } from "../dominio/tipos.js";
 
 export type DestinoDeDerivacion = "vendedor" | "analista";
 
@@ -22,6 +22,8 @@ export interface PedidoDelAgente {
 
 export interface ClienteCrm {
   cargarRecibo(negociacionId: string, archivo: Archivo, datos?: DatosDelRecibo): Promise<void>;
+  // Baja el recibo que la negociación ya tiene cargado. Falla si no es una foto ni un PDF.
+  bajarRecibo(recibo: ReciboCargado): Promise<Archivo>;
   // El motivo, si se pasa, queda registrado en la negociación para quien la mire después.
   // Devuelve false cuando la negociación está fuera de las etapas de documentación y por eso no se movió.
   moverEtapa(negociacionId: string, etapa: Etapa, motivo?: string): Promise<boolean>;

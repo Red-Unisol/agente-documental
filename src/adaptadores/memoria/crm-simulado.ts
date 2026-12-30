@@ -1,5 +1,5 @@
 import type { Archivo, Etapa } from "../../dominio/conversacion/conversacion.js";
-import type { EstadoDeNegociacion } from "../../dominio/tipos.js";
+import type { EstadoDeNegociacion, ReciboCargado } from "../../dominio/tipos.js";
 import type { ClienteCrm, DatosDelRecibo, DestinoDeDerivacion, PedidoDelAgente } from "../../puertos/cliente-crm.js";
 
 export type AccionSimulada =
@@ -18,6 +18,10 @@ export class CrmSimulado implements ClienteCrm {
 
   async estadoDeNegociacion(): Promise<EstadoDeNegociacion> {
     return this.estado;
+  }
+
+  async bajarRecibo({ id }: ReciboCargado): Promise<Archivo> {
+    return { id: `crm-${id}`, nombre: "recibo-del-formulario.pdf", tipoMime: "application/pdf", bytes: new Uint8Array() };
   }
 
   async cargarRecibo(negociacionId: string, archivo: Archivo, datos: DatosDelRecibo = {}): Promise<void> {

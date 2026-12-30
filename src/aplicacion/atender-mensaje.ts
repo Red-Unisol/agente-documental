@@ -7,6 +7,7 @@ import type { Dependencias } from "./dependencias.js";
 import { conCbuDelTexto } from "./datos-de-la-solicitud.js";
 import { textoDelEnlace } from "./enlace-del-prestamo.js";
 import { ejecutarHerramienta } from "./ejecutar-herramienta.js";
+import { estadoParaElModelo, revisarElYaCargado } from "./recibo-ya-cargado.js";
 import { siNoEstanAnalizando } from "./horario-de-analisis.js";
 import { textoDeCorreccion } from "../dominio/solicitud/correccion.js";
 import { type DatosParaLaSolicitud, textoDeDatos } from "../dominio/solicitud/datos.js";
@@ -47,12 +48,17 @@ function registrarEntrante(conversacion: Conversacion, entrante: MensajeEntrante
   return conMensaje(conArchivos, { direccion: "entrante" as const, texto: entrante.texto, at, ...(ultimo && { archivoId: ultimo.id }) });
 }
 
-async function conversar(inicial: Conversacion, configuracion: ConfiguracionDelAgente, dependencias: Dependencias): Promise<ResultadoDeAtencion> {
+async function conversar(recibida: Conversacion, configuracion: ConfiguracionDelAgente, dependencias: Dependencias): Promise<ResultadoDeAtencion> {
+  const estado = await estadoDeLaNegociacion(recibida, dependencias);
+  const { conversacion: inicial, aviso } = await revisarElYaCargado(recibida, estado, configuracion, dependencias);
+  // Aceptado, la negociación ya cambió de etapa: se guarda antes de seguir, por si falla la respuesta.
+  if (aviso && inicial.estado === "juntando_datos") await dependencias.conversaciones.guardar(inicial);
   const sistema = armarPromptDelSistema({
     bloques: configuracion.bloques,
     escenarios: configuracion.escenarios,
     ficha: inicial.ficha,
-    negociacion: await estadoDeLaNegociacion(inicial, dependencias),
+    negociacion: estado && estadoParaElModelo(inicial, estado),
+    reciboYaCargado: aviso,
     ...(inicial.solicitud && {
       datosDeLaSolicitud: situacionDeLaSolicitud(inicial, inicial.solicitud, dependencias.reloj.ahora()),
     }),

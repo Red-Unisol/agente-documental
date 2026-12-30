@@ -1,10 +1,11 @@
 import type { Archivo, Etapa, Mensaje } from "../../dominio/conversacion/conversacion.js";
-import type { EstadoDeNegociacion } from "../../dominio/tipos.js";
+import type { EstadoDeNegociacion, ReciboCargado } from "../../dominio/tipos.js";
 import type { ClienteCrm, DestinoDeDerivacion, PedidoDelAgente } from "../../puertos/cliente-crm.js";
 import type { DevolucionANexo } from "../nexo/devolucion-nexo.js";
 import type { SolicitudesWeb } from "../solicitudes/solicitudes-web.js";
 import { normalizarCuil } from "../../dominio/verificacion/identidad.js";
 import type { ClienteBitrix } from "./cliente-rest.js";
+import { nombreParaElRecibo } from "./copia-de-negociacion.js";
 import { type DefinicionesDeCampos, type EtapaDelEmbudo, estadoDeNegociacion } from "./datos-de-negociacion.js";
 import type { MapeoDeBitrix } from "./mapeo.js";
 
@@ -20,6 +21,14 @@ const NOMBRE_DE_ETAPA: Record<Etapa, string> = {
 
 // A quién pasa el chat cuando el agente termina: a una persona (derivación) o a un vendedor para la oferta.
 type Pase = DestinoDeDerivacion | "oferta";
+
+// Por los primeros bytes: el nombre y el tipo dependen de cómo se subió el archivo.
+export function tipoPorContenido(bytes: Uint8Array): string | undefined {
+  const inicio = Buffer.from(bytes.subarray(0, 4)).toString("hex");
+  if (inicio === "25504446") return "application/pdf";
+  if (inicio.startsWith("ffd8ff")) return "image/jpeg";
+  return inicio === "89504e47" ? "image/png" : undefined;
+}
 
 export class CrmBitrix implements ClienteCrm {
   private readonly negociacionPorChat = new Map<string, string>();
@@ -69,6 +78,13 @@ export class CrmBitrix implements ClienteCrm {
       filter: { ENTITY_ID: this.mapeo.embudo === 0 ? "DEAL_STAGE" : `DEAL_STAGE_${this.mapeo.embudo}` },
     });
     return this.etapas;
+  }
+
+  async bajarRecibo({ id, ruta }: ReciboCargado): Promise<Archivo> {
+    const { bytes, nombre } = await this.cliente.descargarDelCrm(ruta);
+    const tipoMime = tipoPorContenido(bytes);
+    if (!tipoMime) throw new Error("el archivo cargado no es una foto ni un PDF");
+    return { id: `crm-${id}`, nombre: nombreParaElRecibo(nombre, tipoMime), tipoMime, bytes };
   }
 
   async cargarRecibo(negociacionId: string, archivo: Archivo): Promise<void> {

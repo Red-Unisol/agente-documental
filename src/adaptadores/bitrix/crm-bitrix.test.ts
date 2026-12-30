@@ -321,3 +321,17 @@ describe("en el embudo de prueba", () => {
     expect(llamadas).toEqual([{ metodo: "imopenlines.bot.session.transfer", parametros: { CHAT_ID: 55, USER_ID: 7, LEAVE: "Y" } }]);
   });
 });
+
+describe("bajar el recibo ya cargado", () => {
+  const crmQueBaja = (bytes: number[], nombre?: string) =>
+    new CrmBitrix({ descargarDelCrm: async () => ({ bytes: new Uint8Array(bytes), tipoMime: "application/octet-stream", ...(nombre && { nombre }) }) } as unknown as ClienteBitrix, mapeo);
+
+  it("el tipo sale del contenido, no de lo que diga Bitrix", async () => {
+    expect(await crmQueBaja([0x25, 0x50, 0x44, 0x46, 1], "abc.pdf").bajarRecibo({ id: "77", ruta: "/r" })).toMatchObject({ id: "crm-77", nombre: "abc.pdf", tipoMime: "application/pdf" });
+    expect(await crmQueBaja([0xff, 0xd8, 0xff, 0xe0]).bajarRecibo({ id: "77", ruta: "/r" })).toMatchObject({ nombre: "recibo.jpg", tipoMime: "image/jpeg" });
+  });
+
+  it("si no es foto ni PDF, falla", async () => {
+    await expect(crmQueBaja([1, 2, 3, 4], "x.docx").bajarRecibo({ id: "77", ruta: "/r" })).rejects.toThrow("no es una foto ni un PDF");
+  });
+});

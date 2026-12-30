@@ -25,6 +25,7 @@ export interface Simulacion {
 export async function iniciarSimulacion(ficha: Ficha, hoy?: Date, negociacion?: EstadoDeNegociacion, conEnlaceDelPrestamo = false, riesgo?: DecisionDeRiesgo): Promise<Simulacion> {
   const entorno = leerEntorno();
   const crm = new CrmSimulado(negociacion);
+  crm.bajarRecibo = ({ ruta }) => cargarArchivo(ruta);
   const conversaciones = new ConversacionesEnMemoria();
   const dependencias: Dependencias = {
     ...crearModelos(entorno),
