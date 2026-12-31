@@ -136,5 +136,5 @@ createServer((peticion, respuesta) => {
 
 // El panel no llama a ningún modelo: si al entorno le falta una clave, igual muestra qué modelos están elegidos.
 function modelosEnUso() {
-  return modelosElegidos(leerEntorno({ ...process.env, OPENAI_API_KEY: process.env.OPENAI_API_KEY || "sin-clave" }));
+  return modelosElegidos(leerEntorno());
 }
