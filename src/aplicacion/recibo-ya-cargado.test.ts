@@ -104,7 +104,7 @@ describe("el recibo que ya estaba cargado en la negociación", () => {
     const conversacion = await t.escribir("hola, mi cbu es 2850590940090418135201");
     expect(t.crm.acciones.map((a) => a.tipo)).not.toContain("recibo_cargado");
     expect(conversacion.solicitud?.cbu).toBe("2850590940090418135201");
-    expect(JSON.stringify(conversacion.mensajes)).not.toContain("2850590940090418135201");
+    expect(JSON.stringify(conversacion.mensajes)).toContain("2850590940090418135201");
   });
 
   it("también toma el CBU de la constancia que mandó con ese mensaje", async () => {
@@ -118,14 +118,17 @@ describe("el recibo que ya estaba cargado en la negociación", () => {
   it("si la respuesta falla después de derivarlo, no se pierde la derivación", async () => {
     const t = await armar({ sector: "privado" });
     t.dependencias.modelo = { completar: async () => { throw new Error("sin modelo"); } };
-    await expect(t.escribir()).rejects.toThrow("sin modelo");
+    await t.escribir();
     expect((await t.dependencias.conversaciones.obtener("c1"))?.estado).toBe("derivada");
+    expect(t.crm.acciones.filter((a) => a.tipo === "transferencia")).toHaveLength(1);
   });
 
   it("si la respuesta falla después de aceptarlo, no se pierde lo aceptado", async () => {
     const t = await armar();
     t.dependencias.modelo = { completar: async () => { throw new Error("sin modelo"); } };
-    await expect(t.escribir()).rejects.toThrow("sin modelo");
-    expect((await t.dependencias.conversaciones.obtener("c1"))?.estado).toBe("juntando_datos");
+    await t.escribir();
+    // La sigue una persona, con el recibo ya aceptado.
+    const guardada = await t.dependencias.conversaciones.obtener("c1");
+    expect(guardada).toMatchObject({ estado: "derivada", solicitud: { reciboArchivoId: "crm-77" } });
   });
 });

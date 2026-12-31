@@ -117,9 +117,10 @@ describe("lectura de recibos con Claude", () => {
 });
 
 describe("elección de proveedor", () => {
-  it("sin AGENTE_PROVEEDOR sigue con OpenAI y le exige su clave", () => {
-    expect(() => leerEntorno({})).toThrow(/OPENAI_API_KEY/);
-    expect(leerEntorno({ OPENAI_API_KEY: "k" }).AGENTE_PROVEEDOR).toBe("openai");
+  it("sin AGENTE_PROVEEDOR usa Claude; OpenAI hay que pedirlo y exige su clave", () => {
+    expect(leerEntorno({}).AGENTE_PROVEEDOR).toBe("anthropic");
+    expect(leerEntorno({ OPENAI_API_KEY: "k" }).AGENTE_PROVEEDOR).toBe("anthropic");
+    expect(() => leerEntorno({ AGENTE_PROVEEDOR: "openai" })).toThrow(/OPENAI_API_KEY/);
   });
 
   it("con anthropic no pide la clave de OpenAI y arma los adaptadores de Claude", () => {

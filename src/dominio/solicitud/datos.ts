@@ -105,9 +105,9 @@ export function cbuEnTexto(texto: string): string | undefined {
   return cbusEnTexto(texto).find((c) => c.valido)?.cbu;
 }
 
-// El texto sin los CBU: así no queda en el historial que va al modelo en cada mensaje.
-export function ocultarCbus(texto: string): string {
-  return cbusEnTexto(texto).reduce((parcial, c) => parcial.replace(c.texto, c.valido ? "[CBU recibido]" : "[CBU con algún número mal]"), texto);
+// El texto como lo escribió, con una marca al lado de cada CBU: le dice al modelo si está bien.
+export function marcarCbus(texto: string): string {
+  return cbusEnTexto(texto).reduce((parcial, c) => parcial.replace(c.texto, `${c.texto} ${c.valido ? "[CBU recibido]" : "[CBU con algún número mal]"}`), texto);
 }
 
 // Lo que se le muestra al modelo: qué falta pedir, sin repetir el CBU.

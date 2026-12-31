@@ -91,7 +91,7 @@ describe("Riesgo devuelve la solicitud", () => {
     expect(t.mundo.correcciones).toEqual([{ revisionId: "r1", documentos: [{ tipo: "recibo", archivo: expect.objectContaining({ id: "a1" }) }], montoRecibo: 900_000, cbu: CBU }]);
     expect(await t.actual()).toMatchObject({ estado: "documentacion_cargada" });
     expect((await t.actual()).correccion).toBeUndefined();
-    expect(JSON.stringify((await t.actual()).mensajes)).not.toContain(CBU);
+    expect(JSON.stringify((await t.actual()).mensajes)).toContain(CBU);
   });
 
   it.each([

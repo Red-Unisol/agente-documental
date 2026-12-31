@@ -76,7 +76,7 @@ async function revisarRecibo({ conversacion, configuracion, dependencias }: Cont
   if (conversacion.estado === "juntando_datos" && conversacion.solicitud) return revisarConstancia({ conversacion, configuracion, dependencias }, conversacion.solicitud);
   if (conversacion.estado === "corrigiendo" && conversacion.correccion) return revisarParaCorreccion({ conversacion, configuracion, dependencias }, conversacion.correccion);
   if (conversacion.estado === "documentacion_cargada") {
-    return { conversacion, resultado: { yaCargado: true, efecto: "Esta solicitud ya tiene un recibo aceptado y cargado. No se revisa otro archivo: confirmale que ya está y que lo va a contactar una persona de Red Unisol." } };
+    return { conversacion, resultado: { yaCargado: true, efecto: "Esta solicitud ya tiene un recibo aceptado y cargado. No se revisa otro archivo: confirmale que ya está y que le van a avisar por este chat cómo sigue." } };
   }
   const pendientes = archivosSinRevisar(conversacion).slice(-MAXIMO_DE_ARCHIVOS_POR_REVISION);
   if (pendientes.length === 0) {

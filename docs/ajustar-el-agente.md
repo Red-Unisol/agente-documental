@@ -266,7 +266,7 @@ fuera del repositorio ([`lectura-de-recibos.md`](lectura-de-recibos.md), secció
 
 ## 8. El modelo
 
-`AGENTE_PROVEEDOR` elige entre OpenAI (`openai`, el del piloto) y Claude (`anthropic`). Con OpenAI se
+`AGENTE_PROVEEDOR` elige entre Claude (`anthropic`, el que se usa y el valor por defecto) y OpenAI (`openai`). Con OpenAI se
 usan tres variables de entorno, en `.env`:
 
 ```bash

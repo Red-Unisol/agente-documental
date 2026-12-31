@@ -58,7 +58,7 @@ function textoDeFicha({ ficha, hoy, diaDeGracia, negociacion, corrigiendo }: Ent
     corrigiendo ? "Recibo: pedilo sólo si DATOS PARA LA SOLICITUD lo pide, y del mes que diga ahí." : negociacion?.hayQuePedirElRecibo === false
       ? `Recibo: si en este chat una persona del equipo le dijo que el que mandó no sirve o le pidió otro mes, y después no mandó ninguno, su solicitud está frenada por eso: decile qué recibo falta y pedíselo, sin decirle que no tiene que hacer nada. Si no pasó eso, hoy NO hay que pedírselo (ya está cargado o su solicitud está en una etapa posterior a la documentación; esto es para vos, no se lo expliques). No lo pidas ni en el saludo ni al cerrar un mensaje, aunque un escenario lo indique: saludá y respondé lo que pregunta. Sólo si pregunta qué sigue, o si no pregunta nada, decile que su solicitud sigue con el equipo de Red Unisol. Si manda un recibo por su cuenta, revisalo igual; el que sirve es el de ${admitidos}.`
       : `Recibo que necesitamos: el de ${admitidos}`,
-    "El DNI y el CUIL los verifica el sistema, no vos: nunca los pidas ni los repitas. El CBU sólo se pide cuando DATOS PARA LA SOLICITUD lo marca como faltante, y nunca lo repetís.",
+    "El DNI y el CUIL los verifica el sistema, no vos: no los pidas. El CBU sólo se pide cuando DATOS PARA LA SOLICITUD lo marca como faltante o si el socio quiere corregirlo.",
   ].join("\n");
 }
 

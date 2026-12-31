@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cbuEnTexto, cbuEsValido, datosFaltantes, emailValido, ocultarCbus, textoDeDatos, textoDeRecordatorio } from "./datos.js";
+import { cbuEnTexto, cbuEsValido, datosFaltantes, emailValido, marcarCbus, textoDeDatos, textoDeRecordatorio } from "./datos.js";
 
 const CBU = "2850590940090418135201";
 
@@ -20,10 +20,10 @@ describe("CBU", () => {
     expect(cbuEnTexto(`dni 12345678 cbu ${CBU}`)).toBe(CBU);
   });
 
-  it("los oculta del texto, marcando si estaban bien", () => {
-    expect(ocultarCbus(`es ${CBU.slice(0, 8)}-${CBU.slice(8)}, gracias`)).toBe("es [CBU recibido], gracias");
-    expect(ocultarCbus("es 2850590940090418135209")).toBe("es [CBU con algún número mal]");
-    expect(ocultarCbus("mi dni es 12345678")).toBe("mi dni es 12345678");
+  it("los deja en el texto y marca si estaban bien", () => {
+    expect(marcarCbus(`es ${CBU.slice(0, 8)}-${CBU.slice(8)}, gracias`)).toBe(`es ${CBU.slice(0, 8)}-${CBU.slice(8)} [CBU recibido], gracias`);
+    expect(marcarCbus("es 2850590940090418135209")).toBe("es 2850590940090418135209 [CBU con algún número mal]");
+    expect(marcarCbus("mi dni es 12345678")).toBe("mi dni es 12345678");
   });
 });
 

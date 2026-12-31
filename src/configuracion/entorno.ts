@@ -14,7 +14,7 @@ const ESFUERZOS = ["low", "medium", "high", "xhigh", "max"] as const;
 
 const esquema = z.object({
   // Con qué proveedor conversa y lee el agente. Cambiarlo, como cambiar de modelo, pide una corrida de evals.
-  AGENTE_PROVEEDOR: vacioEsAusente(z.enum(["openai", "anthropic"]).default("openai")),
+  AGENTE_PROVEEDOR: vacioEsAusente(z.enum(["openai", "anthropic"]).default("anthropic")),
   OPENAI_API_KEY: vacioEsAusente(z.string().min(1).optional()),
   // Elegidos con los evals (evals/corridas): misma tasa de acierto que gpt-4.1 a una fracción del costo.
   OPENAI_MODELO_CONVERSACION: z.string().default("gpt-6-luna"),
