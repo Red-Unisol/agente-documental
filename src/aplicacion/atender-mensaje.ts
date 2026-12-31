@@ -157,24 +157,25 @@ async function consultar(peticion: PeticionAlModelo, { chatId, estado }: Convers
   return undefined;
 }
 
-// El agente no pudo seguir: lo deriva y se lo avisa. Si estaba juntando datos, antes crea la solicitud con lo que haya:
-// ya derivada, no la crearía nadie.
+// El agente no pudo seguir: lo deriva y se lo avisa.
 async function conUnaPersona(conversacion: Conversacion, motivo: string, configuracion: ConfiguracionDelAgente, dependencias: Dependencias): Promise<ResultadoDeAtencion> {
+  const derivada = await conDerivacion(conversacion, motivo, configuracion, dependencias);
+  const at = dependencias.reloj.ahora();
+  return responder(derivada, despedidaAlDerivar(at), at);
+}
+
+// Si estaba juntando datos, antes crea la solicitud con lo que haya: ya derivada, no la crearía nadie.
+async function conDerivacion(conversacion: Conversacion, motivo: string, configuracion: ConfiguracionDelAgente, dependencias: Dependencias): Promise<Conversacion> {
+  if (conversacion.estado === "derivada") return conversacion;
   let conSolicitud = conversacion;
   try {
     conSolicitud = await completarDatos(conversacion, dependencias, "persona");
   } catch (error) {
     console.error(`Chat ${conversacion.chatId}: no se preparó la solicitud: ${error instanceof Error ? error.message : String(error)}`);
   }
-  const derivada = await conDerivacion(conSolicitud, motivo, configuracion, dependencias);
-  const at = dependencias.reloj.ahora();
-  return responder(derivada, despedidaAlDerivar(at), at);
-}
-
-async function conDerivacion(conversacion: Conversacion, motivo: string, configuracion: ConfiguracionDelAgente, dependencias: Dependencias): Promise<Conversacion> {
-  if (conversacion.estado === "derivada") return conversacion;
-  const llamada = { id: "sistema", nombre: "derivar", argumentos: { motivo, destino: "vendedor" } };
-  const { conversacion: derivada } = await ejecutarHerramienta(llamada, { conversacion, configuracion, dependencias });
+  const aviso = conSolicitud === conversacion ? "" : ". La solicitud ya se mandó a crear con los datos que había: revisala antes de cargar otra";
+  const llamada = { id: "sistema", nombre: "derivar", argumentos: { motivo: `${motivo}${aviso}`, destino: "vendedor" } };
+  const { conversacion: derivada } = await ejecutarHerramienta(llamada, { conversacion: conSolicitud, configuracion, dependencias });
   // El chat pasa aunque falle el envío: la derivación se guarda ya.
   await dependencias.conversaciones.guardar(derivada);
   return derivada;

@@ -20,7 +20,15 @@ const NEGADA = new RegExp(`\\b(?:no|nadie|nunca)\\s+(?:${TE}|se)\\s+van?\\s+a\\s
 // Un ofrecimiento no es una promesa: «¿querés que te contacte una persona?», «si después lo necesitás, me escribís y le paso tu consulta».
 const OFRECIMIENTO = /\b(?:queres|preferis|necesitas|te parece|te sirve)\s+(?:que|si)\b|\b(?:me escribis|escribime|avisame|me avisas)\s+y\b/;
 
+// El análisis lo sigue el agente: «el equipo de análisis te va a contestar por este chat» no es un pase.
+const DE_OTROS = new RegExp(`${PERSONA}|cobranzas|beneficios`);
+const deAnalisis = (frase: string) => /\bequipo de analisis\b/.test(frase) && !DE_OTROS.test(frase);
+
 export function prometeContacto(texto: string): boolean {
   const frases = texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().split(/(?<=[.!?\n])\s*/);
-  return frases.some((frase) => !OFRECIMIENTO.test(frase) && PROMESAS.some((promesa) => promesa.test(frase.replace(NEGADA, ""))));
+  return frases.some((frase) => {
+    if (OFRECIMIENTO.test(frase) || deAnalisis(frase)) return false;
+    const limpia = frase.replace(NEGADA, "").replace(/\bsi alguien\b/g, "");
+    return PROMESAS.some((promesa) => promesa.test(limpia));
+  });
 }

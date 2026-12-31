@@ -64,7 +64,7 @@ export async function conCbuDelTexto(conversacion: Conversacion, texto: string, 
     return (await conDatos(conEvento(marcada(cbu), tomado), { ...sinConstancia, cbu }, dependencias, "")).conversacion;
   }
   // Antes del recibo o con la solicitud ya enviada no se guarda en ningún lado: lo tiene que cambiar una persona.
-  return marcada();
+  return marcada(correccion?.cbu ?? solicitud?.cbu);
 }
 
 function conUltimoMensaje(conversacion: Conversacion, texto: string): Conversacion {

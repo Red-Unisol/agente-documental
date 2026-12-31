@@ -5,12 +5,11 @@ import { todasLasHerramientas } from "./herramientas.js";
 const HERRAMIENTAS = Object.keys(todasLasHerramientas).filter((nombre) => nombre.includes("_"));
 const NOTAS = [
   // Un párrafo antes del saludo: todos los mensajes que saludan arrancan saludando.
-  /^(?!\s*¡?(?:hola|buen))[^\n]+\n\s*¡?hola\b/i,
-  /→/,
+  /^(?!\s*(?:¡|hola|buen|recibid|gracias|listo|perfecto|dale))[^\n]+\n\s*¡?hola\b/i,
   /\bno (?:lo |la )?derivar\b/i,
   /(?:^|[.\n]\s*)derivar (?:al|a)\b/i,
   /\[CBU [^\]]*\]/,
-  /\b(?:escenario|cargo|cargu[eé]) E?\d{1,2}\b/i,
+  /\bescenario E?\d{1,2}\b|\bcarg(?:o|u[eé]) E\d{1,2}\b/i,
   /DATOS PARA LA SOLICITUD|DATOS DE SU NEGOCIACIÓN|FICHA DEL SOCIO/,
   /\[Aviso del sistema/i,
   new RegExp(`\\b(?:${HERRAMIENTAS.join("|")})\\b`),

@@ -564,6 +564,34 @@ describe("datos para la solicitud, después del recibo", () => {
     expect(crm.acciones.filter((a) => a.tipo === "solicitud_creada")).toMatchObject([{ cbu: true }]);
   });
 
+  it("si insiste en prometer un contacto mientras junta datos, también crea la solicitud", async () => {
+    const promesa: EleccionDelModelo = { tipo: "texto", texto: "Una persona te va a contactar." };
+    const { crm, dependencias } = await armar([...conRecibo(), promesa, promesa]);
+    await atenderMensaje({ conversacionId: "c1", texto: "va", archivos: [archivo] }, dependencias);
+    expect((await atenderMensaje({ conversacionId: "c1", texto: CBU }, dependencias)).conversacion.estado).toBe("derivada");
+    expect(crm.acciones.filter((a) => a.tipo === "solicitud_creada")).toHaveLength(1);
+    expect(crm.acciones.find((a) => a.tipo === "transferencia")).toMatchObject({ motivo: expect.stringContaining("ya se mandó a crear") });
+  });
+
+  it("una constancia anterior sin revisar no pisa el CBU que escribió, y si la nueva no se lee el modelo se entera", async () => {
+    const { modelo, dependencias } = await armar([{ tipo: "llamadas", llamadas: [{ id: "9", nombre: "revisar_recibo", argumentos: {} }] }, { tipo: "texto", texto: "No se lee." }]);
+    const base = await dependencias.conversaciones.obtener("c1");
+    const OTRO = "0110599520000001235579";
+    await dependencias.conversaciones.guardar({ ...base!, estado: "juntando_datos", archivos: [{ ...archivo, id: "vieja" }], solicitud: { reciboArchivoId: "a1", recibo: {}, cbu: OTRO, desde: "2026-10-28T12:00:00.000Z" } });
+    dependencias.lector = { leer: async (a) => ({ lectura: a.id === "vieja" ? constancia : { legible: false, otrosDocumentos: [], liquidaciones: [] }, uso: usoVacio("guionado") }) };
+    const { conversacion } = await atenderMensaje({ conversacionId: "c1", texto: "va", archivos: [{ ...archivo, id: "nueva" }] }, dependencias);
+    expect(conversacion.solicitud?.cbu).toBe(OTRO);
+    expect(JSON.stringify(modelo.peticiones.at(-1)?.mensajes)).toContain("sigue_el_anterior");
+  });
+
+  it("si repite el CBU que ya está en la solicitud enviada, figura guardado", async () => {
+    const { dependencias } = await armar([{ tipo: "texto", texto: "Sí, es ése." }]);
+    const base = await dependencias.conversaciones.obtener("c1");
+    await dependencias.conversaciones.guardar({ ...base!, estado: "documentacion_cargada", solicitud: { reciboArchivoId: "a1", recibo: {}, cbu: CBU, desde: "2026-10-28T12:00:00.000Z" } });
+    const { conversacion } = await atenderMensaje({ conversacionId: "c1", texto: `es ${CBU}, no?` }, dependencias);
+    expect(conversacion.mensajes.at(-2)?.texto).toContain("[CBU guardado]");
+  });
+
   it("si lo escribe antes del recibo, el modelo ve si está bien pero no se guarda", async () => {
     const { dependencias } = await armar([{ tipo: "texto", texto: "¿Lo revisás?" }]);
     const { conversacion } = await atenderMensaje({ conversacionId: "c1", texto: "2850590940090418135209" }, dependencias);
