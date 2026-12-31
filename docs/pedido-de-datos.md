@@ -52,7 +52,7 @@ npm run dev:pedido       # conversar por consola
 npm run evals:pedidos    # las conversaciones de evals/pedidos (agregar -- --ver para leerlas)
 ```
 
-Los dos usan el modelo real: hace falta `ANTHROPIC_API_KEY` en `.env` (u `OPENAI_API_KEY` con `AGENTE_PROVEEDOR=openai`). Los casos con fotos usan los
+Los dos usan el modelo real: hace falta `ANTHROPIC_API_KEY` en `.env`. Los casos con fotos usan los
 recibos sintéticos de `scripts/generar-recibos-sinteticos.sh`, y el 17, el audio de `scripts/generar-audios-sinteticos.ps1` (Windows).
 
 ## El servidor
@@ -61,5 +61,5 @@ recibos sintéticos de `scripts/generar-recibos-sinteticos.sh`, y el 17, el audi
 npm run build && npm run start:pedidos
 ```
 
-Necesita `ANTHROPIC_API_KEY` (u `OPENAI_API_KEY` con `AGENTE_PROVEEDOR=openai`), `NEXO_URL_PEDIDOS`, `NEXO_AGENTE_TOKEN` (el mismo que en Nexo, 16 caracteres o más) y,
+Necesita `ANTHROPIC_API_KEY`, `NEXO_URL_PEDIDOS`, `NEXO_AGENTE_TOKEN` (el mismo que en Nexo, 16 caracteres o más) y,
 si no es el 3001, `PEDIDOS_PUERTO`. `GET /salud` contesta si está levantado.

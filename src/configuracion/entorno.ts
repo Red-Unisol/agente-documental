@@ -13,23 +13,17 @@ function vacioEsAusente<T extends z.ZodType>(esquemaDelValor: T) {
 const ESFUERZOS = ["low", "medium", "high", "xhigh", "max"] as const;
 
 const esquema = z.object({
-  // Con qué proveedor conversa y lee el agente. Cambiarlo, como cambiar de modelo, pide una corrida de evals.
-  AGENTE_PROVEEDOR: vacioEsAusente(z.enum(["openai", "anthropic"]).default("anthropic")),
-  OPENAI_API_KEY: vacioEsAusente(z.string().min(1).optional()),
-  // Elegidos con los evals (evals/corridas): misma tasa de acierto que gpt-4.1 a una fracción del costo.
-  OPENAI_MODELO_CONVERSACION: z.string().default("gpt-6-luna"),
-  OPENAI_MODELO_LECTURA: z.string().default("gpt-6-luna"),
-  // Relee los archivos que la primera lectura no dejó aceptar (fotos de baja calidad, sobre todo). Vacío = sin segunda lectura.
-  OPENAI_MODELO_LECTURA_RESPALDO: z.string().default("gpt-6.1-terra"),
   // Sin clave, el SDK de Anthropic usa el perfil de `ant auth login` si lo hay.
   ANTHROPIC_API_KEY: vacioEsAusente(z.string().min(1).optional()),
+  // Cambiar de modelo pide una corrida de evals (docs/ajustar-el-agente.md, sección 8).
   ANTHROPIC_MODELO_CONVERSACION: vacioEsAusente(z.string().default("claude-opus-5-5")),
   ANTHROPIC_MODELO_LECTURA: vacioEsAusente(z.string().default("claude-opus-5-5")),
+  // Relee los archivos que la primera lectura no dejó aceptar (fotos de baja calidad, sobre todo). Vacío = sin segunda lectura.
   ANTHROPIC_MODELO_LECTURA_RESPALDO: vacioEsAusente(z.string().optional()),
   // Cuánto razona el modelo antes de responder: más esfuerzo, más tiempo y más tokens.
   ANTHROPIC_ESFUERZO_CONVERSACION: vacioEsAusente(z.enum(ESFUERZOS).default("low")),
   ANTHROPIC_ESFUERZO_LECTURA: vacioEsAusente(z.enum(ESFUERZOS).default("medium")),
-}).refine((entorno) => entorno.AGENTE_PROVEEDOR !== "openai" || entorno.OPENAI_API_KEY, { path: ["OPENAI_API_KEY"], message: "Hace falta con AGENTE_PROVEEDOR=openai" });
+});
 
 export type Entorno = z.infer<typeof esquema>;
 
@@ -121,8 +115,6 @@ export interface ModelosElegidos {
 
 /** Qué modelos usa el agente según el entorno. */
 export function modelosElegidos(entorno: Entorno): ModelosElegidos {
-  const respaldo = entorno.AGENTE_PROVEEDOR === "anthropic" ? entorno.ANTHROPIC_MODELO_LECTURA_RESPALDO : entorno.OPENAI_MODELO_LECTURA_RESPALDO;
-  return entorno.AGENTE_PROVEEDOR === "anthropic"
-    ? { conversacion: entorno.ANTHROPIC_MODELO_CONVERSACION, lectura: entorno.ANTHROPIC_MODELO_LECTURA, ...(respaldo && { lecturaDeRespaldo: respaldo }) }
-    : { conversacion: entorno.OPENAI_MODELO_CONVERSACION, lectura: entorno.OPENAI_MODELO_LECTURA, ...(respaldo && { lecturaDeRespaldo: respaldo }) };
+  const respaldo = entorno.ANTHROPIC_MODELO_LECTURA_RESPALDO;
+  return { conversacion: entorno.ANTHROPIC_MODELO_CONVERSACION, lectura: entorno.ANTHROPIC_MODELO_LECTURA, ...(respaldo && { lecturaDeRespaldo: respaldo }) };
 }

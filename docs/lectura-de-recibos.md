@@ -25,7 +25,7 @@ Lo que la gente manda de verdad no es "un recibo":
 
 ## 2. Qué se lee del archivo
 
-El lector (`src/adaptadores/openai/lector-de-recibo.ts`) devuelve siempre esta estructura
+El lector (`src/adaptadores/anthropic/lector-de-recibo.ts`) devuelve siempre esta estructura
 (`LecturaDeDocumento` en `src/dominio/tipos.ts`). No opina si el recibo sirve: copia lo que ve.
 
 | Campo | Qué es |
@@ -82,19 +82,19 @@ Detalles que salieron de probar con documentos reales:
 
 ## 4. La segunda lectura
 
-El modelo económico lee bien los PDF, pero en fotos de baja calidad a veces confunde un dígito del
-CUIL o el año. Por eso (`src/aplicacion/revisar-archivo.ts`):
+En fotos de baja calidad un modelo económico a veces confunde un dígito del CUIL o el año. Para esos
+casos se puede encender una segunda lectura con otro modelo (`src/aplicacion/revisar-archivo.ts`):
 
-1. Lee con `OPENAI_MODELO_LECTURA`. Si con esa lectura el recibo se acepta, termina ahí.
+1. Lee con `ANTHROPIC_MODELO_LECTURA`. Si con esa lectura el recibo se acepta, termina ahí.
 2. Si no se acepta y había algo parecido a un recibo, lee de nuevo con
-   `OPENAI_MODELO_LECTURA_RESPALDO` y decide con esa segunda lectura.
+   `ANTHROPIC_MODELO_LECTURA_RESPALDO` y decide con esa segunda lectura.
 3. Lo que se reconoció como otra cosa (un DNI, una factura) no se relee.
 
 Una lectura equivocada no puede hacer aceptar el recibo de otra persona: para aceptar, el número
 leído tiene que ser exactamente el de la ficha. La segunda lectura existe para no pedirle de nuevo
 al socio, ni mandarle a un analista, un recibo que estaba bien.
 
-Dejar `OPENAI_MODELO_LECTURA_RESPALDO=` vacío apaga la segunda lectura.
+Con `ANTHROPIC_MODELO_LECTURA_RESPALDO=` vacío, como viene por defecto, no hay segunda lectura.
 
 ## 5. Probar con documentos reales
 
@@ -144,6 +144,9 @@ Un JSON por línea:
 
 ### Resultado de referencia
 
+Es de los modelos de OpenAI que se usaron hasta diciembre de 2026. Con Claude todavía no se corrió: estos
+números son la vara para compararlo.
+
 Corrida del 16/11/2026 sobre 500 archivos reales de cinco convenios (solicitudes de agosto 2025 a
 septiembre 2026), con `gpt-6-luna` y segunda lectura de `gpt-6.1-terra`:
 
@@ -175,7 +178,7 @@ mal o no alcanzaba (22 casos mirados uno por uno, casi todos con el año mal le�
 
 ### Cuándo correrlo
 
-- Antes de cambiar `OPENAI_MODELO_LECTURA` o `OPENAI_MODELO_LECTURA_RESPALDO`.
+- Antes de cambiar `ANTHROPIC_MODELO_LECTURA` o `ANTHROPIC_MODELO_LECTURA_RESPALDO`.
 - Después de tocar las instrucciones del lector o cualquier verificación.
 - Cuando aparece un convenio nuevo con un formato de recibo que no estaba en la muestra.
 

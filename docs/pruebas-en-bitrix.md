@@ -97,7 +97,7 @@ Cuidados:
 - Las copias quedan en el embudo de prueba con datos reales del socio (CUIL, situación laboral,
   créditos) y, si lo tenía, con su recibo de sueldo. Borrarlas al terminar: se reconocen por el título.
 - La conversación de prueba se guarda en `AGENTE_DATOS_CARPETA` como cualquier otra y pasa por el
-  modelo de OpenAI, incluidos los mensajes anteriores que se trajeron.
+  modelo de Claude, incluidos los mensajes anteriores que se trajeron.
 - En producción la clave va vacía.
 
 ## 3. WhatsApp, con una lista de números

@@ -1,7 +1,7 @@
 # Cómo ajustar el agente: bloques, escenarios, reglas y evals
 
 Guía para quien tenga que cambiar **lo que el agente dice y decide**, sin tocar la integración con
-Bitrix ni con OpenAI. Todo lo que hay que editar está en dos lugares:
+Bitrix ni con Claude. Todo lo que hay que editar está en dos lugares:
 
 | Qué | Dónde | Formato |
 |---|---|---|
@@ -266,27 +266,24 @@ fuera del repositorio ([`lectura-de-recibos.md`](lectura-de-recibos.md), secció
 
 ## 8. El modelo
 
-`AGENTE_PROVEEDOR` elige entre Claude (`anthropic`, el que se usa y el valor por defecto) y OpenAI (`openai`). Con OpenAI se
-usan tres variables de entorno, en `.env`:
+El agente usa Claude. Los modelos son variables de entorno, en `.env`:
 
 ```bash
-OPENAI_MODELO_CONVERSACION=gpt-6-luna        # el que conversa y elige escenarios
-OPENAI_MODELO_LECTURA=gpt-6-luna             # el que lee el recibo (visión)
-OPENAI_MODELO_LECTURA_RESPALDO=gpt-6.1-terra # relee sólo los archivos que la primera lectura no dejó aceptar
+ANTHROPIC_MODELO_CONVERSACION=claude-opus-5-5  # el que conversa y elige escenarios
+ANTHROPIC_MODELO_LECTURA=claude-opus-5-5       # el que lee el recibo (visión)
+ANTHROPIC_MODELO_LECTURA_RESPALDO=             # relee sólo los archivos que la primera lectura no dejó aceptar; vacío = no relee
+ANTHROPIC_ESFUERZO_CONVERSACION=low            # cuánto razona antes de responder
+ANTHROPIC_ESFUERZO_LECTURA=medium
 ```
 
-La elección actual salió de correr toda la batería con cinco combinaciones: `gpt-6-luna` para las dos
-cosas pasó todos los casos al menor costo.
-
-Con Claude, las variables equivalentes son `ANTHROPIC_MODELO_CONVERSACION`, `ANTHROPIC_MODELO_LECTURA` y
-`ANTHROPIC_MODELO_LECTURA_RESPALDO`, más `ANTHROPIC_ESFUERZO_CONVERSACION` / `ANTHROPIC_ESFUERZO_LECTURA`
-(cuánto razona antes de responder). Todavía no se eligieron con los evals. Dos diferencias del
-adaptador: la herramienta que la primera vuelta tiene que llamar se pide por las instrucciones (Claude
-no deja forzarla con el razonamiento encendido), y una respuesta que el modelo se niega a dar o que
-queda cortada se trata como falla, así que el agente deriva. Para probar otro modelo:
+Todavía falta la corrida completa guardada con estos valores: las de `evals/corridas` son de los modelos
+de OpenAI que se usaron hasta diciembre de 2026 y quedan para comparar. Dos cosas del adaptador: la
+herramienta que la primera vuelta tiene que llamar se pide por las instrucciones (Claude no deja forzarla
+con el razonamiento encendido), y una respuesta que el modelo se niega a dar o que queda cortada se trata
+como falla, así que el agente deriva. Para probar otro modelo:
 
 ```bash
-OPENAI_MODELO_CONVERSACION=<modelo> npm run evals -- --guardar
+ANTHROPIC_MODELO_CONVERSACION=<modelo> npm run evals -- --guardar
 ```
 
 y compararlo en el panel (`npm run panel` → Modelos): casos que pasan, costo por conversación y

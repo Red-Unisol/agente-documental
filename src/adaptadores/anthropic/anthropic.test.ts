@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
-import { leerEntorno } from "../../configuracion/entorno.js";
+import { leerEntorno, modelosElegidos } from "../../configuracion/entorno.js";
 import { crearModelos } from "../modelos.js";
 import { LectorDeReciboAnthropic } from "./lector-de-recibo.js";
 import { ModeloConversacionalAnthropic } from "./modelo-conversacional.js";
@@ -71,7 +71,7 @@ describe("conversación con Claude", () => {
     expect(pedidos[0]).not.toHaveProperty("tools");
   });
 
-  it("cuenta los tokens cacheados dentro de la entrada, como con OpenAI", async () => {
+  it("cuenta los tokens cacheados dentro de la entrada", async () => {
     const { cliente } = clienteFalso({ content: [{ type: "text", text: "ok" }] });
     const respuesta = await new ModeloConversacionalAnthropic(cliente, "claude-opus-5-5").completar({ sistema: "s", mensajes: [{ rol: "usuario", texto: "hola" }], herramientas: [] });
     expect(respuesta.uso).toMatchObject({ modelo: "claude-opus-5-5", tokensDeEntrada: 500, tokensCacheados: 400, tokensDeSalida: 20 });
@@ -116,15 +116,15 @@ describe("lectura de recibos con Claude", () => {
   });
 });
 
-describe("elección de proveedor", () => {
-  it("sin AGENTE_PROVEEDOR usa Claude; OpenAI hay que pedirlo y exige su clave", () => {
-    expect(leerEntorno({}).AGENTE_PROVEEDOR).toBe("anthropic");
-    expect(leerEntorno({ OPENAI_API_KEY: "k" }).AGENTE_PROVEEDOR).toBe("anthropic");
-    expect(() => leerEntorno({ AGENTE_PROVEEDOR: "openai" })).toThrow(/OPENAI_API_KEY/);
+describe("elección de modelos", () => {
+  it("usa Claude aunque en el servidor queden variables de OpenAI", () => {
+    const entorno = leerEntorno({ AGENTE_PROVEEDOR: "openai", OPENAI_API_KEY: "k", OPENAI_MODELO_CONVERSACION: "otro", ANTHROPIC_API_KEY: "k" });
+    expect(modelosElegidos(entorno)).toEqual({ conversacion: "claude-opus-5-5", lectura: "claude-opus-5-5" });
+    expect(crearModelos(entorno).modelo).toBeInstanceOf(ModeloConversacionalAnthropic);
   });
 
-  it("con anthropic no pide la clave de OpenAI y arma los adaptadores de Claude", () => {
-    const entorno = leerEntorno({ AGENTE_PROVEEDOR: "anthropic", ANTHROPIC_API_KEY: "k", ANTHROPIC_MODELO_LECTURA_RESPALDO: "" });
+  it("arma los adaptadores de Claude, sin segunda lectura si la variable va vacía", () => {
+    const entorno = leerEntorno({ ANTHROPIC_API_KEY: "k", ANTHROPIC_MODELO_LECTURA_RESPALDO: "" });
     const modelos = crearModelos(entorno);
     expect(modelos.modelo).toBeInstanceOf(ModeloConversacionalAnthropic);
     expect(modelos.lector).toBeInstanceOf(LectorDeReciboAnthropic);

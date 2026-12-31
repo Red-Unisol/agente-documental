@@ -150,7 +150,7 @@ const comandos: Record<string, () => Promise<void>> = {
     if (!botId) throw new Error("Primero registrá el bot (registrar-bot)");
     // Sin clave arrancaría igual y derivaría todos los chats.
     const entorno = leerEntorno();
-    if (entorno.AGENTE_PROVEEDOR === "anthropic" && !entorno.ANTHROPIC_API_KEY) throw new Error("Falta ANTHROPIC_API_KEY");
+    if (!entorno.ANTHROPIC_API_KEY) throw new Error("Falta ANTHROPIC_API_KEY");
     console.log(`Modelo: ${modelosElegidos(entorno).conversacion}`);
     const listaBlanca = leerListaBlanca(entornoBitrix.AGENTE_LISTA_BLANCA);
     console.log(`Modo ${entornoBitrix.AGENTE_MODO}${entornoBitrix.BITRIX24_USUARIO_AGENTE ? ` · usuario del agente ${entornoBitrix.BITRIX24_USUARIO_AGENTE}` : ""}${listaBlanca ? ` · lista blanca de ${listaBlanca.telefonos.size} teléfono(s)` : " · sin lista blanca"}`);

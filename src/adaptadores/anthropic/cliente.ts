@@ -25,7 +25,7 @@ interface UsoDeClaude {
   cache_creation_input_tokens?: number | null;
 }
 
-/** Igual que en OpenAI, tokensDeEntrada incluye los cacheados (Claude los informa aparte). */
+/** tokensDeEntrada incluye los cacheados (Claude los informa aparte). */
 export function medirUso(modelo: string, usage: UsoDeClaude, inicio: number): UsoDelModelo {
   const cacheados = usage.cache_read_input_tokens ?? 0;
   return {
