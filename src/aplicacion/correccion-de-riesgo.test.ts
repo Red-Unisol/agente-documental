@@ -79,6 +79,15 @@ describe("aviso de Solicitudes Web", () => {
 });
 
 describe("Riesgo devuelve la solicitud", () => {
+  it("después de corregir el CBU, el que vale es el nuevo", async () => {
+    const t = await armar({ modelo: [clasifica(["cbu"]), dice, dice] });
+    await t.bot.seguirDevoluciones();
+    await t.escribe(`es ${CBU}`);
+    expect((await t.actual()).solicitud?.cbu).toBe(CBU);
+    await t.escribe("al final no, dejá el 0110599520000001235579");
+    expect(JSON.stringify((await t.actual()).mensajes)).toContain("0110599520000001235579 [CBU sin guardar]");
+  });
+
   it("le pide a la persona lo que falta, sin copiar el comentario, y con todo la devuelve a Riesgo", async () => {
     const t = await armar({ modelo: [clasifica(["recibo", "cbu"], true, "septiembre"), usa("revisar_recibo"), dice, dice], lecturas: [recibo()] });
     expect(await t.bot.seguirDevoluciones()).toEqual({ ...NADA, pedidas: ["7"] });

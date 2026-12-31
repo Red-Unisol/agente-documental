@@ -531,7 +531,7 @@ describe("datos para la solicitud, después del recibo", () => {
     await atenderMensaje({ conversacionId: "c1", texto: "va", archivos: [archivo] }, dependencias);
     await atenderMensaje({ conversacionId: "c1", texto: "0110599520000001235579" }, dependencias);
     dependencias.lector = { leer: async () => ({ lectura: constancia, uso: usoVacio("guionado") }) };
-    const { conversacion } = await atenderMensaje({ conversacionId: "c1", texto: "lo puse mal, va la constancia", archivos: [{ ...archivo, id: "a9" }] }, dependencias);
+    const { conversacion } = await atenderMensaje({ conversacionId: "c1", texto: "lo puse mal, va la constancia", archivos: [{ ...archivo, id: "a9" }, { ...archivo, id: "dni" }] }, dependencias);
     expect(conversacion.solicitud).toMatchObject({ cbu: CBU, constanciaArchivoId: "a9" });
   });
 
@@ -577,7 +577,7 @@ describe("datos para la solicitud, después del recibo", () => {
     const { modelo, dependencias } = await armar([{ tipo: "llamadas", llamadas: [{ id: "9", nombre: "revisar_recibo", argumentos: {} }] }, { tipo: "texto", texto: "No se lee." }]);
     const base = await dependencias.conversaciones.obtener("c1");
     const OTRO = "0110599520000001235579";
-    await dependencias.conversaciones.guardar({ ...base!, estado: "juntando_datos", archivos: [{ ...archivo, id: "vieja" }], solicitud: { reciboArchivoId: "a1", recibo: {}, cbu: OTRO, desde: "2026-10-28T12:00:00.000Z" } });
+    await dependencias.conversaciones.guardar({ ...base!, estado: "juntando_datos", archivos: [{ ...archivo, id: "vieja" }], mensajes: [{ direccion: "entrante", texto: "va", at: new Date("2026-10-28T12:00:00Z"), archivoId: "vieja" }], solicitud: { reciboArchivoId: "a1", recibo: {}, cbu: OTRO, desde: "2026-10-28T12:00:00.000Z" } });
     dependencias.lector = { leer: async (a) => ({ lectura: a.id === "vieja" ? constancia : { legible: false, otrosDocumentos: [], liquidaciones: [] }, uso: usoVacio("guionado") }) };
     const { conversacion } = await atenderMensaje({ conversacionId: "c1", texto: "va", archivos: [{ ...archivo, id: "nueva" }] }, dependencias);
     expect(conversacion.solicitud?.cbu).toBe(OTRO);

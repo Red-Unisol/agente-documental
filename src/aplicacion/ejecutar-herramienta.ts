@@ -215,13 +215,20 @@ async function derivar({ conversacion, dependencias }: Contexto, { motivo, desti
   return { conversacion: { ...conEvento(conversacion, evento), estado: "derivada" }, resultado: { ok: true, derivadoA: destino, ...(efecto && { efecto }) } };
 }
 
+// Un mensaje guarda sólo el id de su último archivo: los suyos son los que siguen al último del mensaje anterior con archivos.
+function archivosDelUltimoMensaje({ archivos, mensajes }: Conversacion): Archivo[] {
+  if (!mensajes.at(-1)?.archivoId) return [];
+  const anterior = mensajes.slice(0, -1).filter((m) => m.archivoId).at(-1)?.archivoId;
+  return archivos.slice(archivos.findIndex((a) => a.id === anterior) + 1);
+}
+
 // Después del recibo, lo que manda es la constancia de CBU: se lee sólo para sacar el CBU, sin verificarla.
 async function revisarConstancia({ conversacion, dependencias }: Contexto, datos: DatosParaLaSolicitud): Promise<ResultadoDeHerramienta> {
   const yaEsta = { yaEsta: true, efecto: `El CBU ya está; no hace falta otra constancia. ${textoDeDatos(datos)}` };
   const sinRevisar = archivosSinRevisar(conversacion).slice(-MAXIMO_DE_ARCHIVOS_POR_REVISION);
   // Con un CBU ya tomado sólo cuenta lo que manda ahora: una constancia anterior no pisa el que escribió después.
-  const actual = conversacion.mensajes.at(-1)?.archivoId;
-  const pendientes = datos.cbu ? sinRevisar.filter((archivo) => archivo.id === actual) : sinRevisar;
+  const deAhora = new Set(archivosDelUltimoMensaje(conversacion).map((a) => a.id));
+  const pendientes = datos.cbu ? sinRevisar.filter((archivo) => deAhora.has(archivo.id)) : sinRevisar;
   if (datos.cbu && pendientes.length === 0) return { conversacion, resultado: yaEsta };
   if (pendientes.length === 0) return { conversacion, resultado: { yaRevisado: true, efecto: textoDeDatos(datos) } };
   const ahora = dependencias.reloj.ahora();

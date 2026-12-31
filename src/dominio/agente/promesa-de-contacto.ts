@@ -21,14 +21,13 @@ const NEGADA = new RegExp(`\\b(?:no|nadie|nunca)\\s+(?:${TE}|se)\\s+van?\\s+a\\s
 const OFRECIMIENTO = /\b(?:queres|preferis|necesitas|te parece|te sirve)\s+(?:que|si)\b|\b(?:me escribis|escribime|avisame|me avisas)\s+y\b/;
 
 // El análisis lo sigue el agente: «el equipo de análisis te va a contestar por este chat» no es un pase.
-const DE_OTROS = new RegExp(`${PERSONA}|cobranzas|beneficios`);
-const deAnalisis = (frase: string) => /\bequipo de analisis\b/.test(frase) && !DE_OTROS.test(frase);
+const DE_ANALISIS = /\bel equipo(?: de analisis)? (?:te|le|lo|la) va a (?:contestar|responder|escribir)\b|\bpas(?:o|e|amos) (?:la|tu|su) solicitud al equipo de analisis\b/g;
 
 export function prometeContacto(texto: string): boolean {
   const frases = texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().split(/(?<=[.!?\n])\s*/);
   return frases.some((frase) => {
-    if (OFRECIMIENTO.test(frase) || deAnalisis(frase)) return false;
-    const limpia = frase.replace(NEGADA, "").replace(/\bsi alguien\b/g, "");
+    if (OFRECIMIENTO.test(frase)) return false;
+    const limpia = frase.replace(NEGADA, "").replace(DE_ANALISIS, "").replace(/\bsi alguien\b/g, "");
     return PROMESAS.some((promesa) => promesa.test(limpia));
   });
 }

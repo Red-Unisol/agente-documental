@@ -1,4 +1,5 @@
 import { HERRAMIENTA_CARGAR_ESCENARIO, nombresDeHerramientas } from "../dominio/agente/herramientas.js";
+import { esDePrueba } from "../dominio/conversacion/nota-de-prueba.js";
 import { tieneNotaInterna } from "../dominio/agente/nota-interna.js";
 import { prometeContacto } from "../dominio/agente/promesa-de-contacto.js";
 import { armarPromptDelSistema } from "../dominio/agente/prompt.js";
@@ -173,7 +174,7 @@ async function conDerivacion(conversacion: Conversacion, motivo: string, configu
   } catch (error) {
     console.error(`Chat ${conversacion.chatId}: no se preparó la solicitud: ${error instanceof Error ? error.message : String(error)}`);
   }
-  const aviso = conSolicitud === conversacion ? "" : ". La solicitud ya se mandó a crear con los datos que había: revisala antes de cargar otra";
+  const aviso = conSolicitud === conversacion || esDePrueba(conversacion) ? "" : ". La solicitud ya se mandó a crear con los datos que había: revisala antes de cargar otra";
   const llamada = { id: "sistema", nombre: "derivar", argumentos: { motivo: `${motivo}${aviso}`, destino: "vendedor" } };
   const { conversacion: derivada } = await ejecutarHerramienta(llamada, { conversacion: conSolicitud, configuracion, dependencias });
   // El chat pasa aunque falle el envío: la derivación se guarda ya.

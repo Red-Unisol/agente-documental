@@ -14,6 +14,8 @@ describe("prometeContacto", () => {
     "Trabaja con una mutual asociada; una persona te va a pasar el contacto.",
     "No figura en curso: una persona te va a dar el detalle.",
     "Le paso tu caso a un compañero.",
+    "El equipo de análisis te va a llamar mañana.",
+    "Te paso con el equipo de análisis.",
     "Una persona te va a llamar, ¿dale?",
   ])("sí: %s", (texto) => expect(prometeContacto(texto)).toBe(true));
 
@@ -27,6 +29,7 @@ describe("prometeContacto", () => {
     "Te paso a detallar los requisitos.",
     "Ya tengo todo: paso tu solicitud al equipo de análisis.",
     "El equipo de análisis te va a contestar por este chat.",
+    "El equipo te va a responder por acá cuando la revise.",
     "Si alguien te puede ayudar a entrar a CiDi, mejor.",
     "Si alguien te pide claves, no se las des.",
     "Con eso la paso a análisis.",
