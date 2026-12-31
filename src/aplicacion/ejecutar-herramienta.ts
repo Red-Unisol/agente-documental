@@ -76,7 +76,7 @@ async function revisarRecibo({ conversacion, configuracion, dependencias }: Cont
   if (conversacion.estado === "juntando_datos" && conversacion.solicitud) return revisarConstancia({ conversacion, configuracion, dependencias }, conversacion.solicitud);
   if (conversacion.estado === "corrigiendo" && conversacion.correccion) return revisarParaCorreccion({ conversacion, configuracion, dependencias }, conversacion.correccion);
   if (conversacion.estado === "documentacion_cargada") {
-    return { conversacion, resultado: { yaCargado: true, efecto: "Esta solicitud ya tiene un recibo aceptado y cargado. No se revisa otro archivo: confirmale que ya está y que lo va a contactar una persona de Red Unisol." } };
+    return { conversacion, resultado: { yaCargado: true, efecto: "Esta solicitud ya tiene un recibo aceptado y cargado. No se revisa otro archivo: confirmale que ya está y que le van a avisar por este chat cómo sigue." } };
   }
   const pendientes = archivosSinRevisar(conversacion).slice(-MAXIMO_DE_ARCHIVOS_POR_REVISION);
   if (pendientes.length === 0) {
@@ -215,10 +215,21 @@ async function derivar({ conversacion, dependencias }: Contexto, { motivo, desti
   return { conversacion: { ...conEvento(conversacion, evento), estado: "derivada" }, resultado: { ok: true, derivadoA: destino, ...(efecto && { efecto }) } };
 }
 
+// Un mensaje guarda sólo el id de su último archivo: los suyos son los que siguen al último del mensaje anterior con archivos.
+function archivosDelUltimoMensaje({ archivos, mensajes }: Conversacion): Archivo[] {
+  if (!mensajes.at(-1)?.archivoId) return [];
+  const anterior = mensajes.slice(0, -1).filter((m) => m.archivoId).at(-1)?.archivoId;
+  return archivos.slice(archivos.findIndex((a) => a.id === anterior) + 1);
+}
+
 // Después del recibo, lo que manda es la constancia de CBU: se lee sólo para sacar el CBU, sin verificarla.
 async function revisarConstancia({ conversacion, dependencias }: Contexto, datos: DatosParaLaSolicitud): Promise<ResultadoDeHerramienta> {
-  if (datos.cbu) return { conversacion, resultado: { yaEsta: true, efecto: `El CBU ya está; no hace falta otra constancia. ${textoDeDatos(datos)}` } };
-  const pendientes = archivosSinRevisar(conversacion).slice(-MAXIMO_DE_ARCHIVOS_POR_REVISION);
+  const yaEsta = { yaEsta: true, efecto: `El CBU ya está; no hace falta otra constancia. ${textoDeDatos(datos)}` };
+  const sinRevisar = archivosSinRevisar(conversacion).slice(-MAXIMO_DE_ARCHIVOS_POR_REVISION);
+  // Con un CBU ya tomado sólo cuenta lo que manda ahora: una constancia anterior no pisa el que escribió después.
+  const deAhora = new Set(archivosDelUltimoMensaje(conversacion).map((a) => a.id));
+  const pendientes = datos.cbu ? sinRevisar.filter((archivo) => deAhora.has(archivo.id)) : sinRevisar;
+  if (datos.cbu && pendientes.length === 0) return { conversacion, resultado: yaEsta };
   if (pendientes.length === 0) return { conversacion, resultado: { yaRevisado: true, efecto: textoDeDatos(datos) } };
   const ahora = dependencias.reloj.ahora();
   let actualizada = conversacion;
@@ -234,8 +245,9 @@ async function revisarConstancia({ conversacion, dependencias }: Contexto, datos
       // Un archivo que no se puede leer cuenta como sin CBU: se le pide de nuevo.
     }
     actualizada = conEvento(actualizada, { at: ahora, tipo: "lectura_de_constancia", detalle: { archivoId: archivo.id, archivo: archivo.nombre, cbu: leido } });
-    if (cbu) return conDatos(actualizada, { ...datos, cbu, constanciaArchivoId: archivo.id }, dependencias, "Se leyó el CBU de la constancia.");
+    if (cbu) return conDatos(actualizada, { ...datos, cbu, constanciaArchivoId: archivo.id }, dependencias, "Se leyó el CBU de la constancia: es el que queda en la solicitud.");
   }
+  if (datos.cbu) return { conversacion: actualizada, resultado: { cbu: "sigue_el_anterior", efecto: `En lo que mandó no se leyó un CBU: sigue el que ya estaba. Si lo estaba corrigiendo, decile que no se pudo leer y pedile una constancia más clara o los 22 números. Si mandó otra cosa, seguí con lo que falta. ${textoDeDatos(datos)}` } };
   return { conversacion: actualizada, resultado: { cbu: "no_leido", efecto: "En lo que mandó no se pudo leer un CBU válido. Pedile la constancia de CBU de nuevo (que se vean los 22 números), o que los escriba." } };
 }
 

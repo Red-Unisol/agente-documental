@@ -1,3 +1,4 @@
+import type { DestinoDeDerivacion } from "../../puertos/cliente-crm.js";
 import { atenderMensaje, type ResultadoDeAtencion } from "../../aplicacion/atender-mensaje.js";
 import type { Dependencias } from "../../aplicacion/dependencias.js";
 import { type Archivo, type Conversacion, conEvento, conMensaje, nuevaConversacion } from "../../dominio/conversacion/conversacion.js";
@@ -232,7 +233,7 @@ export class BotDeBitrix {
     if (inicial.paseEnCurso?.anotado) {
       // Con el bot ya afuera del chat no se lo manda a la cola: puede tenerlo una persona. Pero no se sabe si Nexo se
       // enteró, así que se le devuelve igual; si no contesta, sigue pendiente.
-      if (await sesiones.elBotEsta(chatId)) crm.retomarTransferencia(chatId, negociacionId, "vendedor");
+      if (await sesiones.elBotEsta(chatId)) crm.retomarTransferencia(chatId, negociacionId, (inicial.paseEnCurso.destino ?? "vendedor") as DestinoDeDerivacion);
       else {
         crm.descartarTransferencia(chatId);
         await crm.devolverSoloANexo(negociacionId);
@@ -626,12 +627,25 @@ export class BotDeBitrix {
     } finally {
       // Aunque falle la respuesta o el envío, una derivación pendiente tiene que completarse: si no, el chat queda con el bot.
       if (dePrueba) this.colaboradores.crm.descartarTransferencia(chatId);
-      else await this.colaboradores.crm.completarTransferencia(chatId);
+      else await this.completarElPase(chatId);
     }
     // Un chat atado a la negociación ya se ve en su línea de tiempo. Si no lo está (chat público de
     // prueba, visitante anónimo), el agente copia la conversación ahí para que quien mire la negociación la tenga.
     if (!atada) await this.colaboradores.crm.copiarConversacion(chatId, resultado.conversacion.mensajes, vinculo.sesionId);
     return resultado.tipo === "respondio" ? `respondió (${resultado.texto.length} caracteres)` : `silencio: ${resultado.motivo}`;
+  }
+
+  // Si el pase falla (Bitrix y Nexo caídos), queda marcado: lo retoman el próximo mensaje o la revisión periódica.
+  private async completarElPase(chatId: string): Promise<void> {
+    const { crm, dependencias: { conversaciones, reloj } } = this.colaboradores;
+    try {
+      await crm.completarTransferencia(chatId);
+    } catch (error) {
+      const guardada = await conversaciones.obtener(chatId);
+      const destino = guardada?.auditoria.filter((e) => e.tipo === "derivacion").at(-1)?.detalle.destino as string | undefined;
+      if (guardada?.estado === "derivada") await conversaciones.guardar({ ...guardada, estado: "activa", paseEnCurso: { desde: reloj.ahora().toISOString(), anotado: true, ...(destino && { destino }) } });
+      throw error;
+    }
   }
 
   // Modo de prueba: el chat deja la negociación que tenía y sigue sobre una copia de la que le pasaron,

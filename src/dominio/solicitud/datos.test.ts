@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cbuEnTexto, cbuEsValido, datosFaltantes, emailValido, ocultarCbus, textoDeDatos, textoDeRecordatorio } from "./datos.js";
+import { cbuNuevoEnTexto, cbuEsValido, datosFaltantes, emailValido, marcarCbus, textoDeDatos, textoDeRecordatorio } from "./datos.js";
 
 const CBU = "2850590940090418135201";
 
@@ -12,18 +12,27 @@ describe("CBU", () => {
   });
 
   it("lo encuentra en un texto aunque venga con espacios o guiones, y descarta los inválidos", () => {
-    expect(cbuEnTexto(`mi cbu es ${CBU}`)).toBe(CBU);
-    expect(cbuEnTexto("CBU: 2850590-9 4009041813520-1")).toBe(CBU);
-    expect(cbuEnTexto("2850590940090418135209")).toBeUndefined();
-    expect(cbuEnTexto("mi dni es 12345678")).toBeUndefined();
-    expect(cbuEnTexto(`${CBU} 12345678`)).toBe(CBU);
-    expect(cbuEnTexto(`dni 12345678 cbu ${CBU}`)).toBe(CBU);
+    expect(cbuNuevoEnTexto(`mi cbu es ${CBU}`)).toBe(CBU);
+    expect(cbuNuevoEnTexto("CBU: 2850590-9 4009041813520-1")).toBe(CBU);
+    expect(cbuNuevoEnTexto("2850590940090418135209")).toBeUndefined();
+    expect(cbuNuevoEnTexto("mi dni es 12345678")).toBeUndefined();
+    expect(cbuNuevoEnTexto(`${CBU} 12345678`)).toBe(CBU);
+    expect(cbuNuevoEnTexto(`dni 12345678 cbu ${CBU}`)).toBe(CBU);
   });
 
-  it("los oculta del texto, marcando si estaban bien", () => {
-    expect(ocultarCbus(`es ${CBU.slice(0, 8)}-${CBU.slice(8)}, gracias`)).toBe("es [CBU recibido], gracias");
-    expect(ocultarCbus("es 2850590940090418135209")).toBe("es [CBU con algún número mal]");
-    expect(ocultarCbus("mi dni es 12345678")).toBe("mi dni es 12345678");
+  it("los deja en el texto y marca si estaban bien", () => {
+    expect(marcarCbus(`es ${CBU.slice(0, 8)}-${CBU.slice(8)}, gracias`)).toBe(`es ${CBU.slice(0, 8)}-${CBU.slice(8)} [CBU sin guardar], gracias`);
+    expect(marcarCbus("es 2850590940090418135209")).toBe("es 2850590940090418135209 [CBU con algún número mal]");
+    expect(marcarCbus("mi dni es 12345678")).toBe("mi dni es 12345678");
+    expect(marcarCbus(marcarCbus(`${CBU} y ${CBU}`), CBU)).toBe(`${CBU} [CBU guardado] y ${CBU} [CBU guardado]`);
+  });
+
+  it("toma el que difiere del guardado, y con dos distintos no adivina", () => {
+    const OTRO = "0110599520000001235579";
+    expect(cbuNuevoEnTexto(`el ${CBU} está mal, es ${OTRO}`, CBU)).toBe(OTRO);
+    expect(cbuNuevoEnTexto(`es ${OTRO}, no ${CBU}`, CBU)).toBe(OTRO);
+    expect(cbuNuevoEnTexto(`${CBU} o ${OTRO}`)).toBeUndefined();
+    expect(cbuNuevoEnTexto(CBU, CBU)).toBeUndefined();
   });
 });
 

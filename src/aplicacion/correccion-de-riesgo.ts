@@ -1,3 +1,4 @@
+import type { DatosParaLaSolicitud } from "../dominio/solicitud/datos.js";
 import { type Archivo, type Conversacion, conEvento, conMensaje } from "../dominio/conversacion/conversacion.js";
 import { esDePrueba } from "../dominio/conversacion/nota-de-prueba.js";
 import { type CorreccionEnCurso, entranEnUnaCorreccion, type Mes, mensajeDeCorreccion, pedidosPendientes, type PedidoDeRiesgo, recordatorioDeCorreccion, textoDeCorreccion } from "../dominio/solicitud/correccion.js";
@@ -112,7 +113,10 @@ export async function conCorreccion(conversacion: Conversacion, correccion: Corr
     case "no_corresponde": {
       const { correccion: _hecha, ...resto } = actualizada;
       const evento = { at, tipo: "accion_crm" as const, detalle: { accion: "correccion_enviada", resultado: respuesta.resultado } };
-      return { conversacion: { ...conEvento(resto, evento), estado: "documentacion_cargada" }, resultado: { ok: true, nota, efecto: enCamino } };
+      // Lo que quedó en Solicitudes Web: contra ese CBU se compara lo que escriba después.
+      const { constanciaArchivoId: _anterior, ...solicitud } = resto.solicitud ?? {};
+      const conCbu = respuesta.resultado === "reenviada" && correccion.cbu && resto.solicitud ? { solicitud: { ...(solicitud as DatosParaLaSolicitud), cbu: correccion.cbu } } : {};
+      return { conversacion: { ...conEvento(resto, evento), ...conCbu, estado: "documentacion_cargada" }, resultado: { ok: true, nota, efecto: enCamino } };
     }
     // Queda guardada: la revisión de cada 10 minutos la vuelve a mandar.
     case "en_proceso":

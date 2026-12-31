@@ -95,7 +95,7 @@ export interface Conversacion {
   cierreEnCurso?: string;
   // Se la está pasando a un vendedor porque escribió y no se le contestó: desde cuándo (ISO) y si ya se movió la etapa y
   // se anotó el motivo. Se borra al completar el pase.
-  paseEnCurso?: { desde: string; anotado?: boolean; porque?: string };
+  paseEnCurso?: { desde: string; anotado?: boolean; porque?: string; destino?: string };
   resumen?: ResumenDelHistorial;
   auditoria: EventoDeAuditoria[];
 }

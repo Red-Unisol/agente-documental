@@ -25,6 +25,9 @@
     "escenarios": [
       "E26"
     ],
-    "derivadoA": "beneficios"
+    "derivadoA": "beneficios",
+    "respuestasNoContienen": [
+      "no derivar"
+    ]
   }
 }

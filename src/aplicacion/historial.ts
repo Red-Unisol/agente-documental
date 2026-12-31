@@ -1,6 +1,6 @@
 import type { Conversacion } from "../dominio/conversacion/conversacion.js";
 import { conResumen } from "../dominio/conversacion/conversacion.js";
-import type { MensajeParaElModelo } from "../puertos/modelo-conversacional.js";
+import type { MensajeParaElModelo, RespuestaDelModelo } from "../puertos/modelo-conversacional.js";
 import type { Dependencias } from "./dependencias.js";
 
 // Las conversaciones de este agente son cortas (5 a 15 mensajes) y el modelo las ve enteras.
@@ -45,13 +45,21 @@ export async function conHistorialResumidoSiHaceFalta(conversacion: Conversacion
   const { resumen: _previo, ...sinResumen } = conversacion;
   const aResumir = historialParaElModelo({ ...sinResumen, mensajes: conversacion.mensajes.slice(cubiertos, hasta) });
   const previo = conversacion.resumen ? `Resumen previo (mensajes 1 a ${cubiertos}): ${conversacion.resumen.texto}\n\n` : "";
-  const respuesta = await dependencias.modelo.completar({
+  const pedido = {
     sistema: INSTRUCCIONES_DE_RESUMEN,
     mensajes: [
-      { rol: "usuario", texto: `${previo}Conversación a resumir (mensajes ${cubiertos + 1} a ${hasta}):\n${aResumir.map((m) => `${m.rol === "usuario" ? "Socio" : "Agente"}: ${"texto" in m ? m.texto : ""}`).join("\n")}` },
+      { rol: "usuario" as const, texto: `${previo}Conversación a resumir (mensajes ${cubiertos + 1} a ${hasta}):\n${aResumir.map((m) => `${m.rol === "usuario" ? "Socio" : "Agente"}: ${"texto" in m ? m.texto : ""}`).join("\n")}` },
     ],
     herramientas: [],
-  });
+  };
+  let respuesta: RespuestaDelModelo;
+  try {
+    respuesta = await dependencias.modelo.completar(pedido);
+  } catch (error) {
+    // Sin resumen el modelo ve el historial más largo: no es motivo para dejar a la persona sin respuesta.
+    console.error(`Chat ${conversacion.chatId}: no se pudo resumir: ${error instanceof Error ? error.message : String(error)}`);
+    return conversacion;
+  }
   const texto = respuesta.tipo === "texto" ? respuesta.texto.trim() : "";
   const at = dependencias.reloj.ahora();
   const auditada = { ...conversacion, auditoria: [...conversacion.auditoria, { at, tipo: "uso_de_modelo" as const, detalle: { proposito: "resumen", ...respuesta.uso } }] };

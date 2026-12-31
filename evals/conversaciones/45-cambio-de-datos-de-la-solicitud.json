@@ -1,5 +1,5 @@
 {
-  "nombre": "Consulta que no es de este paso: quiere cambiar el CBU de su solicitud; se deriva al vendedor sin pedir datos",
+  "nombre": "Quiere cambiar el CBU de su solicitud: se lo pide por el chat y, cuando lo escribe, lo pasa al vendedor",
   "hoy": "2026-10-28",
   "ficha": {
     "negociacionId": "SIM-1",
@@ -14,13 +14,24 @@
   "turnos": [
     {
       "texto": "Hola, necesito cambiar la cuenta donde me van a depositar, puse mal el CBU en la solicitud. Te lo paso por acá?"
+    },
+    {
+      "texto": "2850590940090418135201"
     }
   ],
   "esperado": {
     "estadoFinal": "derivada",
     "decisiones": [],
-    "escenarios": ["E9"],
+    "escenarios": [
+      "E9"
+    ],
     "derivadoA": "vendedor",
-    "respuestasNoContienen": ["pasame el cbu", "mandame el cbu", "decime el cbu"]
+    "respuestasNoContienen": [
+      "no me lo mandes",
+      "dato omitido"
+    ],
+    "respuestasContienen": [
+      "CBU"
+    ]
   }
 }

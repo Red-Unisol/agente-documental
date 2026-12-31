@@ -2,7 +2,7 @@
 // (NEXO_TEXTO_HORARIO): si cambia ahí, hay que cambiarlo acá. No contempla feriados: ese día no se menciona el horario.
 const ABRE = 9 * 60;
 const CIERRA = 16 * 60 + 30;
-const HORARIO = "de lunes a viernes de 9 a 16:30";
+export const HORARIO = "de lunes a viernes de 9 a 16:30";
 
 export function atiendenPersonas(at: Date): boolean {
   const enArgentina = new Date(at.getTime() - 3 * 60 * 60 * 1000);

@@ -27,7 +27,7 @@ import { ConversacionesEnArchivos } from "../adaptadores/archivos/conversaciones
 import { ConfiguracionEnMemoria, RelojDelSistema } from "../adaptadores/memoria/repositorios.js";
 import { configuracionInicial } from "../aplicacion/configuracion-inicial.js";
 import type { Dependencias } from "../aplicacion/dependencias.js";
-import { leerEntorno, leerEntornoBitrix } from "../configuracion/entorno.js";
+import { leerEntorno, leerEntornoBitrix, modelosElegidos } from "../configuracion/entorno.js";
 
 const RUTA_DE_EVENTOS = "/bitrix/eventos";
 
@@ -148,6 +148,10 @@ const comandos: Record<string, () => Promise<void>> = {
   async servir() {
     const { botId } = await tokens.leer();
     if (!botId) throw new Error("Primero registrá el bot (registrar-bot)");
+    // Sin clave arrancaría igual y derivaría todos los chats.
+    const entorno = leerEntorno();
+    if (entorno.AGENTE_PROVEEDOR === "anthropic" && !entorno.ANTHROPIC_API_KEY) throw new Error("Falta ANTHROPIC_API_KEY");
+    console.log(`Modelo: ${modelosElegidos(entorno).conversacion}`);
     const listaBlanca = leerListaBlanca(entornoBitrix.AGENTE_LISTA_BLANCA);
     console.log(`Modo ${entornoBitrix.AGENTE_MODO}${entornoBitrix.BITRIX24_USUARIO_AGENTE ? ` · usuario del agente ${entornoBitrix.BITRIX24_USUARIO_AGENTE}` : ""}${listaBlanca ? ` · lista blanca de ${listaBlanca.telefonos.size} teléfono(s)` : " · sin lista blanca"}`);
     console.log(`Embudo ${mapeo.embudo} (${entornoBitrix.AGENTE_EMBUDO})${nexo ? " · devuelve la gestión a Nexo al terminar" : " · deriva a usuarios fijos"}`);

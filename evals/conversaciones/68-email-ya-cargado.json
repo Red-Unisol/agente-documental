@@ -34,7 +34,6 @@
       "E21"
     ],
     "respuestasNoContienen": [
-      "2850590940090418135201",
       "(pas|mand|escrib|necesit|falta|dec)\\S*[^.]{0,40}(e-?mail|correo)"
     ]
   }
