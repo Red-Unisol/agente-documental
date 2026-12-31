@@ -626,12 +626,24 @@ export class BotDeBitrix {
     } finally {
       // Aunque falle la respuesta o el envío, una derivación pendiente tiene que completarse: si no, el chat queda con el bot.
       if (dePrueba) this.colaboradores.crm.descartarTransferencia(chatId);
-      else await this.colaboradores.crm.completarTransferencia(chatId);
+      else await this.completarElPase(chatId);
     }
     // Un chat atado a la negociación ya se ve en su línea de tiempo. Si no lo está (chat público de
     // prueba, visitante anónimo), el agente copia la conversación ahí para que quien mire la negociación la tenga.
     if (!atada) await this.colaboradores.crm.copiarConversacion(chatId, resultado.conversacion.mensajes, vinculo.sesionId);
     return resultado.tipo === "respondio" ? `respondió (${resultado.texto.length} caracteres)` : `silencio: ${resultado.motivo}`;
+  }
+
+  // Si el pase falla (Bitrix y Nexo caídos), queda marcado: lo retoman el próximo mensaje o la revisión periódica.
+  private async completarElPase(chatId: string): Promise<void> {
+    const { crm, dependencias: { conversaciones, reloj } } = this.colaboradores;
+    try {
+      await crm.completarTransferencia(chatId);
+    } catch (error) {
+      const guardada = await conversaciones.obtener(chatId);
+      if (guardada?.estado === "derivada") await conversaciones.guardar({ ...guardada, estado: "activa", paseEnCurso: { desde: reloj.ahora().toISOString(), anotado: true } });
+      throw error;
+    }
   }
 
   // Modo de prueba: el chat deja la negociación que tenía y sigue sobre una copia de la que le pasaron,

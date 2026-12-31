@@ -1005,6 +1005,23 @@ describe("préstamo preaprobado", () => {
       expect(estado.retornos).toBe(0);
     });
 
+    it("si el agente no pudo responder y tampoco se pudo pasar el chat, queda pendiente y se retoma", async () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const { estado, pases, escribe, instancia } = armar(cargada({ estado: "activa", solicitud: undefined }));
+      estado.fallaElPase = true;
+      vi.mocked(atenderMensaje).mockImplementationOnce(async () => {
+        estado.guardada = { ...estado.guardada, estado: "derivada" };
+        return { tipo: "respondio", texto: "Una persona te va a contactar.", conversacion: estado.guardada } as never;
+      });
+      await escribe("hola").catch(() => undefined);
+      expect(estado.guardada).toMatchObject({ estado: "activa", paseEnCurso: { anotado: true } });
+      estado.fallaElPase = false;
+      await instancia.cerrarSinRespuesta();
+      error.mockRestore();
+      expect(pases.at(-1)).toBe("pase 1");
+      expect(estado.guardada).toMatchObject({ estado: "derivada" });
+    });
+
     it("si falla el pase a un vendedor, lo retoma sin repetir la nota ni la etapa", async () => {
       const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
       const { instancia, estado, pases } = armar(cargada({}, 30), { retorno: "no_corresponde" });

@@ -7,7 +7,7 @@ import type { PeticionAlModelo, RespuestaDelModelo } from "../puertos/modelo-con
 import type { ConfiguracionDelAgente } from "../puertos/repositorios.js";
 import type { Dependencias } from "./dependencias.js";
 import { conocimientoDelConvenio } from "./conocimiento-por-convenio.js";
-import { conCbuDelTexto } from "./datos-de-la-solicitud.js";
+import { completarDatos, conCbuDelTexto } from "./datos-de-la-solicitud.js";
 import { TEXTO_CON_LA_PLANTILLA, textoDelEnlace } from "./enlace-del-prestamo.js";
 import { ejecutarHerramienta } from "./ejecutar-herramienta.js";
 import { estadoParaElModelo, revisarElYaCargado } from "./recibo-ya-cargado.js";
@@ -37,7 +37,16 @@ export async function atenderMensaje(entrante: MensajeEntrante, dependencias: De
   if (existente.estado === "derivada") return { tipo: "silencio", motivo: "La conversación ya fue derivada a una persona", conversacion: existente };
 
   const configuracion = await dependencias.configuracion.obtener();
-  const registrada = await conCbuDelTexto(registrarEntrante(existente, entrante, entrante.enviado ?? dependencias.reloj.ahora()), entrante.texto, dependencias);
+  const recibida = registrarEntrante(existente, entrante, entrante.enviado ?? dependencias.reloj.ahora());
+  let registrada: Conversacion;
+  try {
+    registrada = await conCbuDelTexto(recibida, entrante.texto, dependencias);
+  } catch (error) {
+    console.error(`Chat ${recibida.chatId}: no se pudo guardar el CBU: ${error instanceof Error ? error.message : String(error)}`);
+    const resultado = await conUnaPersona(recibida, "El agente no pudo guardar el CBU que escribió: está en el chat", configuracion, dependencias);
+    await dependencias.conversaciones.guardar(resultado.conversacion);
+    return resultado;
+  }
   const conversacion = await conHistorialResumidoSiHaceFalta(registrada, dependencias);
   const resultado = await conversar(conversacion, configuracion, dependencias);
   await dependencias.conversaciones.guardar(resultado.conversacion);
@@ -77,10 +86,7 @@ async function conversar(recibida: Conversacion, configuracion: ConfiguracionDel
   let yaSeCorrigio = false;
   let yaSeSacoLaNota = false;
   const derivar = async (motivo: string) => conDerivacion(conversacion, motivo, configuracion, dependencias);
-  const conPersona = async (motivo: string) => {
-    conversacion = await derivar(motivo);
-    return responder(conversacion, despedidaAlDerivar(dependencias.reloj.ahora()), dependencias.reloj.ahora());
-  };
+  const conPersona = (motivo: string) => conUnaPersona(conversacion, motivo, configuracion, dependencias);
 
   for (let vuelta = 0; vuelta < MAXIMO_DE_VUELTAS; vuelta++) {
     const primeraVuelta = vuelta === 0;
@@ -149,6 +155,20 @@ async function consultar(peticion: PeticionAlModelo, { chatId, estado }: Convers
     }
   }
   return undefined;
+}
+
+// El agente no pudo seguir: lo deriva y se lo avisa. Si estaba juntando datos, antes crea la solicitud con lo que haya:
+// ya derivada, no la crearía nadie.
+async function conUnaPersona(conversacion: Conversacion, motivo: string, configuracion: ConfiguracionDelAgente, dependencias: Dependencias): Promise<ResultadoDeAtencion> {
+  let conSolicitud = conversacion;
+  try {
+    conSolicitud = await completarDatos(conversacion, dependencias, "persona");
+  } catch (error) {
+    console.error(`Chat ${conversacion.chatId}: no se preparó la solicitud: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const derivada = await conDerivacion(conSolicitud, motivo, configuracion, dependencias);
+  const at = dependencias.reloj.ahora();
+  return responder(derivada, despedidaAlDerivar(at), at);
 }
 
 async function conDerivacion(conversacion: Conversacion, motivo: string, configuracion: ConfiguracionDelAgente, dependencias: Dependencias): Promise<Conversacion> {

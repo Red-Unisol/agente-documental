@@ -100,14 +100,28 @@ export function cbusEnTexto(texto: string): CbuEnTexto[] {
   return encontrados;
 }
 
-// El primer CBU válido que aparezca en un texto, aunque venga con espacios o guiones entre los números.
-export function cbuEnTexto(texto: string): string | undefined {
-  return cbusEnTexto(texto).find((c) => c.valido)?.cbu;
+// El CBU que hay que tomar de un texto: el único válido distinto del que ya estaba («el … está mal, es …»).
+// Con dos distintos no se adivina: undefined.
+export function cbuNuevoEnTexto(texto: string, guardado?: string): string | undefined {
+  const nuevos = new Set(cbusEnTexto(texto).filter((c) => c.valido && c.cbu !== guardado).map((c) => c.cbu));
+  return nuevos.size === 1 ? [...nuevos][0] : undefined;
 }
 
-// El texto como lo escribió, con una marca al lado de cada CBU: le dice al modelo si está bien.
-export function marcarCbus(texto: string): string {
-  return cbusEnTexto(texto).reduce((parcial, c) => parcial.replace(c.texto, `${c.texto} ${c.valido ? "[CBU recibido]" : "[CBU con algún número mal]"}`), texto);
+const MARCA = / \[CBU [^\]]*\]/g;
+
+// El texto como lo escribió, con una marca al lado de cada CBU que le dice al modelo qué pasó con ese número:
+// `guardado` es el que quedó en la solicitud. Las marcas anteriores se reemplazan.
+export function marcarCbus(texto: string, guardado?: string): string {
+  const limpio = texto.replace(MARCA, "");
+  let salida = "";
+  let desde = 0;
+  for (const c of cbusEnTexto(limpio)) {
+    const hasta = limpio.indexOf(c.texto, desde) + c.texto.length;
+    const marca = !c.valido ? "[CBU con algún número mal]" : c.cbu === guardado ? "[CBU guardado]" : "[CBU sin guardar]";
+    salida += `${limpio.slice(desde, hasta)} ${marca}`;
+    desde = hasta;
+  }
+  return salida + limpio.slice(desde);
 }
 
 // Lo que se le muestra al modelo: qué falta pedir, sin repetir el CBU.

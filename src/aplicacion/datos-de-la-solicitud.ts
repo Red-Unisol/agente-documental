@@ -1,6 +1,6 @@
 import { type Conversacion, conEvento } from "../dominio/conversacion/conversacion.js";
 import { esDePrueba } from "../dominio/conversacion/nota-de-prueba.js";
-import { cbuEnTexto, cbusEnTexto, type DatosParaLaSolicitud, datosFaltantes, marcarCbus, textoDeDatos } from "../dominio/solicitud/datos.js";
+import { cbuNuevoEnTexto, cbusEnTexto, type DatosParaLaSolicitud, datosFaltantes, marcarCbus, textoDeDatos } from "../dominio/solicitud/datos.js";
 import { pedidosPendientes } from "../dominio/solicitud/correccion.js";
 import { conCorreccion } from "./correccion-de-riesgo.js";
 import type { Dependencias } from "./dependencias.js";
@@ -46,25 +46,25 @@ export async function conDatos(conversacion: Conversacion, datos: DatosParaLaSol
 }
 
 // El CBU escrito en el chat lo toma el sistema, no el modelo: un dígito mal copiado manda la plata a otra cuenta.
-// El mensaje queda como lo escribió, con una marca al lado que le dice al modelo si se tomó o si tiene un número mal.
+// El mensaje queda como lo escribió, con una marca al lado que le dice al modelo si ese número quedó guardado o no.
 export async function conCbuDelTexto(conversacion: Conversacion, texto: string, dependencias: Dependencias): Promise<Conversacion> {
-  const datos = conversacion.solicitud;
-  const pidiendo = conversacion.estado === "juntando_datos" || conversacion.estado === "corrigiendo";
   if (cbusEnTexto(texto).length === 0) return conversacion;
-  const marcada = conUltimoMensaje(conversacion, marcarCbus(texto));
-  if (!pidiendo || !datos) return marcada;
-  const cbu = cbuEnTexto(texto);
-  if (conversacion.estado === "corrigiendo") {
-    const { correccion } = conversacion;
-    if (!cbu || !correccion || !pedidosPendientes(correccion).includes("cbu")) return marcada;
-    const tomado = { at: dependencias.reloj.ahora(), tipo: "accion_crm" as const, detalle: { accion: "cbu_escrito" } };
-    return (await conCorreccion(conEvento(marcada, tomado), { ...correccion, cbu }, dependencias, "")).conversacion;
+  const { estado, solicitud, correccion } = conversacion;
+  const tomado = { at: dependencias.reloj.ahora(), tipo: "accion_crm" as const, detalle: { accion: "cbu_escrito" } };
+  const marcada = (guardado?: string) => conUltimoMensaje(conversacion, marcarCbus(texto, guardado));
+  if (estado === "corrigiendo" && correccion && pedidosPendientes(correccion).includes("cbu")) {
+    const cbu = cbuNuevoEnTexto(texto);
+    return cbu ? (await conCorreccion(conEvento(marcada(cbu), tomado), { ...correccion, cbu }, dependencias, "")).conversacion : marcada();
   }
-  if (!cbu || cbu === datos.cbu) return marcada;
-  // Si ya había uno, lo está corrigiendo: vale el último, y la constancia del anterior no va.
-  const { constanciaArchivoId: _anterior, ...sinConstancia } = datos;
-  const evento = { at: dependencias.reloj.ahora(), tipo: "accion_crm" as const, detalle: { accion: "cbu_escrito" } };
-  return (await conDatos(conEvento(marcada, evento), { ...sinConstancia, cbu }, dependencias, "")).conversacion;
+  if (estado === "juntando_datos" && solicitud) {
+    const cbu = cbuNuevoEnTexto(texto, solicitud.cbu);
+    if (!cbu) return marcada(solicitud.cbu);
+    // Si ya había uno, lo está corrigiendo: la constancia del anterior no va.
+    const { constanciaArchivoId: _anterior, ...sinConstancia } = solicitud;
+    return (await conDatos(conEvento(marcada(cbu), tomado), { ...sinConstancia, cbu }, dependencias, "")).conversacion;
+  }
+  // Antes del recibo o con la solicitud ya enviada no se guarda en ningún lado: lo tiene que cambiar una persona.
+  return marcada();
 }
 
 function conUltimoMensaje(conversacion: Conversacion, texto: string): Conversacion {

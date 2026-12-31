@@ -217,8 +217,9 @@ async function derivar({ conversacion, dependencias }: Contexto, { motivo, desti
 
 // Después del recibo, lo que manda es la constancia de CBU: se lee sólo para sacar el CBU, sin verificarla.
 async function revisarConstancia({ conversacion, dependencias }: Contexto, datos: DatosParaLaSolicitud): Promise<ResultadoDeHerramienta> {
-  if (datos.cbu) return { conversacion, resultado: { yaEsta: true, efecto: `El CBU ya está; no hace falta otra constancia. ${textoDeDatos(datos)}` } };
+  const yaEsta = { yaEsta: true, efecto: `El CBU ya está; no hace falta otra constancia. ${textoDeDatos(datos)}` };
   const pendientes = archivosSinRevisar(conversacion).slice(-MAXIMO_DE_ARCHIVOS_POR_REVISION);
+  if (datos.cbu && pendientes.length === 0) return { conversacion, resultado: yaEsta };
   if (pendientes.length === 0) return { conversacion, resultado: { yaRevisado: true, efecto: textoDeDatos(datos) } };
   const ahora = dependencias.reloj.ahora();
   let actualizada = conversacion;
@@ -234,8 +235,10 @@ async function revisarConstancia({ conversacion, dependencias }: Contexto, datos
       // Un archivo que no se puede leer cuenta como sin CBU: se le pide de nuevo.
     }
     actualizada = conEvento(actualizada, { at: ahora, tipo: "lectura_de_constancia", detalle: { archivoId: archivo.id, archivo: archivo.nombre, cbu: leido } });
-    if (cbu) return conDatos(actualizada, { ...datos, cbu, constanciaArchivoId: archivo.id }, dependencias, "Se leyó el CBU de la constancia.");
+    if (cbu) return conDatos(actualizada, { ...datos, cbu, constanciaArchivoId: archivo.id }, dependencias, "Se leyó el CBU de la constancia: es el que queda en la solicitud.");
   }
+  // Mandó otra cosa y el CBU ya estaba: no se le vuelve a pedir.
+  if (datos.cbu) return { conversacion: actualizada, resultado: yaEsta };
   return { conversacion: actualizada, resultado: { cbu: "no_leido", efecto: "En lo que mandó no se pudo leer un CBU válido. Pedile la constancia de CBU de nuevo (que se vean los 22 números), o que los escriba." } };
 }
 

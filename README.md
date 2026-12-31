@@ -70,7 +70,7 @@ docs/             ajustar-el-agente.md, despliegue.md, pruebas-en-bitrix.md, lec
 ## Correr local
 
 ```bash
-cp .env.example .env          # alcanza con OPENAI_API_KEY (o AGENTE_PROVEEDOR=anthropic y su clave) para la simulación; el .env se carga solo
+cp .env.example .env          # alcanza con ANTHROPIC_API_KEY (o AGENTE_PROVEEDOR=openai y su clave) para la simulación; el .env se carga solo
 npm install
 ./scripts/generar-recibos-sinteticos.sh   # recibos ficticios para probar (requiere Chrome)
 npm run dev                   # conversación por consola; `/archivo <ruta>` adjunta un recibo

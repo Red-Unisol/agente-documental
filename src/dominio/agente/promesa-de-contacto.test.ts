@@ -9,6 +9,12 @@ describe("prometeContacto", () => {
     "En breve te va a escribir un vendedor.",
     "Le pasé tu consulta al equipo de Cobranzas.",
     "Te derivo con un compañero.",
+    "Le pasé la consulta a Cobranzas y Administración y te van a contestar por este mismo chat.",
+    "Recibí el CBU: una persona lo cambia en tu solicitud.",
+    "Trabaja con una mutual asociada; una persona te va a pasar el contacto.",
+    "No figura en curso: una persona te va a dar el detalle.",
+    "Le paso tu caso a un compañero.",
+    "Una persona te va a llamar, ¿dale?",
   ])("sí: %s", (texto) => expect(prometeContacto(texto)).toBe(true));
 
   it.each([
@@ -17,6 +23,14 @@ describe("prometeContacto", () => {
     "Cuando esté la respuesta te llega un enlace por acá.",
     "¿Querés que te contacte una persona?",
     "¿Preferís que un asesor te llame?",
+    "Si querés que una persona del equipo revise tu caso, avisame y se lo paso.",
+    "Te paso a detallar los requisitos.",
+    "Con eso la paso a análisis.",
+    "Nadie te va a llamar para pedirte claves.",
+    "No te van a llamar: seguimos por acá.",
+    "Tu solicitud se pondrá en revisión.",
+    "Después, si lo seguís necesitando, me escribís y se lo paso.",
+    "Si después todavía necesitás ayuda, escribime y le paso tu consulta.",
     "Podés escribir vos al banco o llamar al 0800.",
   ])("no: %s", (texto) => expect(prometeContacto(texto)).toBe(false));
 });

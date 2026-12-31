@@ -505,7 +505,7 @@ describe("datos para la solicitud, después del recibo", () => {
     expect(resultado.conversacion.solicitud?.cbu).toBe(CBU);
     expect(resultado).toMatchObject({ tipo: "respondio", texto: `Anotado tu CBU ${CBU}. ¿Tu domicilio?` });
     expect(modelo.peticiones.at(-1)?.sistema).toContain("CBU: ya está (lo escribió)");
-    expect(resultado.conversacion.mensajes.at(-2)?.texto).toBe(`mi cbu es ${CBU.slice(0, 8)} ${CBU.slice(8)} [CBU recibido]`);
+    expect(resultado.conversacion.mensajes.at(-2)?.texto).toBe(`mi cbu es ${CBU.slice(0, 8)} ${CBU.slice(8)} [CBU guardado]`);
   });
 
   it("si avisa que puso mal el CBU y escribe otro, vale el último", async () => {
@@ -519,6 +519,49 @@ describe("datos para la solicitud, después del recibo", () => {
     await atenderMensaje({ conversacionId: "c1", texto: CBU }, dependencias);
     const resultado = await atenderMensaje({ conversacionId: "c1", texto: `lo puse mal, es ${OTRO}` }, dependencias);
     expect(resultado.conversacion.solicitud?.cbu).toBe(OTRO);
+  });
+
+  it("si corrige el CBU mandando la constancia, vale la constancia", async () => {
+    const { dependencias } = await armar([
+      ...conRecibo(),
+      { tipo: "texto", texto: "¿Tu domicilio?" },
+      { tipo: "llamadas", llamadas: [{ id: "9", nombre: "revisar_recibo", argumentos: {} }] },
+      { tipo: "texto", texto: "Cambiado." },
+    ]);
+    await atenderMensaje({ conversacionId: "c1", texto: "va", archivos: [archivo] }, dependencias);
+    await atenderMensaje({ conversacionId: "c1", texto: "0110599520000001235579" }, dependencias);
+    dependencias.lector = { leer: async () => ({ lectura: constancia, uso: usoVacio("guionado") }) };
+    const { conversacion } = await atenderMensaje({ conversacionId: "c1", texto: "lo puse mal, va la constancia", archivos: [{ ...archivo, id: "a9" }] }, dependencias);
+    expect(conversacion.solicitud).toMatchObject({ cbu: CBU, constanciaArchivoId: "a9" });
+  });
+
+  it("si nombra el viejo y el nuevo, queda el nuevo", async () => {
+    const OTRO = "0110599520000001235579";
+    const { dependencias } = await armar([...conRecibo(), { tipo: "texto", texto: "¿Tu domicilio?" }, { tipo: "texto", texto: "Cambiado." }]);
+    await atenderMensaje({ conversacionId: "c1", texto: "va", archivos: [archivo] }, dependencias);
+    await atenderMensaje({ conversacionId: "c1", texto: CBU }, dependencias);
+    const { conversacion } = await atenderMensaje({ conversacionId: "c1", texto: `el ${CBU} está mal, es ${OTRO}` }, dependencias);
+    expect(conversacion.solicitud?.cbu).toBe(OTRO);
+    expect(conversacion.mensajes.at(-2)?.texto).toBe(`el ${CBU} [CBU sin guardar] está mal, es ${OTRO} [CBU guardado]`);
+  });
+
+  it("con la solicitud ya enviada no lo cambia y el modelo ve que no se guardó", async () => {
+    const OTRO = "0110599520000001235579";
+    const { dependencias } = await armar([{ tipo: "texto", texto: "Lo recibí." }]);
+    const base = await dependencias.conversaciones.obtener("c1");
+    await dependencias.conversaciones.guardar({ ...base!, estado: "documentacion_cargada", solicitud: { reciboArchivoId: "a1", recibo: {}, cbu: CBU, desde: "2026-10-28T12:00:00.000Z" } });
+    const { conversacion } = await atenderMensaje({ conversacionId: "c1", texto: `me equivoqué, es ${OTRO}` }, dependencias);
+    expect(conversacion.solicitud?.cbu).toBe(CBU);
+    expect(conversacion.mensajes.at(-2)?.texto).toContain("[CBU sin guardar]");
+  });
+
+  it("si falla el modelo mientras junta datos, crea la solicitud con lo que haya antes de derivar", async () => {
+    const { crm, dependencias } = await armar(conRecibo());
+    await atenderMensaje({ conversacionId: "c1", texto: "va", archivos: [archivo] }, dependencias);
+    dependencias.modelo.completar = async () => { throw new Error("529"); };
+    const { conversacion } = await atenderMensaje({ conversacionId: "c1", texto: CBU }, dependencias);
+    expect(conversacion.estado).toBe("derivada");
+    expect(crm.acciones.filter((a) => a.tipo === "solicitud_creada")).toMatchObject([{ cbu: true }]);
   });
 
   it("si lo escribe antes del recibo, el modelo ve si está bien pero no se guarda", async () => {
